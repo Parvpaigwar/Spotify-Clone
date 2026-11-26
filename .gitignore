@@ -27,3 +27,9 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Django backend
+backend/venv/
+backend/db.sqlite3
+__pycache__/
+*.pyc

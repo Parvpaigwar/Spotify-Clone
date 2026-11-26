@@ -185,6 +185,8 @@ export const useUnsyncedLyrics = () => {
 
 // ---------- syncing ----------
 const userScrolled = () => {
+    // Phone sheet not yet scrolled down to the card: the swipe moves the sheet, not the lyrics
+    if (getComputedStyle(body).overflowY === "hidden") return;
     userScrolledAt = Date.now();
     cancelAnimationFrame(scrollAnim);
 };

@@ -1,7 +1,8 @@
 import { FALLBACK_IMAGE, imageUrl } from "./media";
-import { clearQueue } from "./playQueue";
+import { clearQueue, isInUpNext, onUpNextChange, playNext, removeFromUpNext } from "./playQueue";
 import { playSong } from "./playSong";
 import { saveSong } from "./saveData";
+import { showToast } from "./showToast";
 
 const songTemplate = document.querySelector("#songTemplate");
 
@@ -11,6 +12,26 @@ function shuffleArray(array) {
         [array[i], array[j]] = [array[j], array[i]]; // Swap elements
     }
 }
+
+// Play next button look: queued = accent icon, always visible, "Remove from Play next"
+const setNextButtonState = (button, name, queued) => {
+    button.classList.toggle("is-queued", queued);
+    button.setAttribute("aria-pressed", String(queued));
+    button.title = queued ? "Remove from Play next" : "Play next";
+    button.setAttribute("aria-label", queued ? `Remove ${name} from Play next` : `Play ${name} next`);
+};
+
+// Keep every card in sync (the same song can be in several rows / search results)
+onUpNextChange((ids) => {
+    document.querySelectorAll(".App__section-grid-item[data-song-id]").forEach((card) => {
+        const button = card.querySelector(".cardNext");
+        if (!button) return;
+        const queued = ids.includes(card.dataset.songId);
+        if (button.classList.contains("is-queued") !== queued) {
+            setNextButtonState(button, card.querySelector(".songName")?.textContent ?? "this song", queued);
+        }
+    });
+});
 
 // Build one song card from the template. Clicking it saves + plays the song.
 // `song` is { id, name, singer, image, song, badge?, youtubeQuery? }.
@@ -33,6 +54,28 @@ export const createSongCard = (song) => {
         badge.textContent = song.badge;
         card.append(badge);
     }
+
+    // "Play next": the round button on the cover, or right-click on the card. Again = take it out.
+    const toggleNext = (event) => {
+        event.preventDefault();
+        event.stopPropagation(); // don't play the card now
+        if (isInUpNext(song.id)) {
+            removeFromUpNext(song.id);
+            showToast("removedFromNext", song.name);
+            return;
+        }
+        saveSong(song); // so playSong can find it later
+        playNext(song.id);
+        showToast("playNext", song.name);
+    };
+    const nextButton = document.createElement("button");
+    nextButton.type = "button";
+    nextButton.className = "cardNext";
+    nextButton.innerHTML = '<i class="fa-solid fa-list" aria-hidden="true"></i>';
+    nextButton.addEventListener("click", toggleNext);
+    card.querySelector(".featured-image").append(nextButton);
+    card.addEventListener("contextmenu", toggleNext);
+    setNextButtonState(nextButton, song.name, isInUpNext(song.id));
 
     card.addEventListener("click", () => {
         clearQueue(); // picking a song by hand ends any playlist queue

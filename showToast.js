@@ -29,6 +29,22 @@ const KINDS = {
             ["Loved it once, love it still", "{name} was already liked."],
         ],
     },
+    playNext: {
+        art: [pin("vinyl-hands"), pin("dancing-earbuds"), pin("orange-headphones")],
+        lines: [
+            ["Next in line from the grave", "{name} plays next."],
+            ["Queued up, bones and all", "{name} rattles on right after this one."],
+            ["Dug up for later", "{name} is up next."],
+        ],
+    },
+    removedFromNext: {
+        art: [pin("vinyl-hands"), pin("headache-headphones"), theme("walkman")],
+        lines: [
+            ["Back in the grave", "{name} won't play next."],
+            ["Reburied", "{name} is out of the Play next line."],
+            ["Changed our bones about it", "{name} left the queue."],
+        ],
+    },
     likedsongplaylist: {
         art: [pin("dancing-earbuds"), theme("boombox")],
         lines: [
@@ -66,6 +82,14 @@ const KINDS = {
             ["Hiss!", "Put that light away. The dead are trying to listen to music."],
         ],
     },
+    resume: {
+        art: [pin("vinyl-skull"), pin("hooded-headphones"), theme("skeleton")],
+        lines: [
+            ["Rose from the grave", "Tap to pick up {name} at {time}."],
+            ["The bones are back", "{name} waited for you. Tap to go on from {time}."],
+            ["Back from the dead", "Tap to keep playing {name} from {time}."],
+        ],
+    },
     error: {
         art: [pin("headache-headphones"), pin("vinyl-skull")],
         lines: [
@@ -83,7 +107,8 @@ const pick = (kind, list, key) => {
     return list[i];
 };
 
-export const showToast = (operation, name = "") => {
+// options (optional): { time } fills {time}; { onClick } makes the whole message a button (stays up longer)
+export const showToast = (operation, name = "", { time = "", onClick } = {}) => {
     const kind = KINDS[operation] ? operation : "repeat";
     const { art, lines } = KINDS[kind];
     const [title, text] = pick(kind, lines, "line");
@@ -100,10 +125,22 @@ export const showToast = (operation, name = "") => {
     const strong = document.createElement("strong");
     strong.textContent = title;
     const span = document.createElement("span");
-    span.textContent = text.replace("{name}", name || "This song");
+    span.textContent = text.replace("{name}", name || "This song").replace("{time}", time);
     copy.append(strong, span);
     toast.append(img, copy);
+    if (onClick) {
+        toast.classList.add("is-action");
+        toast.setAttribute("role", "button");
+        toast.tabIndex = 0;
+        toast.style.cursor = "pointer";
+        const act = () => {
+            toast.remove();
+            onClick();
+        };
+        toast.addEventListener("click", act);
+        toast.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), act()));
+    }
     document.body.appendChild(toast);
 
-    setTimeout(() => toast.remove(), 3600);
+    setTimeout(() => toast.remove(), onClick ? 12000 : 3600);
 };

@@ -983,6 +983,57 @@ body.is-sunburnt .App {
   transform: scale(1.05) !important;
   background-color: #3be477;
 }
+/* "Play next" button on the cover (top-right), shows on card hover like .cardPlay */
+.cardNext {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background-color: rgba(0, 0, 0, 0.7);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.2s, transform 0.2s, background-color 0.2s, color 0.2s;
+}
+.cardNext:focus-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+/* No focus ring after a mouse click/tap (keyboard users still get :focus-visible) */
+.cardNext:focus:not(:focus-visible) {
+  outline: none;
+}
+/* Accent colour means ONLY "queued". Hover = lighter bg + slight scale, icon stays white.
+   Hover rules only for real pointers, so touch screens never get sticky hover styles. */
+@media (hover: hover) {
+  .App__section-grid-item:hover .cardNext {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .cardNext:hover {
+    background-color: var(--hover);
+    color: var(--text);
+    transform: scale(1.08);
+  }
+  .cardNext.is-queued:hover {
+    color: var(--mood-accent, var(--green));
+    transform: scale(1.08);
+  }
+}
+/* Queued for Play next: accent icon, stays visible without hover */
+.cardNext.is-queued {
+  opacity: 1;
+  transform: none;
+  color: var(--mood-accent, var(--green));
+  box-shadow: 0 0 0 1.5px var(--mood-accent, var(--green));
+}
 /* Card text: at most 2 lines, very long words broken */
 .App__section-grid-item h3 {
   font-size: 16px;
@@ -2002,6 +2053,8 @@ body[data-mood="hellfire"] { --mood-accent: #ff5a1f; --mood-glow: rgba(255, 90, 
 
   /* Player bar: song info on top, controls + progress below */
   .App__now-playing-bar {
+    position: relative;
+    z-index: 21; /* above the full-screen Now Playing sheet, so the vehicle on the road stays visible */
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid #1f1f1f;
   }
@@ -2090,9 +2143,37 @@ body[data-mood="hellfire"] { --mood-accent: #ff5a1f; --mood-glow: rgba(255, 90, 
   .App__now-panel.is-expanded .App__now-art {
     width: 56%;
   }
+  /* The sheet scrolls (like Spotify's mobile Now Playing): cover + pills on top, scroll down to a
+     tall lyrics card. Children keep their size instead of shrinking to fit one screen. */
+  .App__now-panel.is-expanded {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    background-attachment: local;
+  }
+  .App__now-panel.is-expanded > * {
+    flex-shrink: 0;
+  }
+  .App__now-panel.is-expanded .App__now-panel-header {
+    position: sticky;
+    top: -12px; /* sticks flush to the sheet's top edge (cancels the sheet's padding) */
+    top: calc(-1 * max(12px, env(safe-area-inset-top)));
+    z-index: 3;
+    margin: calc(-1 * max(12px, env(safe-area-inset-top))) -16px 0;
+    padding: max(12px, env(safe-area-inset-top)) 16px 10px;
+    background: var(--panel);
+    box-shadow: 0 6px 12px -8px rgba(0, 0, 0, 0.7);
+  }
   .App__now-panel.is-expanded .App__lyrics {
-    flex: 1 0 260px;
-    min-height: 260px;
+    flex: 0 0 auto;
+    height: calc(100vh - var(--player-bar-height, 141px) - 90px);
+    height: calc(100dvh - var(--player-bar-height, 141px) - 90px);
+    min-height: 360px;
+  }
+  /* Until the sheet is scrolled down to the lyrics card, a swipe on the card scrolls the sheet
+     (overflow hidden still lets lyrics.js auto-scroll it). Once there, the lyrics scroll by hand;
+     pulling down at the first line hands the gesture back to the sheet (normal scroll chaining). */
+  .App__now-panel.is-expanded:not(.is-at-lyrics) .App__lyrics-body {
+    overflow-y: hidden;
   }
   .App__now-panel.is-expanded .App__now-panel-close {
     display: block; /* the only way back from the full-screen view */
@@ -2132,5 +2213,15 @@ body[data-mood="hellfire"] { --mood-accent: #ff5a1f; --mood-glow: rgba(255, 90, 
   .cardPlay,
   .App__quick-link-play {
     display: none;
+  }
+  /* Play next: always visible on touch screens, a bit smaller */
+  .cardNext {
+    opacity: 1;
+    transform: none;
+    width: 28px;
+    height: 28px;
+    top: 6px;
+    right: 6px;
+    font-size: 11px;
   }
 }

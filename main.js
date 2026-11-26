@@ -23,6 +23,8 @@ import { loadOnlineRows } from './onlineRows';
 import { renderBoneLounge } from './boneLounge';
 import { getPlaybackTime, onEnded, onPlayStateChange, toggleNowPanel } from './player';
 import { recordTaste } from './taste';
+import { noteSkip } from './upNext';
+import { setupMediaSession } from './mediaSession';
 import { getPlaysongData } from './getPlaysongData';
 import { getSongsFromLS } from './getSongsFromLS';
 // import { fetchData } from './fetchData';
@@ -94,8 +96,9 @@ onPlayStateChange((isPlaying) => {
 
 // When a song ends, play the next one (same as the forward button):
 // next in the queue (e.g. Liked Songs) if one is active, otherwise the next card on the page
-onEnded(() => {
-    recordTaste(currentSong(), "finish"); // listened to the end
+// (also after a song that failed to load — player.js stops after 3 broken songs in a row)
+onEnded((info) => {
+    if (!info?.error) recordTaste(currentSong(), "finish"); // listened to the end
     forwardButton();
 });
 
@@ -112,13 +115,19 @@ document.querySelector(".backwardButton").addEventListener("click",(event) =>{
             
     backwardButton();
 });
-document.querySelector(".forwardButton").addEventListener("click",(event) =>{
+// Next (player bar + phone notification / headphone buttons)
+const nextFromUser = () => {
     // Skipped within the first 20 seconds: not their thing
     const { time, playing } = getPlaybackTime();
-    if (playing && time < 20) recordTaste(currentSong(), "skip");
+    if (playing && time < 20) {
+        recordTaste(currentSong(), "skip");
+        noteSkip(currentSong()); // steer the rest of this session away from it (upNext.js)
+    }
 
     forwardButton();
-});
+};
+document.querySelector(".forwardButton").addEventListener("click", nextFromUser);
+setupMediaSession({ next: nextFromUser, previous: backwardButton });
 document.querySelector(".likeButton").addEventListener("click",(event) =>{
             
     likeButton();
