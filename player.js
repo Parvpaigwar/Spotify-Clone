@@ -44,9 +44,13 @@ audio.addEventListener("ended", () => engine === "audio" && emit("ended"));
 const MAX_ERRORS = 3;
 let audioErrors = 0;
 let audioAutoplay = false;
+let audioFallback = null; // playAudio's { fallback }: tried once instead of skipping; returning false = skip anyway
 audio.addEventListener("playing", () => (audioErrors = 0));
 audio.addEventListener("error", () => {
     if (engine !== "audio" || !audioAutoplay) return; // the startup song (not playing yet) just stays in the bar
+    const fallback = audioFallback;
+    audioFallback = null;
+    if (fallback && fallback() !== false) return;
     audioErrors += 1;
     console.warn(`Song failed to load (${audioErrors}/${MAX_ERRORS}):`, audio.currentSrc || audio.src);
     emit("state", false);
@@ -209,8 +213,9 @@ document.addEventListener("visibilitychange", onVisibilityChange);
 window.addEventListener("pagehide", onPageHidden);
 
 // ---------- public API ----------
-export const playAudio = (url, { autoplay = true } = {}) => {
+export const playAudio = (url, { autoplay = true, fallback = null } = {}) => {
     playToken++;
+    audioFallback = fallback;
     ytWanted = false;
     pendingYouTube = null;
     clearResume();

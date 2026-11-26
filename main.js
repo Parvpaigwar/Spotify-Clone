@@ -41,7 +41,8 @@ import { getSongsFromLS } from './getSongsFromLS';
   
 //   main(); 
 
-// Audius was removed (2026-11-12): drop its songs from saved songs, play history and likes
+// Old "audius:" song ids (Audius as a search source, removed 2026-11-12): drop them from saved songs, history and likes.
+// (Audius is back since 2026-11-26 only as the hidden "plays with screen off" source for iTunes songs: audius.js.)
 for (const key of ["songsLS", "playSongDataLS", "likedsongDataLS"]) {
   try {
     const list = JSON.parse(localStorage.getItem(key) || "[]");

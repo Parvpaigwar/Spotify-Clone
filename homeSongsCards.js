@@ -3,6 +3,7 @@ import { clearQueue, isInUpNext, onUpNextChange, playNext, removeFromUpNext } fr
 import { playSong } from "./playSong";
 import { saveSong } from "./saveData";
 import { showToast } from "./showToast";
+import { knownBackgroundVersion, onBackgroundVersionFound, prefetchAudiusVersion } from "./audius";
 
 const songTemplate = document.querySelector("#songTemplate");
 
@@ -33,6 +34,20 @@ onUpNextChange((ids) => {
     });
 });
 
+// "Plays with screen off" badge (top-left of the cover)
+const addMoon = (card) => {
+    if (card.querySelector(".cardBackground")) return;
+    const moon = document.createElement("span");
+    moon.className = "cardBackground";
+    moon.title = "Plays with screen off";
+    moon.setAttribute("aria-label", "Plays with screen off");
+    moon.innerHTML = '<i class="fa-solid fa-moon" aria-hidden="true"></i>';
+    card.querySelector(".featured-image").append(moon);
+};
+onBackgroundVersionFound((id) =>
+    document.querySelectorAll(`.App__section-grid-item[data-song-id="${CSS.escape(id)}"]`).forEach(addMoon)
+);
+
 // Build one song card from the template. Clicking it saves + plays the song.
 // `song` is { id, name, singer, image, song, badge?, youtubeQuery? }.
 export const createSongCard = (song) => {
@@ -53,6 +68,13 @@ export const createSongCard = (song) => {
         badge.className = "songBadge";
         badge.textContent = song.badge;
         card.append(badge);
+    }
+
+    // iTunes songs: small moon on the cover once we know the song can play with the screen off
+    // (looked up in idle time, throttled, cached: audius.js; found later → onBackgroundVersionFound below)
+    if (String(song.id).startsWith("itunes:")) {
+        if (knownBackgroundVersion(song.id)) addMoon(card);
+        else prefetchAudiusVersion(song, { stillWanted: () => card.isConnected });
     }
 
     // "Play next": the round button on the cover, or right-click on the card. Again = take it out.

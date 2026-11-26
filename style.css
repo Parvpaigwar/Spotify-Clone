@@ -1034,6 +1034,23 @@ body.is-sunburnt .App {
   color: var(--mood-accent, var(--green));
   box-shadow: 0 0 0 1.5px var(--mood-accent, var(--green));
 }
+/* "Plays with screen off" (verified Audius version known, audius.js): small moon, top-left of the cover,
+   clear of .cardNext (top-right) and .cardPlay (bottom-right) */
+.cardBackground {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: #e4d7ff;
+  background-color: rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 0 0 1px rgba(164, 91, 255, 0.45);
+  pointer-events: auto;
+}
 /* Card text: at most 2 lines, very long words broken */
 .App__section-grid-item h3 {
   font-size: 16px;
@@ -1303,6 +1320,7 @@ body.is-sunburnt .App {
 .App__now-panel-source[data-source="youtube"] i { color: #ff3b3b; }
 .App__now-panel-source[data-source="preview"] i { color: #ff4fa3; }
 .App__now-panel-source[data-source="library"] i { color: #c6ff3d; transform: rotate(-30deg); }
+.App__now-panel-source[data-source="background"] i { color: #c9a8ff; }
 
 /* ===================== Lyrics ===================== */
 .App__lyrics {

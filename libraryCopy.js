@@ -5,6 +5,7 @@
 import { getSongsFromLS } from "./getSongsFromLS";
 import { firstArtist } from "./taste";
 import { youtubeEnabled } from "./youtube";
+import { knownBackgroundVersion } from "./audius";
 
 export const isItunesId = (id) => String(id).startsWith("itunes:");
 
@@ -32,10 +33,11 @@ const libraryIndex = (songs) => {
 export const libraryCopy = (song, songs = getSongsFromLS()) =>
     song && isItunesId(song.id) ? libraryIndex(songs).get(keyOf(song)) || null : null;
 
-// true if this song would play through <audio> (so it can start while the page is hidden)
+// true if this song would play through <audio> (so it can start while the page is hidden):
+// our own songs, previews, iTunes songs with a library copy or a known verified Audius version (audius.js)
 export const playsInBackground = (id, songs = getSongsFromLS()) => {
     const song = songs.find((s) => String(s.id) === String(id));
     if (!song) return false;
     if (!isItunesId(song.id)) return true;
-    return !(youtubeEnabled && song.youtubeQuery) || Boolean(libraryCopy(song, songs));
+    return !(youtubeEnabled && song.youtubeQuery) || Boolean(libraryCopy(song, songs)) || knownBackgroundVersion(song.id);
 };

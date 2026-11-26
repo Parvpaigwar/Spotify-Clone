@@ -10,6 +10,7 @@ const SOURCES = {
     youtube: ["fa-brands fa-youtube", "Full song from YouTube"],
     preview: ["fa-brands fa-apple", "30s preview"],
     library: ["fa-solid fa-bone", "Your library"],
+    background: ["fa-solid fa-moon", "Plays with screen off"], // the artist's verified Audius upload (audius.js)
 };
 
 // song: an entry from songsLS ({ songName, songSinger, songImage })
