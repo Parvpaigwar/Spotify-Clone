@@ -1,0 +1,63 @@
+import { Component, afterNextRender, inject } from '@angular/core';
+import { IonApp } from '@ionic/angular/standalone';
+import songs from './data/songs.json';
+import songs2 from './data/songs2.json';
+import songs3 from './data/songs3.json';
+import songs4 from './data/songs4.json';
+import songs5 from './data/songs5.json';
+import { SongData } from './core/models';
+import { StorageService } from './core/storage.service';
+import { PlaySongService } from './playback/play-song.service';
+import { ResumeService } from './playback/resume.service';
+import { NavigationService } from './playback/navigation.service';
+import { TopBarComponent } from './shell/top-bar.component';
+import { LibraryComponent } from './shell/library.component';
+import { MainViewComponent } from './browse/main-view.component';
+import { HomeSongsService } from './browse/home-songs.service';
+import { SearchService } from './browse/search.service';
+import { OnlineRowsService } from './browse/online-rows.service';
+import { NowPanelComponent } from './now-playing/now-panel.component';
+import { PlayerBarComponent } from './now-playing/player-bar.component';
+import { PlaylistPickerComponent } from './browse/playlist-picker.component';
+
+// App shell: old index.html structure + the startup part of main.js.
+// (Button wiring lives in the components that own the buttons; onEnded / onPlayStateChange / media session
+// wiring is NavigationService.init().)
+@Component({
+  selector: 'app-root',
+  imports: [IonApp, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent],
+  templateUrl: './app.html',
+})
+export class App {
+  private readonly storage = inject(StorageService);
+  private readonly homeSongs = inject(HomeSongsService);
+  private readonly search = inject(SearchService);
+  private readonly onlineRows = inject(OnlineRowsService);
+  private readonly playSongService = inject(PlaySongService);
+  private readonly resume = inject(ResumeService);
+  private readonly navigation = inject(NavigationService);
+
+  constructor() {
+    const lists = [songs, songs2, songs3, songs4, songs5] as SongData[][];
+
+    // Old "audius:" song ids (Audius as a search source, removed 2026-11-12): drop them from saved songs, history and likes.
+    this.storage.purgeOldAudiusIds();
+
+    // Render cards first: that saves every song, so song 1 can be found and played
+    this.homeSongs.homeSongsCards(lists[0], lists[1], lists[2], lists[3], lists[4]);
+    const localSongs = lists.flat();
+    this.search.setupSearch(localSongs);
+    // (Bone Lounge: static, rendered by BoneLoungeComponent)
+
+    // More rows below: YouTube Music (Home feed + genre rows) through Marrow's backend (+ the "Picked for your bones" row)
+    this.onlineRows.loadOnlineRows(new Set(localSongs.map((song) => String(song.id))), true);
+
+    // After the first render, so #audioPlayer exists
+    afterNextRender(() => {
+      // The last song the listener played, paused where they stopped (ResumeService); first visit: song 1
+      if (!this.resume.restore()) this.playSongService.playSong(1, { autoplay: false }); // ready in the player bar, starts on Play
+      this.resume.track();
+      this.navigation.init();
+    });
+  }
+}

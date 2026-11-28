@@ -97,3 +97,167 @@ All paths start with `/api/`.
 
 Notification kinds: `playlist_shared`, `followed`, `collaborator_joined`, `song_added`; each has a ready-made
 `message` (e.g. `"Parv shared \"Graveyard Shift\" with you"`).
+
+---
+
+# YouTube Music research pipeline (`/api/v1`, SimpMusic architecture)
+
+A local research re-implementation of how SimpMusic gets music (see `../../SimpMusic_Research_Design.md`):
+Marrow's Angular/Ionic app talks **only** to this backend; the backend imitates YouTube Music's own web client
+(InnerTube), resolves playable audio with **yt-dlp**, proxies the bytes, and runs SimpMusic's lyrics fallback chain.
+No YouTube Data API key is used anywhere. **Research only, keep it local** (design doc §1): no public deployment,
+no redistribution, your own (throwaway) account if you sign in, and if a service blocks you, stop.
+
+## Run it
+
+```bash
+cd backend
+venv/bin/pip install -r requirements.txt     # adds httpx, yt-dlp, defusedxml, PyYAML, cryptography
+venv/bin/python manage.py migrate
+venv/bin/python manage.py runserver 8000     # threaded: one long audio stream doesn't block other requests
+# then: cd ../frontend && npm start  → http://localhost:4280
+```
+
+- Tests (offline, fixtures under `ytmusic/tests/fixtures/`): `venv/bin/python manage.py test`
+- End-to-end in headless Chrome against the live services: `cd frontend && node --experimental-websocket test/ytmusic.mjs` (`MOBILE=1` for phone size)
+- Optional JS runtime for yt-dlp's signature / `n` solving: `YTDLP_JS_RUNTIME=/path/to/deno` (or node ≥ 22). Without it
+  yt-dlp uses player clients that don't need one (works today; this is the part YouTube breaks most often → `pip install -U yt-dlp`).
+- `.env` options: `YT_GL` (region, default `IN`), `YT_HL`, `YT_WEB_REMIX_VERSION` (bump when InnerTube starts failing),
+  `YT_FORCE_IPV4` (default on, see below), `FEATURE_SIMPMUSIC_LYRICS` / `FEATURE_LRCLIB` / `FEATURE_BETTER_LYRICS` /
+  `FEATURE_YOUTUBE_CAPTIONS` / `FEATURE_SPONSORBLOCK` / `FEATURE_RYD`, `ACCOUNT_ENCRYPTION_KEY` (Fernet key for the stored cookie).
+- Phone / native app: run `runserver 0.0.0.0:8000`, add the Mac's LAN IP to `ALLOWED_HOSTS`, and build the app with
+  `MARROW_API_URL=http://<mac-ip>:8000/api/v1`.
+
+## Layers (design doc §14.2, dependency rule: api → services → domain/providers; providers never import models)
+
+| Package | ≈ SimpMusic | What's in it |
+|---|---|---|
+| `common/` | `core/common` | itag table + quality presets (`itags.py`), log redaction of cookies / tokens / googlevideo URLs (`redact.py`), `PERF` lines (`perf.py`) |
+| `domain/` | `core/domain` | dataclasses (Track, Collection, Shelf, StreamFormat, Lyrics…), interfaces, `track_match.py` (TrackMatch.kt: ±3 s, version words, Dice ≥ 0.6, artist), `lrc.py` (LRC + enhanced LRC) |
+| `providers/youtube/` | `kotlinYtmusicScraper` | `clients.py` (WEB_REMIX 1.20260304.03.00 …), `innertube.py` (visitorData from sw.js_data, SAPISIDHASH, search/browse/next/suggestions), `parsers.py` (renderer trees → domain; unknown items skipped, wrapped `next` rows kept), `streams.py` (yt-dlp tiers: default → android_vr/ios → tv/web_safari, range check, multi-language order, captions) |
+| `providers/lyrics/` | `lyricsService` | SimpMusic Lyrics (read-only; 403 → `ProviderBlocked`), LRCLIB (+ Lyricsfile YAML, safe loader), BetterLyrics (TTML, defusedxml), YouTube (captions, else YT Music's Lyrics tab) |
+| `providers/sponsorblock.py`, `ryd.py` | — | SponsorBlock segments, Return YouTube Dislike |
+| `services/` | repository impls | catalog (search/home/album/artist/playlist/queue/match, cached), stream (format cache, per-video lock), lyrics (fallback chain + trace), library, analytics, preferences, saved (Your Library items), social (follows + activity), accounts (Fernet-encrypted cookie), `writer.py` (single background DB writer), `trace.py` (PERF → `ResearchTrace`) |
+| `ytmusic/` (Django app) | Room DB | Song, Album, Artist, StreamFormatRecord (no URL!), LyricsCache, DeletedLyrics, LocalPlaylist(+Item), PlaybackEvent, SearchHistory, ProviderAccount, ResearchTrace, UserPreferences, SavedItem, Follow |
+| `api/` | — | views + urls for `/api/v1`, one error shape `{"error": {"code", "message", "source"}}` |
+
+Things learned while building it (keep them):
+- **googlevideo URLs are IP-bound, including the address family.** This Mac has IPv4 and IPv6; a URL extracted over
+  IPv6 and fetched over IPv4 gets an instant 403. yt-dlp and the proxy are pinned to IPv4 (`YT_FORCE_IPV4`).
+- **One `visitorData` per session.** Continuation tokens are bound to it; parallel first requests used to fetch
+  several and home paging came back empty. The fetch is single-flight now.
+- **SQLite + concurrent requests:** WAL, 20 s busy timeout, `IMMEDIATE` transactions, and all best-effort writes
+  (traces, song upserts, format records) go through one background writer thread.
+- On a googlevideo 403 the proxy re-resolves the **same tier** first (expired URL), then the next tier.
+- SimpMusic Lyrics (`api-lyrics.simpmusic.org`) answers 403 (Cloudflare) from this network, so it shows as `blocked`
+  in every trace and LRCLIB answers. Spotify (lyrics + Canvas, §10) is **not implemented**: it needs a personal `sp_dc`
+  cookie and a reverse-engineered TOTP secret (`FEATURES["SPOTIFY"] = False`, shown as `disabled` in traces).
+
+## Two modes: local research server vs hosted (Fly.io)
+
+| Setting (env) | Local default | Fly.io | Effect |
+|---|---|---|---|
+| `YOUTUBE_PIPELINE` | `true` | `false` | Off: every endpoint that contacts YouTube (search, suggestions, home, browse, albums, artists, playlists, songs, queue, match, stream + stream info, `accounts/youtube`, the YOUTUBE lyrics provider) answers **503** `{"error":{"code":"PIPELINE_DISABLED","source":"server"}}`. YouTube blocks cloud IPs, so the app fetches YouTube Music on the device. |
+| `ALLOW_GUEST` | = `DEBUG` (on locally) | `false` | Requests without a token act as the auto-created user **guest**. Off: **401** `AUTH_REQUIRED`. |
+| `SQLITE_PATH` | `backend/db.sqlite3` | `/data/db.sqlite3` | SQLite file (ignored when `DATABASE_URL` is set). |
+| `CSRF_TRUSTED_ORIGINS` | empty | `https://marrow-api.fly.dev` | Admin login only; `/api/v1` is a token API (csrf_exempt). |
+
+`GET /api/v1/config` (no auth, also the Fly health check) → `{youtubePipeline, allowGuest, features}`; the app reads it
+to decide whether to call YouTube Music itself.
+
+## Marrow accounts (`/api/v1/auth`, not YouTube)
+
+Header: `Authorization: Token <token>`. Tokens are opaque (`secrets.token_urlsafe(32)`), returned once; the server stores
+only `sha256(token)` (`ytmusic.AuthToken`). They don't expire; logout deletes that one token. Redacted from logs
+(`common/redact.py`). Users are the project's `accounts.User` (email is optional at signup: a hidden placeholder is stored
+and `email` comes back as `""`). Without a header: guest user if `ALLOW_GUEST`, else 401. A header with an unknown token
+is always 401 `INVALID_TOKEN` (also in guest mode).
+
+| Method | Path | Body | Answer | Errors |
+|---|---|---|---|---|
+| POST | `auth/signup` | `{username, password, email?}` | 201 `{token, user: {id, username, email}}` | 400 `BAD_REQUEST` / `INVALID_USERNAME` (1-30 of `A-Za-z0-9._-`) / `INVALID_EMAIL` / `WEAK_PASSWORD` (Django validators), 409 `USERNAME_TAKEN` (case-insensitive; `guest`, `admin`, `root`, `marrow` reserved) / `EMAIL_TAKEN` |
+| POST | `auth/login` | `{username, password}` (`username` may be the email) | 200 `{token, user}` | 401 `INVALID_CREDENTIALS` |
+| POST | `auth/logout` | — (token in header) | 204 | 401 `AUTH_REQUIRED` |
+| GET | `auth/me` | — | 200 `{user}` | 401 `AUTH_REQUIRED` (no header, also in guest mode) / `INVALID_TOKEN` |
+
+Per user: likes (`ytmusic.LikedSong`), local playlists, playback events + analytics, search history, the YouTube cookie
+(`ProviderAccount`). Shared by everyone: the song/album catalog cache, lyrics cache and "wrong lyrics" list,
+stream format records, and **research traces** (written by the PERF sink on the background writer thread, outside any
+request, so there's no user to attach; the endpoint still needs a user). Another user's playlist is a 404.
+Rows recorded before accounts existed were given to `guest` (migration `ytmusic.0003_assign_rows_to_guest`).
+
+## Endpoints (`/api/v1/…`; every endpoint except `health`, `config`, `auth/*` and `stream/*` needs a user: token or guest)
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `health` | `{status}` |
+| GET | `config` | `{youtubePipeline, allowGuest, features}` (no auth) |
+| GET | `search?q=&filter=songs\|videos\|albums\|artists\|playlists\|podcasts\|episodes&cont=&record=1` | `{tracks, collections, shelves, continuation}` (`record=1`: save in search history). `podcasts` → collections with `kind: "playlist"` and `browseId` `MPSP…` (the show page); `episodes` → tracks with `videoType: MUSIC_VIDEO_TYPE_PODCAST_EPISODE`, `album` = the show (`MPSP…`), `artists` = the show's name without a link (release dates are dropped) |
+| GET | `search/suggestions?q=` | type-ahead |
+| GET · POST · DELETE | `search/history` | my last 15 distinct searches `{history}` · record `{query}` (201; the app searches YouTube itself when the pipeline is off) · clear (204). Works without the pipeline |
+| GET | `home?cont=` | `{sections: [{title, tracks, collections}], continuation}` (FEmusic_home, follows continuations to ≥ 8 shelves) |
+| GET | `browse/<browseId>` | sections of any browse page (charts, moods, …) |
+| GET | `albums/<MPRE… or MPSP…>` · `playlists/<id, VL… or MPSP…>?cont=` · `artists/<UC…>` | header + tracks (+ more shelves) · artist header + shelves + radio id. `MPSP…` = podcast show: browsed as is (no `VL`), episodes as tracks with `durationS` from "2 hr 6 min" |
+| GET | `songs/<videoId>` · `queue/<videoId>?playlistId=&cont=` | one track · up next / radio (`RDAMVM<id>`), endless with `cont` |
+| GET | `match?title=&artist=&duration=` | best YouTube Music song for a title/artist (old iTunes cards) |
+| GET | `stream/<videoId>?quality=low\|normal\|high` | **audio bytes**, `Range` forwarded (206). No token (an `<audio src>` can't send one) |
+| GET | `stream/<videoId>/info` | itag, mime, bitrate, source tier, expiry (never the URL) |
+| GET / POST / DELETE | `lyrics/<videoId or local:N>?provider=SIMPMUSIC\|LRCLIB\|BETTER_LYRICS\|YOUTUBE&title=&artist=&duration=&refresh=1&youtube=0` | `{lyrics, trace}` · `{lrc}` user lyrics · "wrong lyrics" (provider copy remembered and skipped). `youtube=0` (and always when the pipeline is off): the YOUTUBE step is not called and shows as `{"provider":"YOUTUBE","result":"skipped"}` in the trace (the app does YouTube lyrics on the device) |
+| GET | `sponsorblock/<videoId>` · `dislikes/<videoId>` | skip segments · RYD votes |
+| GET · POST/DELETE | `library/liked` · `library/liked/<videoId>` (`{track}`) | liked songs · like / unlike |
+| GET/POST · GET/PATCH/DELETE · POST/DELETE | `library/playlists` · `library/playlists/<id>` · `library/playlists/<id>/items[/<videoId>]` | local playlists |
+| PATCH | `library/playlists/<id>` `{title}` | rename → the playlist JSON (same as GET). 400 `BAD_REQUEST` blank title, 404 `NOT_FOUND` someone else's |
+| PUT | `library/playlists/<id>/order` `{videoIds: [...]}` | reorder → the playlist JSON (same as GET). `videoIds` must be a permutation of the current items' videoIds, else 400 `BAD_REQUEST`; 404 `NOT_FOUND` someone else's. Items are ordered by `LocalPlaylistItem.position` everywhere |
+| GET · POST · DELETE | `library/saved?kind=` · `library/saved` `{kind, id, title, subtitle?, thumbnails?, data?}` · `library/saved/<kind>/<id>` | saved artists / albums / playlists / podcast episodes: `{items: [{kind, id, title, subtitle, thumbnails, data, savedAt}]}` newest first · 201 the item (re-saving the same kind+id updates it, 200) · 204 (also when it wasn't saved). `kind` ∈ `artist\|album\|playlist\|episode` and `id` ≤ 64 chars, else 400 `BAD_REQUEST`; `data` (any JSON, e.g. the episode's track JSON) ≤ 64 KB, else 413 `PAYLOAD_TOO_LARGE` |
+| GET · PATCH | `me/preferences` | `{preferences}` (`{}` if none) · shallow-merge a JSON object of top-level keys (`{"key": null}` stores null) → `{preferences}`. Keys: `style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize`; other keys / not an object → 400 `BAD_REQUEST`; merged object > 64 KB → 413 `PAYLOAD_TOO_LARGE` |
+| GET | `social/users?q=` | `{users: [{username, following}]}`: case-insensitive contains search over active Marrow users (exact, then prefix, then other matches; max 20), never yourself or `guest`; empty `q` → `[]` |
+| GET · POST · DELETE | `social/following` · `social/following` `{username}` · `social/following/<username>` | `{users: [{username, since}]}` newest first · follow (201 `{username, since}`, idempotent) · unfollow (204). 404 `USER_NOT_FOUND` (unknown, inactive or `guest`: nobody can follow the guest), 400 `BAD_REQUEST` yourself, 403 `LOGIN_REQUIRED` when the guest follows/unfollows |
+| GET | `social/activity` | `{activity: [{username, track, playedAt}]}`: plays of the people I follow in the last 7 days = each friend's latest play + the 20 most recent plays among them, deduplicated, newest first. `track` = library track JSON (`liked` from my point of view). Guest: `[]` |
+| POST | `events/playback` `{track, startedAt, listenedS}` | listening event |
+| GET | `analytics/summary?days=7&tz=<getTimezoneOffset()>` | minutes, plays, top tracks/artists, hour histogram (local time) |
+| GET | `research/traces?limit=` · `research/traces?format=csv` | latest PERF traces + per stage/provider/result summary · CSV export |
+| GET / POST / DELETE | `accounts/youtube` (`{cookie}`) | sign-in status · sign in with your own music.youtube.com cookie · sign out (per Marrow user; pipeline only) |
+| POST | `import/spotify/parse` | Spotify data export → `{playlists: [{title, items: [{title, artist, album, spotifyUri}]}], skipped, truncated, files}` (see below) |
+| POST | `library/import` | `{playlists: [{title, tracks: [track JSON]}]}` → 201 `{created: [{id, title, count}], skipped}` |
+
+### Playlist import
+
+`POST import/spotify/parse`: multipart with one or more files (any field name), or JSON `{files: [{name, text}]}`,
+`{name?, text}`, or the export JSON itself. Recognised by content: `Playlist1.json`, `Playlist2.json`, …
+(`{"playlists":[{"name","items":[{"track":{"trackName","artistName","albumName","trackUri"}}]}]}`; `episode` items are
+skipped, `localTrack` items kept when they have a name, also decoded from `spotify:local:artist:album:title:sec`) and
+`YourLibrary.json` (`{"tracks":[{"artist","album","track","uri"}]}` → playlist **"Liked on Spotify"**). Unknown keys are
+ignored. Caps: 500 playlists, 10,000 items (`truncated: true`). Upload limit 20 MB (413 `PAYLOAD_TOO_LARGE`). No network
+calls: the device matches the songs on YouTube Music, then sends them to `library/import`. Errors: 400 `BAD_REQUEST`
+(no files / invalid JSON / not UTF-8), 422 `NOT_SPOTIFY_EXPORT`.
+
+`POST library/import`: creates all playlists for the current user in one transaction (same track JSON as
+`library/playlists/<id>/items`; needs `videoId`). Tracks without a `videoId`, duplicates within a playlist and items past
+the caps are counted in `skipped`; an empty title becomes "Imported playlist". 20 MB limit. 400 `BAD_REQUEST` for an empty list.
+
+## Deploy to Fly.io
+
+The hosted backend runs with `YOUTUBE_PIPELINE=false` and `ALLOW_GUEST=false` (see `fly.toml`): accounts, per-user data,
+lyrics from LRCLIB / BetterLyrics / SimpMusic, SponsorBlock / RYD and playlist import. It never contacts YouTube.
+Files: `Dockerfile` (python:3.13-slim, gunicorn, runs as the non-root user `marrow`), `start.sh` (runs `migrate` against
+the volume, then gunicorn with 1 worker × 8 threads), `.dockerignore`, `fly.toml`.
+
+```bash
+cd backend
+fly launch --no-deploy            # keep the existing fly.toml; pick the app name (if not "marrow-api", also change
+                                  # ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS and the health check Host header in fly.toml)
+fly volumes create marrow_data --size 1 --region bom
+fly secrets set SECRET_KEY="$(venv/bin/python -c 'from django.core.management.utils import get_random_secret_key as g; print(g())')"
+fly deploy --ha=false
+# optional, for /admin/:
+fly ssh console -C "python manage.py createsuperuser"
+```
+
+- **Keep exactly 1 machine.** The database is a SQLite file on the `marrow_data` volume; a volume belongs to one machine
+  and SQLite can't be shared between machines. That's why `--ha=false`, `min_machines_running = 1` and
+  `auto_stop_machines = "off"`; never `fly scale count 2`. (For more machines, move to Postgres via `DATABASE_URL`.)
+- Migrations run in `start.sh`, not as a `release_command`: Fly's release machine has no volume mounted.
+- CORS: the Capacitor origins (`capacitor://localhost`, `https://localhost`, `http://localhost`) and
+  `https://parvspotify.netlify.app` are always allowed; set `CORS_ALLOWED_ORIGINS` (comma-separated) to replace the rest.
+- Then build the app with `MARROW_API_URL=https://marrow-api.fly.dev/api/v1`.
+- Back up the database: `fly ssh sftp get /data/db.sqlite3`.

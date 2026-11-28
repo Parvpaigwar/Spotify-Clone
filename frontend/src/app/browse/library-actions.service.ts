@@ -1,0 +1,170 @@
+// Actions on songs used by the new pages: play a list, like / unlike (Liked Songs + the server copy for stats),
+// Play next, and the "Save to playlist" picker (local playlists live on the Django backend).
+import { Injectable, inject, signal } from '@angular/core';
+import { SongData, SongId } from '../core/models';
+import { PlayQueueService } from '../core/play-queue.service';
+import { StorageService } from '../core/storage.service';
+import { TasteService } from '../core/taste.service';
+import { LocalPlaylist, SavedItem, SavedKind, YtMusicApi, backendKey, songToTrack } from '../core/ytmusic';
+import { PlaySongService } from '../playback/play-song.service';
+import { RadioService } from '../playback/radio.service';
+import { ToastService } from '../ui/toast.service';
+
+export interface PickerState {
+  x: number;
+  y: number;
+  songs: SongData[];
+}
+
+@Injectable({ providedIn: 'root' })
+export class LibraryActionsService {
+  private readonly api = inject(YtMusicApi);
+  private readonly storage = inject(StorageService);
+  private readonly queue = inject(PlayQueueService);
+  private readonly taste = inject(TasteService);
+  private readonly songs = inject(PlaySongService);
+  private readonly radio = inject(RadioService);
+  private readonly toast = inject(ToastService);
+
+  /** Liked song ids (mirrors localStorage likedsongDataLS, so hearts update everywhere). */
+  readonly likedIds = signal<ReadonlySet<string>>(new Set(this.storage.getLikedsongData().map(String)));
+  /** The open "Save to playlist" picker, or null. */
+  readonly picker = signal<PickerState | null>(null);
+  /** Local playlists (sidebar + picker); refreshed after every change. */
+  readonly playlists = signal<LocalPlaylist[]>([]);
+  /** Id of the last playlist songs were added to (an open playlist page reloads when it's this one). */
+  readonly lastAdded = signal<{ id: number; at: number } | null>(null);
+  /** Saved artists / albums / playlists / podcast episodes (server, library/saved). */
+  readonly saved = signal<SavedItem[]>([]);
+  /** Bumped when saved episodes change (the open "Your Episodes" page reloads). */
+  readonly savedVersion = signal(0);
+
+  constructor() {
+    this.refreshPlaylists();
+    this.refreshSaved();
+  }
+
+  refreshSaved(): void {
+    this.api
+      .saved()
+      .then(({ items }) => this.saved.set(items || []))
+      .catch(() => {}); // server down / endpoint missing: nothing saved to show
+  }
+
+  isSaved = (kind: SavedKind, id: unknown) => this.saved().some((x) => x.kind === kind && String(x.id) === String(id));
+
+  /** Save / unsave an artist, album, catalog playlist or podcast episode. Resolves to the new state. */
+  async toggleSaved(item: Omit<SavedItem, 'savedAt'>): Promise<boolean> {
+    const was = this.isSaved(item.kind, item.id);
+    // optimistic: the button flips at once, put back if the server says no
+    this.saved.update((list) => (was ? list.filter((x) => !(x.kind === item.kind && String(x.id) === String(item.id))) : [{ ...item, savedAt: new Date().toISOString() }, ...list]));
+    try {
+      if (was) await this.api.unsave(item.kind, String(item.id));
+      else await this.api.save(item);
+      this.savedVersion.update((n) => n + 1);
+      this.refreshSaved();
+      return !was;
+    } catch {
+      this.refreshSaved();
+      this.toast.showToast('serverDown');
+      return was;
+    }
+  }
+
+  /** A podcast episode (song with `episode: true`) as a saved item. */
+  episodeItem(song: SongData): Omit<SavedItem, 'savedAt'> {
+    const track = songToTrack(song);
+    return { kind: 'episode', id: backendKey(song), title: song.name, subtitle: song.singer, thumbnails: song.image ? [song.image] : [], data: { track: { ...track, videoType: 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' } } };
+  }
+
+  refreshPlaylists(): void {
+    this.api
+      .playlists()
+      .then(({ playlists }) => this.playlists.set(playlists))
+      .catch(() => {}); // server down: the sidebar just shows none
+  }
+
+  // ---------- playing ----------
+  playAll(songs: SongData[], index: number, label: string, shuffle = false): void {
+    let list = songs;
+    if (shuffle) {
+      list = [...songs];
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      index = 0;
+    }
+    const id = this.radio.playSongs(list, index, label);
+    if (id !== undefined) this.songs.playSong(id);
+  }
+
+  playNext(song: SongData): void {
+    this.storage.saveSong(song);
+    this.queue.playNext(song.id);
+    this.toast.showToast('playNext', song.name);
+  }
+
+  // ---------- likes ----------
+  isLiked = (id: SongId) => this.likedIds().has(String(id));
+
+  toggleLike(song: SongData): void {
+    this.storage.saveSong(song);
+    const liked = this.storage.getLikedsongData();
+    const has = liked.some((x) => String(x) === String(song.id));
+    const next = has ? liked.filter((x) => String(x) !== String(song.id)) : [...liked, song.id];
+    localStorage.setItem('likedsongDataLS', JSON.stringify(next));
+    this.likedIds.set(new Set(next.map(String)));
+    const track = songToTrack(song);
+    if (has) {
+      this.api.unlike(backendKey(song)).catch(() => {});
+    } else {
+      this.toast.showToast('add', song.name);
+      this.taste.recordTaste({ songSinger: song.singer, genre: song.genre }, 'like');
+      this.api.like(backendKey(song), track).catch(() => {});
+    }
+  }
+
+  /** After the player bar's heart (LikeService) adds a song. */
+  syncLikes(): void {
+    this.likedIds.set(new Set(this.storage.getLikedsongData().map(String)));
+  }
+
+  // ---------- playlists ----------
+  async createPlaylist(title: string): Promise<LocalPlaylist | null> {
+    const pl = await this.api.createPlaylist(title.trim()).catch(() => null);
+    if (!pl) this.toast.showToast('serverDown');
+    this.refreshPlaylists();
+    return pl;
+  }
+
+  openPicker(event: Event, songs: SongData[]): void {
+    event.stopPropagation();
+    const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    this.refreshPlaylists();
+    this.picker.set({ x: Math.min(r.left, window.innerWidth - 260), y: Math.min(r.bottom + 6, window.innerHeight - 320), songs });
+  }
+
+  addCurrentToPlaylist(event: Event): void {
+    const history = this.storage.getPlaysongData();
+    const id = history[history.length - 1];
+    const s = this.storage.getSongsFromLS().find((x) => String(x.id) === String(id));
+    if (!s) return this.toast.showToast('noSongPlaying');
+    this.openPicker(event, [{ ...s, id: s.id, name: s.songName, singer: s.songSinger, image: s.songImage, song: s.songAudio }]);
+  }
+
+  async addTo(playlist: LocalPlaylist | null, newTitle = ''): Promise<void> {
+    const state = this.picker();
+    this.picker.set(null);
+    if (!state) return;
+    try {
+      const target = playlist ?? (await this.api.createPlaylist(newTitle));
+      await this.api.addToPlaylist(target.id, state.songs.map(songToTrack));
+      this.toast.showToast('playlistAdd', target.title);
+      this.lastAdded.set({ id: target.id, at: Date.now() });
+      this.refreshPlaylists();
+    } catch {
+      this.toast.showToast('serverDown');
+    }
+  }
+}

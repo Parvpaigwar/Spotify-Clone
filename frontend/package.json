@@ -1,0 +1,52 @@
+{
+  "name": "marrow",
+  "version": "0.0.0",
+  "scripts": {
+    "env": "node scripts/env.mjs",
+    "prestart": "node scripts/env.mjs",
+    "start": "ng serve",
+    "prebuild": "node scripts/env.mjs",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development",
+    "cap:sync": "npm run build && npx cap sync",
+    "android": "npm run cap:sync && npx cap open android",
+    "ios": "npm run cap:sync && npx cap open ios"
+  },
+  "prettier": {
+    "printWidth": 100,
+    "singleQuote": true,
+    "overrides": [
+      {
+        "files": "*.html",
+        "options": {
+          "parser": "angular"
+        }
+      }
+    ]
+  },
+  "private": true,
+  "dependencies": {
+    "@angular/common": "^20.3.0",
+    "@angular/compiler": "^20.3.0",
+    "@angular/core": "^20.3.0",
+    "@angular/forms": "^20.3.0",
+    "@angular/platform-browser": "^20.3.0",
+    "@angular/router": "^20.3.0",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/ios": "^7.6.11",
+    "@ionic/angular": "^8.8.21",
+    "ionicons": "^8.1.1",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0",
+    "zone.js": "~0.15.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^20.3.43",
+    "@angular/cli": "^20.3.43",
+    "@angular/compiler-cli": "^20.3.0",
+    "@capacitor/cli": "^7.6.11",
+    "typescript": "~5.9.2"
+  }
+}

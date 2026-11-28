@@ -1,0 +1,59 @@
+"""/api/v1. Auth: `Authorization: Token <token>` from auth/signup or auth/login; without one, requests act as the
+"guest" user when ALLOW_GUEST is on (local default), else 401. Endpoints that talk to YouTube answer
+503 PIPELINE_DISABLED when YOUTUBE_PIPELINE is off (hosted server)."""
+
+from django.http import JsonResponse
+from django.urls import path
+
+from .views import auth, catalog, imports, library, lyrics, social, stream
+
+
+def health(request):
+    return JsonResponse({"status": "ok", "api": "v1"})
+
+
+urlpatterns = [
+    path("health", health),
+    path("config", auth.config),
+    path("auth/signup", auth.signup),
+    path("auth/login", auth.login),
+    path("auth/logout", auth.logout),
+    path("auth/me", auth.me),
+    path("me/preferences", social.preferences),
+    path("import/spotify/parse", imports.spotify_parse),
+    path("import/spotify/link", imports.spotify_link),
+    path("library/import", imports.library_import),
+    path("search", catalog.search),
+    path("search/suggestions", catalog.suggestions),
+    path("search/history", catalog.search_history),
+    path("home", catalog.home),
+    path("browse/<str:browse_id>", catalog.browse),
+    path("albums/<str:browse_id>", catalog.album),
+    path("artists/<str:browse_id>", catalog.artist),
+    path("playlists/<str:playlist_id>", catalog.playlist),
+    path("songs/<str:video_id>", catalog.song),
+    path("queue/<str:video_id>", catalog.queue),
+    path("match", catalog.match),
+    path("stream/<str:video_id>", stream.stream),
+    path("stream/<str:video_id>/info", stream.stream_info),
+    path("lyrics/<str:key>", lyrics.lyrics),
+    path("sponsorblock/<str:video_id>", library.sponsor_segments),
+    path("dislikes/<str:video_id>", library.dislikes),
+    path("library/liked", library.liked),
+    path("library/liked/<str:video_id>", library.liked_item),
+    path("library/playlists", library.playlists),
+    path("library/playlists/<int:pk>", library.playlist_detail),
+    path("library/playlists/<int:pk>/order", library.playlist_order),
+    path("library/playlists/<int:pk>/items", library.playlist_items),
+    path("library/playlists/<int:pk>/items/<str:video_id>", library.playlist_items),
+    path("library/saved", library.saved),
+    path("library/saved/<str:kind>/<path:item_id>", library.saved_item),
+    path("social/users", social.users),
+    path("social/following", social.following),
+    path("social/following/<str:username>", social.following),
+    path("social/activity", social.activity),
+    path("events/playback", library.playback_event),
+    path("analytics/summary", library.analytics_summary),
+    path("research/traces", library.research),
+    path("accounts/youtube", library.youtube_account),
+]

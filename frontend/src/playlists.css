@@ -1,0 +1,434 @@
+/* Playlist pages (built-in mixes + your own playlists, browse/playlist-page), drag to reorder, the song ⋯ menu,
+   and Your Library (sidebar filters / search / sort / create, full library page). Reuses research.css pieces
+   (.ytm-hero, .ytm-tracks, .ytm-pill …) and the skeleton cover classes from styles.css. */
+
+/* ---------- header ---------- */
+.pl-hero {
+  padding-top: 8px;
+}
+.pl-hero .ytm-hero-cover {
+  width: 232px;
+  height: 232px;
+  display: block;
+}
+.pl-hero--art::before {
+  opacity: 0.5;
+}
+.pl-hero--art .ytm-hero-cover img {
+  transition: transform 0.4s ease;
+}
+.pl-hero--art:hover .ytm-hero-cover img {
+  transform: scale(1.04) rotate(-1deg);
+}
+.pl-hero h1 {
+  font-size: clamp(30px, 6vw, 84px);
+}
+.pl-hero h1.pl-title--long {
+  font-size: clamp(26px, 3.6vw, 52px);
+}
+.pl-description {
+  max-width: 640px;
+  margin-bottom: 6px;
+}
+.pl-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.pl-stats b {
+  color: var(--text);
+  font-weight: 700;
+}
+.pl-owner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: #1c1027;
+}
+.pl-badge {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ytm-accent);
+  border: 1px solid color-mix(in srgb, var(--ytm-accent) 50%, transparent);
+}
+.pl-rename {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 12px;
+  max-width: 640px;
+}
+.pl-rename .ytm-input {
+  font-size: 22px;
+  font-weight: 800;
+  padding: 8px 16px;
+}
+
+/* ---------- action row ---------- */
+.pl-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 4px 0 18px;
+}
+.pl-actions .ytm-play {
+  width: 56px;
+  height: 56px;
+}
+.pl-actions .ytm-play:disabled,
+.pl-action:disabled {
+  opacity: 0.35;
+  cursor: default;
+  transform: none;
+}
+.pl-action {
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
+}
+.pl-more-wrap {
+  position: relative;
+}
+.pl-hint {
+  margin-left: auto;
+  color: var(--text-sub);
+  font-size: 12px;
+  opacity: 0.7;
+}
+.pl-hint i {
+  margin-right: 4px;
+}
+
+/* ---------- ⋯ menus (song + header) ---------- */
+.pl-menu {
+  position: fixed;
+  z-index: 70;
+  width: 220px;
+  padding: 6px;
+  list-style: none;
+  border-radius: 10px;
+  background: #1c1027;
+  border: 1px solid #3a2156;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+}
+.pl-menu--header {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 250px;
+}
+.pl-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+}
+.pl-menu > button i {
+  width: 16px;
+  color: var(--text-sub);
+  text-align: center;
+}
+.pl-menu > button:hover:not(:disabled),
+.pl-menu > button:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+.pl-menu > button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.pl-menu .pl-menu-danger,
+.pl-menu .pl-menu-danger i {
+  color: #ff8a8a;
+}
+.pl-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+.pl-confirm span {
+  flex-basis: 100%;
+}
+.pl-danger {
+  border-color: #ff8a8a;
+  color: #ff8a8a;
+}
+
+/* ---------- song list ---------- */
+.pl-columns,
+.pl-tracks .ytm-track {
+  grid-template-columns: 44px auto minmax(0, 1.4fr) minmax(0, 1fr) auto 52px;
+}
+.pl-columns {
+  display: grid;
+  gap: 14px;
+  padding: 0 10px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--ytm-line);
+  color: var(--text-sub);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.pl-columns span:first-child {
+  text-align: right;
+}
+.pl-columns span:nth-child(2) {
+  grid-column: 2 / 4;
+}
+.pl-columns span:last-child {
+  text-align: right;
+}
+.pl-tracks .ytm-track-index {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.pl-grip {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 28px;
+  color: var(--text-sub);
+  font-size: 12px;
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  transition: opacity 0.15s;
+}
+.pl-tracks .ytm-track:hover .pl-grip,
+.pl-tracks .ytm-track:focus-visible .pl-grip {
+  opacity: 1;
+}
+.pl-tracks .ytm-track:focus-visible {
+  outline: 2px solid var(--ytm-accent);
+  outline-offset: -2px;
+}
+.pl-tracks .ytm-track {
+  position: relative;
+  user-select: none;
+}
+.pl-tracks.is-dragging .ytm-track {
+  transition: box-shadow 0.12s;
+}
+.pl-tracks .ytm-track.is-dragged {
+  z-index: 3;
+  background: #2a1840;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 1px color-mix(in srgb, var(--ytm-accent) 60%, transparent);
+  cursor: grabbing;
+  pointer-events: none;
+}
+.pl-tracks .ytm-track.is-drop-before {
+  box-shadow: inset 0 2px 0 var(--ytm-accent);
+}
+.pl-tracks .ytm-track.is-drop-after {
+  box-shadow: inset 0 -2px 0 var(--ytm-accent);
+}
+body.pl-dragging,
+body.pl-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.pl-tracks:not(:has(.ytm-track-cover)) .ytm-track:not(.ytm-track--static) {
+  grid-template-columns: 44px minmax(0, 1fr) auto 52px;
+}
+.pl-tracks:has(.ytm-track-cover):not(:has(.ytm-track-album)) .ytm-track:not(.ytm-track--static) {
+  grid-template-columns: 44px auto minmax(0, 1fr) auto 52px;
+}
+
+/* ---------- empty playlist ---------- */
+.pl-empty {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 24px 8px;
+  color: var(--text-sub);
+  font-size: 15px;
+}
+.pl-empty img {
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  opacity: 0.8;
+}
+
+/* ---------- artist / album / playlist pages: Follow / Save ---------- */
+.ytm-follow.is-on {
+  border-color: var(--ytm-accent);
+  color: var(--ytm-accent);
+}
+
+/* ---------- sidebar: Your Library ---------- */
+.App__library-actions .is-on {
+  color: var(--text);
+  background-color: var(--panel-raised);
+  transform: rotate(45deg);
+}
+.App__library-actions .App__icon-button {
+  transition: transform 0.2s, background-color 0.15s;
+}
+.lib-create {
+  display: flex;
+  gap: 8px;
+  margin: 0 8px 10px;
+}
+.lib-create .ytm-input {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.lib-create .ytm-pill {
+  flex-shrink: 0;
+}
+.lib-chip-clear {
+  width: 32px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.lib-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-right: 8px;
+  padding: 0 4px 0 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-sub);
+  font-size: 13px;
+}
+.lib-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.lib-search input:focus {
+  outline: none;
+}
+.lib-search button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--text-sub);
+}
+.lib-search button:hover {
+  color: var(--text);
+}
+.lib-item.is-open {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+.lib-item.is-open .App__library-name {
+  color: var(--ytm-accent);
+}
+.App__library-cover.lib-round,
+.App__library-cover.lib-round img {
+  border-radius: 50%;
+}
+.App__library-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.lib-empty {
+  padding: 16px 8px;
+  color: var(--text-sub);
+  font-size: 14px;
+}
+
+/* ---------- full Your Library page ---------- */
+.lib-page-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 6px;
+}
+.lib-page-chips {
+  padding: 0;
+}
+.lib-page-search {
+  flex: 0 1 220px;
+  padding: 7px 14px;
+}
+.lib-card .featured-image {
+  border-radius: 6px;
+  overflow: hidden;
+}
+.lib-card .featured-image.cover--art .songImage {
+  background: transparent;
+}
+.lib-card.ytm-collection--artist .featured-image {
+  border-radius: 50%;
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 768px) {
+  .pl-hero .ytm-hero-cover {
+    width: 180px;
+    height: 180px;
+    align-self: center;
+  }
+  .pl-hero {
+    padding-top: 0;
+  }
+  .pl-hint,
+  .pl-columns {
+    display: none;
+  }
+  .pl-actions {
+    gap: 14px;
+  }
+  .pl-tracks .ytm-track,
+  .pl-tracks:has(.ytm-track-cover):not(:has(.ytm-track-album)) .ytm-track:not(.ytm-track--static) {
+    grid-template-columns: 40px auto minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 4px 4px;
+  }
+  .pl-tracks:not(:has(.ytm-track-cover)) .ytm-track:not(.ytm-track--static) {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+  .pl-tracks .ytm-track-actions .ytm-icon:not(:first-child) {
+    display: inline-block;
+  }
+  .pl-grip {
+    opacity: 0.7;
+    width: 20px;
+  }
+  .pl-tracks .ytm-track-index {
+    gap: 2px;
+    font-size: 13px;
+  }
+  .lib-page-search {
+    flex-basis: 100%;
+  }
+}
+@media (hover: none) {
+  .pl-grip {
+    opacity: 0.7;
+  }
+}

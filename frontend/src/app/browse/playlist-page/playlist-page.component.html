@@ -1,0 +1,69 @@
+<header class="ytm-hero pl-hero" [class.pl-hero--art]="!!mix()" [style.--hero]="'url(' + cover() + ')'">
+  <span class="ytm-hero-cover cover--art pl-cover" [class]="coverClass()"><img [src]="cover()" alt="" /></span>
+  <div class="ytm-hero-text">
+    <p class="ytm-kicker">{{ mix()?.id === 'episodes' ? 'Podcasts' : mix() ? 'Playlist' : 'Your playlist' }}</p>
+    @if (renaming()) {
+      <form class="pl-rename" (submit)="$event.preventDefault(); rename()">
+        <input class="ytm-input" [value]="newName()" (input)="newName.set($any($event.target).value)" (keydown.escape)="renaming.set(false)" aria-label="Playlist name" maxlength="120" />
+        <button class="ytm-pill ytm-pill--primary" type="submit">Save</button>
+        <button class="ytm-pill" type="button" (click)="renaming.set(false)">Cancel</button>
+      </form>
+    } @else {
+      <h1 [class.pl-title--long]="title().length > 16">{{ title() }}</h1>
+    }
+    @if (mix()?.description) {<p class="ytm-sub pl-description">{{ mix()!.description }}</p>}
+    <p class="ytm-sub pl-stats">
+      <img class="pl-owner" src="/icons/nocturne-32.png" alt="" aria-hidden="true" />
+      <b>{{ owner() }}</b>
+      @if (!loading()) {<span> • {{ songs().length }} {{ unit() }}{{ songs().length === 1 ? '' : 's' }}@if (total()) {, {{ total() }}}</span>}
+      @if (custom()) {<span class="pl-badge" title="You put these songs in your own order">your order</span>}
+    </p>
+  </div>
+</header>
+
+<div class="pl-actions">
+  <button class="ytm-play" (click)="playFrom(0)" [disabled]="!songs().length" [attr.aria-label]="'Play ' + title()"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+  <button class="ytm-icon pl-action" (click)="playFrom(0, true)" [disabled]="!songs().length" [attr.aria-label]="'Shuffle ' + title()" title="Shuffle play"><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
+  <div class="pl-more-wrap">
+    <button class="ytm-icon pl-action" (click)="toggleMenu($event)" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" [attr.aria-label]="'More options for ' + title()" title="More options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+    @if (menuOpen()) {
+      <div class="pl-menu pl-menu--header" role="menu" (click)="$event.stopPropagation()" (document:click)="closeMenus()" (keydown.escape)="closeMenus()">
+        @if (songs().length) {<button role="menuitem" (click)="saveAll($event)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save all to a playlist</button>}
+        @if (refreshable()) {<button role="menuitem" (click)="refreshMix()"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Dig up a fresh mix</button>}
+        @if (custom()) {<button role="menuitem" (click)="resetOrder()"><i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i> Back to the original order</button>}
+        @if (local()) {
+          <button role="menuitem" (click)="startRename()"><i class="fa-solid fa-pen" aria-hidden="true"></i> Rename</button>
+          @if (confirmDelete()) {
+            <div class="pl-confirm">
+              <span>Bury “{{ local()!.title }}” for good?</span>
+              <button class="ytm-pill pl-danger" role="menuitem" (click)="deletePlaylist()">Delete</button>
+              <button class="ytm-pill" role="menuitem" (click)="confirmDelete.set(false)">Keep it</button>
+            </div>
+          } @else {
+            <button role="menuitem" class="pl-menu-danger" (click)="confirmDelete.set(true)"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Delete playlist</button>
+          }
+        }
+        <button role="menuitem" (click)="closeMenus(); reload()"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Reload</button>
+      </div>
+    }
+  </div>
+  @if (songs().length > 1) {<span class="pl-hint"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i> Drag songs to reorder</span>}
+</div>
+
+@if (loading()) {
+  <p class="App__search-status ytm-status">Digging it up…</p>
+} @else if (error()) {
+  <p class="App__search-status is-empty ytm-status">{{ error() }}</p>
+  <button class="ytm-pill" (click)="reload()">Try again</button>
+} @else if (songs().length) {
+  <div class="pl-columns" aria-hidden="true">
+    <span>#</span><span>Title</span><span>Album</span><span></span><span><i class="fa-regular fa-clock"></i></span>
+  </div>
+  <ol app-track-list [songs]="songs()" [menu]="true" [reorderable]="true" [removable]="removable()" [removeLabel]="removeLabel()"
+      (play)="playFrom($event)" (reorder)="reorder($event)" (remove)="removeSong($event)"></ol>
+} @else {
+  <div class="pl-empty">
+    <img [src]="mix() ? '/theme/pins/headache-headphones.webp' : '/theme/pins/vinyl-skull.webp'" alt="" aria-hidden="true" />
+    <p>{{ mix()?.empty || 'Nothing buried here yet. Use “Save to playlist” on any song to add it.' }}</p>
+  </div>
+}

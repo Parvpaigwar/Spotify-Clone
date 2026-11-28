@@ -1,0 +1,106 @@
+<div class="App__library-header">
+  <button class="navbuttons App__library-title" (click)="open('library')">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M3 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1zM15.5 2.134A1 1 0 0 0 14 3v18a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.464a1 1 0 0 0-.5-.866l-6-3.464zM16 20V4.732l4 2.309V20h-4zM9 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1z"/></svg>
+    <span>Your Library</span>
+  </button>
+  <div class="App__library-actions">
+    <button class="sidebuttons App__icon-button lib-create-button" [class.is-on]="creating()" (click)="toggleCreate()" aria-label="Create playlist" title="Create playlist" [attr.aria-expanded]="creating()"><i class="fa-solid fa-plus"></i></button>
+    <button class="sidebuttons App__icon-button lib-open-page" (click)="open('library')" aria-label="Show Your Library" title="Show Your Library"><i class="fa-solid fa-arrow-right"></i></button>
+  </div>
+</div>
+
+@if (creating()) {
+  <form class="lib-create" (submit)="$event.preventDefault(); create()">
+    <input class="ytm-input" [value]="newTitle()" (input)="newTitle.set($any($event.target).value)" (keydown.escape)="toggleCreate()" placeholder="Name your playlist" aria-label="New playlist name" maxlength="120" />
+    <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="busy()">Create</button>
+  </form>
+}
+
+<div class="App__chips lib-chips" role="toolbar" aria-label="Show only">
+  @if (lib.filter()) {
+    <button class="sidebuttons chip lib-chip-clear" (click)="lib.filter.set(null)" aria-label="Show everything"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+  }
+  @for (c of chips; track c.id) {
+    <button class="sidebuttons chip" [class.chip--selected]="lib.filter() === c.id" [attr.aria-pressed]="lib.filter() === c.id" (click)="chip(c.id)">{{ c.label }}</button>
+  }
+</div>
+
+<div class="App__library-tools">
+  @if (searching()) {
+    <label class="lib-search">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input [value]="lib.query()" (input)="lib.query.set($any($event.target).value)" (keydown.escape)="toggleSearch()" placeholder="Search in Your Library" aria-label="Search in Your Library" />
+      <button type="button" (click)="toggleSearch()" aria-label="Close search"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </label>
+  } @else {
+    <button class="sidebuttons App__icon-button lib-search-button" (click)="toggleSearch()" aria-label="Search in Your Library" title="Search in Your Library"><i class="fa-solid fa-magnifying-glass"></i></button>
+  }
+  <button class="sidebuttons App__sort" (click)="lib.nextSort()" [attr.aria-label]="'Sort by ' + lib.sortLabel() + ' (change)'" title="Change the order">{{ lib.sortLabel() }} <i class="fa-solid fa-list-ul"></i></button>
+</div>
+
+<ul class="App__library-list">
+  @if (!lib.filter() && !lib.query()) {
+    <!-- Pages backed by Marrow's server (research pipeline) -->
+    <li>
+      <button class="sidebuttons App__library-item" (click)="open('library')">
+        <span class="App__library-cover cover--art cover--pin"><img src="/theme/pins/vinyl-skull.webp" alt="" loading="lazy" /></span>
+        <span class="App__library-text">
+          <span class="App__library-name">Your Library</span>
+          <span class="App__library-meta">Everything you saved</span>
+        </span>
+      </button>
+    </li>
+  }
+  @for (item of lib.shown(); track item.key) {
+    <li>
+      <button class="sidebuttons App__library-item lib-item" [class.is-open]="lib.isOpen(item)" [attr.data-lib-key]="item.key" (click)="views.open(item.view)">
+        <span class="App__library-cover cover--art" [class]="item.coverClass" [class.lib-round]="item.round"><img [src]="item.image" alt="" loading="lazy" /></span>
+        <span class="App__library-text">
+          <span class="App__library-name">{{ item.title }}</span>
+          <span class="App__library-meta">@if (item.pinned) {<i class="fa-solid fa-thumbtack pin"></i> }{{ item.meta }}</span>
+        </span>
+      </button>
+    </li>
+  } @empty {
+    <li class="lib-empty">
+      @if (lib.query()) {Nothing in your crypt matches “{{ lib.query() }}”.} @else {
+        @switch (lib.filter()) {
+          @case ('artists') {No artists yet. Follow one on their page.}
+          @case ('albums') {No albums yet. Save one on its page.}
+          @default {Nothing here yet.}
+        }
+      }
+    </li>
+  }
+  @if (!lib.filter() && !lib.query()) {
+    <li>
+      <button class="sidebuttons App__library-item" (click)="open('import')">
+        <span class="App__library-cover cover--art cover--pin"><img src="/theme/pins/vinyl-hands.webp" alt="" loading="lazy" /></span>
+        <span class="App__library-text">
+          <span class="App__library-name">Import playlists</span>
+          <span class="App__library-meta">Playlist links • Spotify</span>
+        </span>
+      </button>
+    </li>
+    <li>
+      <button class="sidebuttons App__library-item" (click)="open('stats')">
+        <span class="App__library-cover cover--art cover--pin"><img src="/theme/pins/gold-headphones.webp" alt="" loading="lazy" /></span>
+        <span class="App__library-text">
+          <span class="App__library-name">Listening stats</span>
+          <span class="App__library-meta">Top songs • hours</span>
+        </span>
+      </button>
+    </li>
+    <li>
+      <button class="sidebuttons App__library-item" (click)="open('research')">
+        <span class="App__library-cover cover--art cover--pin"><img src="/theme/pins/candle-turntable.webp" alt="" loading="lazy" /></span>
+        <span class="App__library-text">
+          <span class="App__library-name">Research panel</span>
+          <span class="App__library-meta">Providers • latency • CSV</span>
+        </span>
+      </button>
+    </li>
+  }
+</ul>
+<!-- Theme: faint skeleton resting at the bottom of the library -->
+<img class="App__library-ghost" src="/theme/skeleton.png" alt="" aria-hidden="true" />

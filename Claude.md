@@ -12,6 +12,114 @@ This repo must ALWAYS use the **Parvpaigwar** GitHub account (`parvpaigwar@gmail
 - Do not pass `--author` or set `GIT_AUTHOR_*` / `GIT_COMMITTER_*` env vars to any other identity.
 
 ---
+# PURPOSE: this whole project is a RESEARCH project (read first)
+Marrow exists **for research**: to study and compare how a music player can get its catalog, audio and lyrics,
+specifically the architecture of **SimpMusic** (open-source YouTube Music client; design notes in
+`../SimpMusic_Research_Design.md`, source in `../SimpMusic`) against the official-API approach. It is not a
+commercial product and is not published to app stores. Keep that framing in code comments, docs and UI decisions:
+measure things (PERF lines → `ResearchTrace`, research panel, CSV export), keep the pipelines side by side,
+and document findings (what YouTube blocks, from where, and why) in this file and `backend/README.md`.
+User decisions (2026-11-28): no "YouTube" wording anywhere in the UI (labels say "Full song", "Video", etc.;
+code comments/identifiers may name it). The website keeps the old official-API pipeline; the app uses SimpMusic's.
+
+## Architecture and flow (two modes, `frontend/src/app/core/mode.ts`)
+One Angular + Ionic codebase (`frontend/`) runs as the website and as the Capacitor app. `MODE` is decided once at
+startup: native app → `app`, browser → `web`. **For local development** a Mode switch with exactly two tabs,
+**Web | App** (gear menu in the top bar + Settings page; shown only on a dev build / localhost dev server, never on
+the live site), overrides it: localStorage `marrowModeLS` = `web` | `app`; switching reloads the page.
+User decision 2026-11-28: only these two tabs. (A third "Server" tab existed for a few hours and was removed; an old
+saved `server` value falls back to the platform default.)
+
+| | Web (website) | App (Android/iOS/desktop app) = SimpMusic pipeline |
+|---|---|---|
+| Song list / search / home | iTunes Search from the browser (`core/itunes.ts`), genre rows only | YouTube Music InnerTube (`core/device/`) |
+| Full song | YouTube Data API search (`core/youtube.service.ts`, key `VITE_YOUTUBE_API_KEY`) → IFrame player in the Now Playing panel (`#ytPlayer`; must be visible, can't play hidden) → 30 s preview fallback | `/youtubei/v1/player` (VISIONOS client + visitorData) → googlevideo URL straight into `<audio>` |
+| Albums / artists / playlists pages, radio, Up next, type-ahead, artist/album links, playlist import | no (hidden) | yes |
+| Screen off | only our own files | yes |
+| Lyrics | Django chain (SimpMusic → LRCLIB → BetterLyrics), `youtube=0` | same + YouTube Music lyrics on the device |
+| Accounts, likes, playlists, stats, history | Django | Django |
+
+Who runs App mode's YouTube Music calls (`YtMusicApi.useDevice()` in `core/ytmusic.ts`, decided on the first call):
+- **Native app**: always the device (CapacitorHttp, the listener's own IP). This is the real target.
+- **Browser, local development**: the device engine too, through the Angular dev server's `/__yt` proxy, **if the
+  proxy exists** (probe: `/__yt/music/sw.js_data` answers `)]}'`). A dev server started before
+  `proxy.conf.mjs` existed (or `ng build` output without it) has no proxy → the same SimpMusic pipeline runs on the
+  **local Django server** instead (`backend/providers/youtube`, yt-dlp, `/api/v1/stream` proxy; console says so).
+  That is why App mode always shows songs locally, with or without restarting `npm start`.
+- The hosted Django (Fly) has `YOUTUBE_PIPELINE=false`, so that fallback is local-only by design.
+- Browser path timeout is 30 s (Chrome allows 6 connections per host; all `/__yt` calls + the audio stream share
+  the dev server's), the phone's is 15 s.
+
+UI text rule: no streaming-service names on screen. Catalog text and error messages are scrubbed in one place
+(`scrubNames` / `ApiError` in `core/ytmusic.ts`): "YouTube Music • 50 songs" → "50 songs", "YouTube did not
+answer" → "The music service did not answer".
+
+Why the split (research findings, verified 2026-11-28):
+- YouTube bot-checks/blocks InnerTube + googlevideo requests from cloud/datacenter IPs, so a hosted server (Fly.io)
+  must never fetch YouTube. On a home computer it works (the local fallback above).
+- Browsers can't call InnerTube (CORS); the native app can (`CapacitorHttp`), from the listener's own IP.
+- googlevideo URLs are bound to the IP **and address family** that resolved them (IPv6-made URL over IPv4 = 403).
+- Player clients: VISIONOS (+ visitorData) gives direct URLs that work for every Range; without visitorData most
+  videos say LOGIN_REQUIRED; ANDROID_VR URLs 403 after the first bytes; IOS gives no direct URLs. These change
+  over time: the client "recipe" lives in one place (`core/device/clients.ts`, overridable from the server).
+- App stores reject this kind of app (SimpMusic ships as an APK on GitHub/F-Droid); for research, sideload the APK.
+- Local development of app mode in a browser: the Angular dev server proxies `/__yt/music`, `/__yt/www`,
+  `/__yt/gv/<host>` to YouTube (`frontend/proxy.conf.*`, IPv4 for both the player call and the audio) so CORS
+  doesn't block it; the native app calls YouTube directly.
+
+Hosting plan: website = Netlify (web mode; until the switch, Netlify still deploys the old vanilla root app, which
+is the same web pipeline). Backend = Django on Fly.io (`backend/Dockerfile`, `backend/fly.toml`, 1 machine, SQLite
+on a volume, `YOUTUBE_PIPELINE=false`, `ALLOW_GUEST=false`; steps in `backend/README.md`). App = Capacitor build
+pointing `MARROW_API_URL` at the Fly URL; no frontend hosting needed for it.
+
+Marrow accounts (Django users, token auth `Authorization: Token <t>`, localStorage `marrowTokenLS`): sign up / log in
+on the Settings page (`core/account.service.ts`). Every like, playlist, event, search and import is per user; without
+a login the server uses a shared "guest" only when `ALLOW_GUEST` is on (local dev).
+
+Playlist import (SimpMusic-style, `browse/import.service.ts`, sidebar "Import playlists", App mode): a playlist
+link (`list=` id → catalog playlist + continuations → saved), or Spotify's account-data export (`Playlist1.json`,
+`YourLibrary.json`) → Django parses it (`/import/spotify/parse`, no network) → each song matched on the device /
+server (`match`: title + artist, length ±3 s) → `/library/import` saves the playlists in one go.
+
+Resume (2026-11-28, `playback/resume.service.ts`): a refresh shows the **last song played, paused at the second
+where it stopped** (not song 1 any more; song 1 only on a first visit). Saved in localStorage `resumeSongLS` every
+3 s of playback / on pause / on pagehide, and in the user's server preferences key `resume` ({id, time, at, song})
+at most every 20 s, so it follows the account to another device (newest `at` wins). Web mode online songs: the
+video player can't load paused, so the bar shows the song and the first Play starts it at the saved second
+(PlayerService.toggle is wrapped once). Test: `frontend/test/resume.mjs` (uses a throwaway account, not "guest").
+User preferences (`core/preferences.service.ts`, `GET/PATCH /api/v1/me/preferences`, localStorage `marrowPrefsLS`):
+keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resume.
+
+Backend for the modes (`backend/README.md` has the full contract):
+- `GET /api/v1/config` → `{youtubePipeline, allowGuest, features}` (also the Fly health check).
+- Settings: `YOUTUBE_PIPELINE` (default on; off on Fly → every YouTube endpoint answers 503 `PIPELINE_DISABLED`),
+  `ALLOW_GUEST` (default = DEBUG), `SQLITE_PATH`. In DEBUG any `http://localhost:<port>` passes CORS.
+- Auth: `POST auth/signup|login|logout`, `GET auth/me`; the server stores only the token's sha256 (`ytmusic.AuthToken`).
+  Users = the project's custom `accounts.User`. Likes = `LikedSong(user, song)`; LocalPlaylist / PlaybackEvent /
+  SearchHistory / ProviderAccount have a `user`; `ResearchTrace` and the lyrics cache stay global.
+- Public without login (GET): lyrics, SponsorBlock, dislikes (`api/auth.py @public_reads`), so website visitors get
+  lyrics from the hosted server. Everything personal needs a login (or guest when allowed).
+- App mode records searches with `POST search/history` (the search itself ran on the device).
+- Import: `POST import/spotify/parse` (multipart or JSON; 20 MB, 500 playlists / 10,000 items, episodes skipped),
+  `POST library/import`.
+
+How to run each mode locally: Django `cd backend && venv/bin/python manage.py runserver`, Angular `cd frontend &&
+npm start` (port 4280; **restart it after changing `proxy.conf.mjs`**, the `/__yt` proxy only exists in a dev
+server started after it was added), then pick Web or App in the gear menu. Native app: `npm run android` with
+`MARROW_API_URL` set to the Fly URL (or the Mac's LAN address for local testing).
+
+Open risks (not verifiable without a phone): on a network with IPv4 + IPv6 the native `/player` call (CapacitorHttp)
+and the WebView's `<audio>` might use different address families → googlevideo 403; the app then invalidates the
+link and retries once, and the fallback would be a native audio player. CapacitorHttp can't cancel requests.
+
+Tests (set `APP=http://localhost:<port>/`; they pass on a dev server with or without the proxy):
+`frontend/test/modes.mjs [web|app]` (each mode end to end in Chrome, incl. "no YouTube text"),
+`frontend/test/ytmusic.mjs` (App mode: home, search, radio, album/artist pages, playlists, stats…), `frontend/test/accounts-import.mjs` (sign up,
+playlist-link + Spotify import, per-user isolation, log out; leaves an `e2e_*` user), `frontend/test/device.mjs`
+(device engine: parser parity with the Python parsers on every fixture + live checks), backend
+`venv/bin/python manage.py test` (80). Results 2026-11-28 (both with and without the proxy): modes 15/15, ytmusic 25/25, accounts-import 8/8,
+device 30/30, backend 80/80.
+
 # Project overview
 
 **Marrow** ("music you feel in your bones"; renamed from "Parv's Spotify" → "Nocturne" → "Marrow" on 2026-11-11; logo + favicon = purple skeleton with earphones (user's image, background removed with macOS Vision): skull crop = `public/icons/nocturne-{32,64}.png` (tab) + `nocturne-logo.png` (`.App__logo-mark`); full skeleton = `nocturne-{180,512}.png` (apple-touch / large). Replaced the earlier cassette artwork): Spotify-style music player in **vanilla JS + HTML + CSS**, bundled with **Vite** (`npm run dev` / `npm run build` / `npm run preview`; since 2026-11-11 the dev server runs on **port 5180** (`npm run dev -- --port 5180 --strictPort`) because another local project uses 5173). Live site: https://parvspotify.netlify.app/. No backend: all state lives in browser `localStorage`.
@@ -61,23 +169,6 @@ This repo must ALWAYS use the **Parvpaigwar** GitHub account (`parvpaigwar@gmail
 - 2026-11-01: all 31 songs + 36 images uploaded to the user's Cloudinary; `.env` has the cloud name, so the dev server loads media from Cloudinary.
 - `saveData` overwrites `songsLS` entries on every load, so switching local ↔ Cloudinary takes effect immediately.
 
-## Search (`search.js`, no backend, no keys)
-- Search box at the top of the main view; sidebar "Search" (`#searchNavButton`) focuses it. Searches as you type (400 ms) and on Enter; older requests are aborted.
-- Two rows: "Your songs" (filters local JSON) and "Songs" from iTunes Search (`country=IN`; iTunes only gives 30-second `previewUrl`s, so they play in full from YouTube). **Audius removed as a search row 2026-11-12 (user: "songs will run from my own and YouTube")**; back 2026-11-26 only behind the scenes as the screen-off source for iTunes songs (section "Plays with screen off").
-- iTunes results carry `youtubeQuery` ("name artist"). With `VITE_YOUTUBE_API_KEY` set, `playSong` looks up the video (`youtube.js`: `search.list` for "<name> <artist> lyrics", `maxResults=5` (same 100-unit cost as 1), `videoEmbeddable=true`; `pickBestVideo` prefers titles with "lyric", then official label channels; cached per song in `youtubeVideoIdsLS2`) and plays it in full via `playYouTube`; any failure (no result, quota, embed blocked) → toast + the 30s preview. Without the key: plain previews, badge "30s preview".
-- YouTube rules: the player must stay visible (≥200×200) while playing; closing it pauses. No hidden/audio-only YouTube playback (user asked to hide it on 2026-11-01; declined, made it a design element instead).
-- **Now Playing panel** (`<aside id="youtubeBox" class="App__now-panel">`, redesigned 2026-11-12) shows for **every** song: `data-mode="youtube"` → the YouTube video, `data-mode="audio"` → cover + vinyl sliding out/spinning (`.App__now-art`), set by `player.js`. Same stage (blurred cover bg, grain, skeleton peeking), title/singer, "playing from" pill (`nowPanel.js`: `setNowSong`, `setNowSource` youtube|preview|library) and lyrics card. ✕ (`closeNowPanel`) pauses YouTube songs, other songs keep playing and the panel stays closed until reopened with the player-bar "Now playing view" button (`#nowPanelToggle` → `toggleNowPanel`). Desktop = 3rd grid column (360px) via `.App:has(#youtubeBox:not([hidden]))`; phone = only YouTube mode, floating above the player bar using `--player-bar-height` (ResizeObserver in `player.js`). Player uses `controls: 0` and `cc_load_policy: 1`.
-- **Lyrics** (`lyrics.js`, 2026-11-12): LRCLIB (`lrclib.net/api/get`, then `/search`), free, no key, CORS ok, community-run (not a licensed source). Synced LRC lines highlight + auto-scroll (pauses 4s after the user scrolls), click a line to seek; plain lyrics when no timings; 30s previews always plain (`useUnsyncedLyrics`, they start mid-song). Titles cleaned (`(From …)`, `feat.`, `_`) and first artist used for matching. Cached per song for the visit.
-- Lyrics sync engine (2026-11-12 v2): a requestAnimationFrame loop reads `getPlaybackTime()` (player.js: exact audio/YouTube time) every frame; current line gets `.is-active` + a karaoke fill (`--fill` %, from its start to the next line's start, `background-clip: text`); a jump of >1.5s (seek / line click) re-centres instantly and resumes auto-scroll. (The ±0.5s "in sync" nudge buttons were removed at the user's request.)
-- **Vibes** (`moods.js` + `vehicles.js`, 2026-11-12 v2; the earlier "Now vibing" scene banner was removed at the user's request): moods drive / party / moonlit / rain / hellfire. Mood = title keywords → row mood (`renderSongs(..., mood)` in homeSongsCards.js; onlineRows `mood`) → iTunes genre (saved in songsLS) → stable hash. `body[data-mood]` sets `--mood-accent/--mood-glow/--mood-top` (top gradient, lyrics glow, borders, driven road). Each mood has a **vehicle with a skeleton rider** (SVG drawn in vehicles.js + a skull picture from `public/theme/pins` as the head): Convertible, Party Van, Scooter, Bicycle (umbrella), Chopper (flames). It drives along the **road on the top edge of the player bar** (`#rideLane`, 6px, first child of `#playingBar`, full width; the vehicle sticks up above the bar): left = song progress (own `onTimeUpdate` subscription). Click the vehicle = trick + speech bubble (hop / bounce / wheelie / wobble); drag it = seek; click the lane = seek. Wheels, exhaust, lights, rider nod only animate while `body.is-playing`. The ride pill in the Now Playing panel (`#nowVibe`) cycles mood/vehicle for that song. User wants it there (not on the progress bar).
-- Lyric scrapers (Lyrica, Genius/AZLyrics scraping, YouTube timedtext) declined 2026-11-01 and again 2026-11-12 (user said the third parties pay artists); LRCLIB's public API is used instead.
-- Bulk-scraping "thousands" of Pinterest images (via the browser extension or other sites) declined 2026-11-12: Pinterest ToS forbids scraping and a blanket permission for thousands of artists isn't plausible; user can send specific pins/images to add.
-- The YouTube key is public in the bundle by design: it must be restricted to the site's HTTP referrers + YouTube Data API v3 in Google Cloud Console.
-- iTunes rate-limits to ~20 requests/min per IP (HTTP 429 without CORS headers → shows as a network error). Results are cached per query for the visit and typing waits 600 ms.
-- Declined (2026-11-01): PagalWorld-scraping APIs (e.g. pagal-music-api) and unlicensed lyrics sources. Only legal sources (iTunes previews, YouTube embeds; Musixmatch if lyrics are added).
-- Both APIs allow CORS (checked 2026-11-01). Jamendo not added (needs a client ID).
-- Broken covers fall back to `FALLBACK_IMAGE` (in `media.js`).
-
 ## Online home rows (`onlineRows.js`, 2026-11-11)
 - Below the 5 local rows, `#onlineRows` gets iTunes rows played from YouTube: Bollywood hits, Punjabi hits, Arijit Singh, Hip-Hop & Rap, Lo-fi flips, EDM & Dance, Pop hits (`ROWS` in onlineRows.js: title, mood, query). 7 iTunes requests on load (limit ~20/min).
 - iTunes call/mapping shared with search lives in `onlineSongs.js` (`searchItunes`).
@@ -100,68 +191,21 @@ This repo must ALWAYS use the **Parvpaigwar** GitHub account (`parvpaigwar@gmail
 - Taste (`taste.js`, localStorage `tasteLS` = `{artists, genres}` scores): play +1, finish +2, like +3, skip in first 20s −1.5. `tasteRow()` → "Picked for your bones" row in `#tasteRow` (above the local rows) from iTunes searches for top 3 artists (results filtered to that artist) + top genre; songs already in the local library are skipped. No IP address (no server sees it) and no YouTube recommendations (not available to apps) — told the user.
 - Phone: Now Playing panel has `.is-expanded` = full-screen sheet (cover/video, pills, lyrics); collapsed = small floating video for YouTube songs, nothing for others. Tap the song in the player bar (or the mini panel title) to expand; the ✕ becomes a chevron that collapses without pausing (`closeNowPanel` in player.js). Settings gear stays visible on phones.
 
-## 2026-11-12 batch 2
-- Now Playing ✕ button hidden on desktop (user asked); panel toggles with the player-bar "Now playing view" button. Phones keep the down-arrow in the full-screen view only.
-- No "Full song from YouTube" pill (`setNowSource("youtube")` hides `#nowSource`) and no "Full songs from YouTube" row/search notes when the key is set.
-- Lyrics puller = original SVG skeleton dangling from a rope by its hands (`#lyricsPuller`); it drops first, the lyrics start moving 220 ms later. The user's reference was a watermarked stock image of a hanged skeleton: not used, drawn fresh and holding the rope instead.
-- Next song (2026-11-26, replaces the older forwardButton scoring): `forwardButton.js` = Play next list → context queue → `pickNext()` in `upNext.js`. Candidates = every song card on the page (local rows, online rows, taste row, search results) minus the last 15 played and songs skipped this session. Score = session fit (last 5 plays, newest weighted most; similarity = artist / row "scene" (the row's header text) / genre / mood) + long-term taste (taste.js `tasteScore`) − skip penalty (songs skipped this session push their artist/row/genre down) + novelty. Diversity: never the same artist twice in a row, max 2 per artist in the last 6, after 3 songs in a row from one row it drifts to another; 20% of picks (and always after a streak) explore. Picked by softmax from the top 6. User goal: after e.g. Karan Aujla it should move on to other music they like, not only that artist.
-- Skips: forward/notification-next within the first 20 s of a playing song (`nextFromUser` in main.js) → `recordTaste(…, "skip")` + `noteSkip(song)` (session-only, resets on reload).
-- **Play next** (2026-11-26): every card has a round list button on the cover (top-right, `.cardNext`; shows on hover on desktop, always visible and smaller under `@media (hover: none)`); right-click on a card does the same. It saves the song, calls `playNext(id)` and shows `showToast("playNext", name)`; it never starts playback (if nothing is playing, it just waits in line). It's a toggle: clicking (or right-clicking) a queued song again calls `removeFromUpNext(id)` + `showToast("removedFromNext", name)`. Queued cards get `.cardNext.is-queued` (accent icon `--mood-accent`, ring, always visible), `aria-pressed="true"`, title "Remove from Play next". State sync: `onUpNextChange(cb)` in playQueue.js fires on add/remove and when `nextInQueue()` shifts a song off (it's about to play → button back to normal); homeSongsCards.js subscribes once and updates every `.App__section-grid-item[data-song-id]`; `createSongCard` reads `isInUpNext(id)` so cards built later (search, online rows) start in the right state. `playSong` calls `removeFromUpNext(id)`, so a queued song started by any route (card, search, Liked Songs, backward) leaves Play next and never plays twice. Backward still uses history.
 
-## 2026-11-12 batch 3
-- Lyrics: no skull markers on lines any more (user: only the glow/fill). Rope + dangling skeleton redrawn in one cartoon style (ink outline + flat fill, twist marks, knot).
-- Greeting is always "Good night" with the tagline "The dead walk at night, so for us it's good morning" (time-of-day greeting removed). Search placeholder: "Dig up a song, an artist, some old bones…".
+## 2026-11-28: Angular + Ionic + Capacitor version (`frontend/`)
+- User asked to convert the whole front end to Angular + Ionic (web + native app) with exactly the same UI and behaviour. `frontend/` = Angular 20 + Ionic 8 (`provideIonicAngular`, `<ion-app>`) + Capacitor 7 (`android/` generated; iOS needs CocoaPods first). Node 20 on this Mac → Angular 20 / Capacitor 7 (newer need Node 22). Everything installed locally in `frontend/node_modules` (user: never touch the Mac's global packages; Python → venv).
+- 1:1 port: each old module = a service/component with the same method names (`frontend/CONVERSION.md` has the file map). `src/styles.css` is a verbatim copy of `style.css` (don't edit separately); `app-root`/`ion-app` are `display: contents` and components use attribute selectors (`footer[app-player-bar]` …) so the DOM is identical. Ionic's global CSS is deliberately not loaded. Cross-component state = `core/ui-state.service.ts` signals.
+- Run: `cd frontend && npm start` (port 4280), `npm run build` → `dist/frontend/browser`, `npm run android` / `npm run ios`. `.env` read by `scripts/env.mjs` (same VITE_* names) → git-ignored `src/environments/env.generated.ts`. Assets come from `../public`, song JSON copied to `src/app/data/`.
+- Verified against the old app with `frontend/test/*.mjs` (headless Chrome via raw CDP, Node `--experimental-websocket`): DOM identical, screenshots pixel-identical, 22-step click test identical (DOM + localStorage) on desktop and phone, live lyrics identical.
+- The old vanilla app in the repo root still exists and is what Netlify deploys until the user switches (Netlify base dir `frontend`, build `npm run build`, publish `dist/frontend/browser`). Any change now has to be made in both until the old one is removed.
+- YouTube key referrer restriction must also allow `localhost:4280` and the native app origin. YouTube embeds inside the Android WebView are untested.
 
-## 2026-11-12 batch 4
-- Lyrics version matching (lyrics.js): LRCLIB often has several cuts of a song with different timings (e.g. "Shape of You" 234s vs 263s; the local file is 263s). `fetchLyrics` returns all versions with `duration`; `choose()` waits for the playing song's length and uses the synced version within 3s of it. No close match → plain lyrics without highlight (better than highlighting the wrong line).
-- Now Playing pills never wrap: source pill ("Your library" / "30s preview") left, ride pill right.
-
-## iTunes "musics://" redirect (2026-11-12)
-- On the live site Apple sometimes answered `itunes.apple.com/search` with a redirect to `musics://…` (shows as a CORS error; could not be reproduced with curl). `searchItunes` (onlineSongs.js) now fetches with `redirect: "manual"`, retries with two other parameter wordings, caches results in localStorage `itunesCacheLS` for 6 hours (max 40 queries), and falls back to an expired cache entry if all attempts fail.
-
-## YouTube video picked by length (2026-11-12)
-- User: lyrics weren't highlighted on YouTube songs. Cause: the picked video (film clip, 5:01) was longer than the track, so no LRCLIB version matched and lyrics fell back to plain. Fix in youtube.js: iTunes songs carry `duration` (trackTimeMillis, saved in songsLS); `findYouTubeVideo` searches 10 results, gets their lengths with `videos.list` (+1 quota unit) and prefers a video within 3s of the track, then lyric/official scoring. Cache key is now `youtubeVideoIdsLS2` (old `youtubeLyricIdsLS` removed, so each song is looked up once more); iTunes cache is `itunesCacheLS2`. If no video matches the length, lyrics stay plain by design.
-
-## Desktop layout (2026-11-11, modelled on the current Spotify desktop app)
-- `.App` grid: top bar (logo, back/forward, home button, search pill `.App__search-form`, user) / "Your Library" panel (`.App__nav-bar`, chips + list) + rounded main view (`.App__main-view`) / player bar. Font: Figtree. Colours are CSS variables on `:root` in `style.css`.
-- Search input lives in the top bar; results (`#searchResults`) render at the top of the main view, which scrolls to top on search.
-- Elements with class `comingSoon` (and `playlistButton`, `extra`, `sidebuttons` except Liked Songs) show the Coming Soon toast.
-- Speaker icon (`#volumeButton` inside `.volumeToggle`) mutes/unmutes; slider is always visible.
-
-## Mobile layout
-- One breakpoint: `@media (max-width: 768px)` at the end of `style.css`. Sidebar hidden, quick links 2 columns, song rows (`.songRow`, incl. search results) scroll sideways, player bar = song info row + controls/progress row, `.control` (mic/queue/device/volume) hidden.
-- `@media (hover: none)` turns off hover zoom on touch screens.
-- Long player-bar names scroll (`marquee.js`) instead of being cut off; user prefers this over "…".
-
-## Working notes
-- macOS filesystem is case-insensitive: `Claude.md` on disk is what Claude Code loads as `CLAUDE.md`.
-- No tests, linter or CI exist.
-
-## 2026-11-26: phone media controls + vehicle over lyrics
-- `mediaSession.js`: `setMediaSong(song)` (called in playSong) sets the OS media notification / lock screen to song name, singer, cover (fallback `public/icons/marrow-artwork-512.png` = skeleton logo on a solid purple background so it's visible on dark notifications). `setupMediaSession({ next, previous })` (main.js) wires play/pause/next/prev/seek + position state. Next from the notification = same `nextFromUser` as the forward button (records skips). YouTube songs: the YouTube iframe may show its own video info there; can't be overridden from our page.
-- Phone: `.App__now-playing-bar` has `z-index: 21` (above the full-screen Now Playing sheet, z-index 20) so the vehicle sticking up from the road stays visible while lyrics are open (both are positioned children of `.App`, so they share one stacking context; without it the sheet's `<aside>` paints over the car and only the driven line below the sheet shows). Verified in headless Chrome at 400×850 (audio + YouTube mode) and desktop: the car shows. If it still looks hidden, it's a stale page (hard reload) or the live site, which only gets it after a deploy.
-- Phone Now Playing sheet scrolls (2026-11-26, user: "I want a scroll page, I want to see the lyrics section more"): `.App__now-panel.is-expanded` is `overflow-y: auto`, children `flex-shrink: 0`, header sticky at the top (`--panel` background). Lyrics card height = `100dvh - --player-bar-height - 90px` (min 360px), so ~12 lines show once scrolled down. Until the sheet reaches the bottom (`.is-at-lyrics`, toggled by a scroll listener in player.js), `.App__lyrics-body` is `overflow-y: hidden` so a swipe on the card scrolls the sheet (lyrics.js still auto-scrolls it programmatically, and `userScrolled` ignores wheel/touch while it's hidden). `openNowPanel`/collapse reset the sheet to the top. Verified in headless Chrome 400×850: sheet scroll doesn't pause auto-follow, lyrics wheel pauses it 4s, car stays visible.
-
-## 2026-11-26: background playback fixes
-- Rule (YouTube API terms): the YouTube embed only plays while visible. Never start/resume/keep it playing on a hidden page; no silent-audio keepalives, visibility spoofing, hidden iframes or audio extraction; don't touch ads.
-- `libraryCopy.js`: `isItunesId(id)`, `libraryCopy(song)` (same song among non-`itunes:` songsLS entries: title with "(From …)"/"feat." removed, lower-case, letters+digits only, plus `firstArtist`), `playsInBackground(id)` (= not `itunes:`, or no YouTube key/`youtubeQuery` so it plays the preview via `<audio>`, or has a library copy).
-- `playSong`: an `itunes:` song with a library copy plays the library song instead (history gets the library id; the iTunes id leaves Play next). Guard: a song that would go to YouTube is ignored (warning, nothing changes) while `document.visibilityState === "hidden"`.
-- Hidden page: `forwardButton` uses `nextInQueue(canPlay)` + `pickNext({ backgroundOnly: true })`. `nextInQueue(canPlay)` (playQueue.js) takes the first playable Play next song; in the context queue it moves the first playable song to right after the current one, so skipped YouTube songs stay queued in order and play when the user is back. Nothing playable → nothing happens (audio already ended = paused). Lock-screen next = same path; previous see Player behaviour.
-- `player.js` visibility: one `visibilitychange` + `pagehide` listener. Engine youtube + playing wanted (`ytWanted`) → saves `resumeLS = { id, time }`, pauses the video, emits state false (media session → "paused"). A YouTube PLAYING event while hidden is paused at once. `playYouTube` while hidden (e.g. lookup finished after locking) doesn't load: kept as `pendingYouTube` + resumeLS time 0. Back visible + resumeLS for the current song → `showToast("resume", name, { time, onClick })`; click (or Play/`toggle`) resumes at that time. resumeLS is cleared on resume or when another song starts (`playAudio`/`playYouTube`).
-- `showToast(kind, name, { time, onClick })`: `{time}` placeholder; with onClick the toast is a button (`.is-action`, 12 s).
-- `<audio>` errors (404, offline, Cloudinary): `onEnded` gets `{ error: true }` (no "finish" taste) → next song; after 3 failures in a row it stops with `showToast("error")` (counter resets on `playing`). The startup song (`autoplay: false`) never skips.
-- `preloadNext(url)` (player.js): a detached `Audio` (`preload="auto"`, muted, never played) warms the cache. playSong.js calls it with the first Play next / context queue song (`peekQueue()`), after each `<audio>` start and on `onUpNextChange`, only if it plays via `<audio>`. Picker choices aren't preloaded (random, would warm the wrong song).
-- YouTube ads: not detected. The IFrame API has no ad events/state; from what's documented/reported, time/duration/`getVideoData()` keep describing the requested video during an ad (not observed here: headless Chrome got no ads), so there's no reliable signal. Nothing built.
-- Test gotcha: after a hot update Vite serves modules as `/x.js?t=…`; a test that does `import("/x.js")` gets a second module instance (separate queues/listeners). Import the URL from `performance.getEntriesByType("resource")`.
-
-## 2026-11-26: "Plays with screen off" (Audius, verified artists only)
-- Goal: iTunes (`itunes:`) songs normally play from the visible YouTube embed, which stops when the phone locks (YouTube's rule, kept). If the **artist's own verified Audius account** has uploaded the same recording, Marrow plays that through `<audio>` instead (keeps going with the screen off, lock-screen controls). The listener only sees the Now Playing pill "Plays with screen off" (`setNowSource("background")`, fa-moon) and a small moon badge `.cardBackground` (top-left of the cover; `.cardNext` is top-right, `.cardPlay` bottom-right). Song id/name/cover/history/likes/mediaSession/lyrics stay the iTunes song's.
-- `audiusMatch.js` (pure, no browser APIs, runs in Node too): normalising + the rules. `audius.js`: API calls, caches, throttling. `findAudiusVersion(song)` → `{ audiusId, title, artist, duration, streamUrl }` or null; `knownBackgroundVersion(id)` (sync, cache only); `prefetchAudiusVersion(song, { stillWanted, soon })`; `forgetAudiusVersion(id)`; `onBackgroundVersionFound(cb)` (card badges).
-- **Match rule (never relax):** `user.is_verified === true` AND the uploader's **handle** equals one of the song's credited artists (any artist in the singer field or "(feat. X)" in the title; folded; decorations like `official`/`music`/`the`/`real`/`iam` allowed: `karanaujlaofficial`). Display name alone never counts (a verified joke account "Ed Sheeeeran" @mattetti exists and folds to "Ed Sheeran"). Plus same title after normalising and length within ±5 s of iTunes `duration` (when known). Not streamable / `is_stream_gated` / `stream_conditions` / deleted / unlisted / deactivated → rejected. Re-uploads by other accounts (e.g. "Ketanreply" uploading Kesariya) are never used; there is no fuzzy fallback. Why: only the rights holder's own upload is legitimately ours to stream; Audius is full of unlicensed fan re-uploads of Bollywood/Punjabi songs.
-- Normalising (Indian titles): Devanagari + Gurmukhi transliterated (rough, inherent "a", word-final schwa dropped), accents removed, phonetic fold per word (aa→a, ee/ii→i, oo/uu→u, doubled letters, kh/gh/sh/th/dh/bh/ch→plain, ph→f, w→v, q→k, z→j, trailing vowel+y/h: Vey→Ve, Ishq→Isq, Dill→Dil, Zindagi→Jindagi). Brackets with from/feat/official/audio/video/lyric/remaster are dropped unless they name a version (remix, live, acoustic, slowed, reprise, VIP…). Audius titles are split on " - " / " | " and parts that are just artist names are dropped ("Dillon Francis - Real Love", "Film | Song | Artist"). A vowel-free comparison is allowed only when the length is known and matches. Known gap: Gurmukhi words with medial schwa (ਇਸ਼ਕ → "isak" ≠ "isk").
-- API: `https://api.audius.co/v1/users/search`, `/v1/tracks/search`, stream = `/v1/tracks/{id}/stream` (302 to a content node; build the URL each time, signed URLs expire). Every request has `app_name=Marrow`; `VITE_AUDIUS_API_KEY` (optional, free at api.audius.co/plans, Audius says it's safe in client code; never the Bearer Token) is added as `api_key`. Works keyless today (checked 2026-11-26). Free plan 10 req/s. 401/403 → feature off for the visit.
-- Lookup cost: one `users/search` per credited artist (cached 7 days in `audiusArtistLS`, so a row full of Arijit Singh songs costs one request), track searches only when some artist has a verified account (`"<title> <artist>"`, then `"<title>"`). Hits and misses cached 7 days (`audiusMatchLS`, 600 songs). Same lookup never runs twice at once.
-- When: `createSongCard` queues an idle-time lookup for every iTunes card (one request per second, `requestIdleCallback`, skipped if the card left the page or a play already found it). The next queued song (`warmNext`, `{ soon: true }`) is looked up right away and its stream preloaded. `playSong` waits at most 2.5 s (`AUDIUS_WAIT`) for an uncached lookup, then YouTube (the lookup keeps going and is cached for next time). Order for an `itunes:` song: library copy → verified Audius → YouTube → 30 s preview. Audius stream fails to load (`playAudio(..., { fallback })` in player.js, tried once) → `forgetAudiusVersion` + YouTube (or skip if hidden).
-- Screen off: `playsInBackground(id)` (libraryCopy.js) is also true for `knownBackgroundVersion(id)`, so `pickNext({ backgroundOnly })` / `nextInQueue(canPlay)` can choose those songs, and the hidden-page guard in playSong lets them start.
-- Coverage (checked 2026-11-26, honest): 0 of 125 songs in the app's 7 iTunes rows (Bollywood hits, Punjabi hits, Arijit Singh, Hip-Hop, Lo-fi, EDM, Pop) have a verified match. None of ~60 Indian artists/labels surveyed (Arijit Singh, Diljit Dosanjh, AP Dhillon, Karan Aujla, Sidhu Moose Wala, Shubh, King, Prateek Kuhad, Anuv Jain, Ritviz, Seedhe Maut, DIVINE, Badshah, Guru Randhawa, Jasleen Royal, Lifafa, When Chai Met Toast, Nucleya, Pritam, A.R. Rahman, T-Series, Saregama, Zee, Tips, YRF, Sony/Universal/Warner India, Azadi, Gully Gang…) has a verified Audius account; their names exist only as unverified fan/re-upload accounts. Matches exist for Western electronic artists who upload themselves (ODESZA "If There's Time", Dillon Francis "Real Love", RAC "Next to You"; verified: Skrillex, Diplo, Martin Garrix, Sub Focus, Timmy Trumpet, deadmau5, Zedd…). So for Indian music the label/badge will almost never show; the feature costs one cached request per artist.
-- Test (headless Chrome, `scratchpad/cdp/audius.mjs`): ODESZA plays from `api.audius.co/.../stream` with the pill; RAC queued + page hidden → `pickNext({ backgroundOnly: true })` picks it, hidden forward plays it via `<audio>`; Kesariya (no verified match) → YouTube as before; broken cached Audius id → forgotten, YouTube. Seed `youtubeVideoIdsLS2` in tests so failures don't spend Data API quota.
+## 2026-11-28: SimpMusic architecture (YouTube Music through Django), Angular app only
+(Same day this became **App mode's local fallback**, and the app split into Web / App: see the PURPOSE section at
+the top. "Everything plays through <audio>" holds for App mode, not Web mode.)
+- User asked to rebuild Marrow on SimpMusic's architecture for research (`../SimpMusic_Research_Design.md`, source in `../SimpMusic`): no YouTube Data API. Marrow's look kept; Ionic/Angular app + existing Django backend.
+- Backend `/api/v1` (details + endpoint table in `backend/README.md`): `common/ domain/ providers/ services/ api/` packages + Django app `ytmusic` (models). InnerTube client (WEB_REMIX, visitorData, SAPISIDHASH), renderer parsers (fixtures in `backend/ytmusic/tests/fixtures`), yt-dlp stream tiers + Range proxy `stream/<videoId>`, lyrics chain SimpMusic → (Spotify disabled) → LRCLIB → BetterLyrics / YouTube with trace, radio (`next` RDAMVM, continuations), local playlists, likes, playback events → stats, PERF → `ResearchTrace` (research panel + CSV), optional cookie sign-in (Fernet). 60 backend tests.
+- Gotchas fixed: googlevideo URLs are bound to the address family too (IPv6 URL fetched over IPv4 = 403) → `YT_FORCE_IPV4`; visitorData fetch is single-flight (continuations are bound to it); SQLite WAL + one background writer thread (was "database is locked"); proxy re-resolves the same tier on the first 403. SimpMusic Lyrics is Cloudflare-blocked from here (trace: blocked). No deno on this Mac (download was not allowed): yt-dlp works without a JS runtime for now; set `YTDLP_JS_RUNTIME` if it breaks.
+- Frontend (`frontend/`): songs `yt:<videoId>` with `songAudio` = backend stream URL, so **everything plays through `<audio>`** (also with the screen off). Removed: `youtube.service.ts` (Data API), `audius*.ts`, the YouTube IFrame engine in `player.service.ts`, the card moon. Old `itunes:` cards are matched server-side (`/match`) and fall back to the 30 s preview. New: `core/ytmusic.ts` (API client, `trackToSong`, `YtSettings` in localStorage `ytSettingsLS`), `playback/radio.service.ts` (endless radio, album/playlist queues), `playback/playback-extras.service.ts` (listening events, SponsorBlock), `browse/view.service.ts` + `ytm-view.component.*` (album / artist / playlist / library / local playlist / stats / research / settings pages in the main view; ‹ › arrows = page history), `collection-card`, `track-list`, `playlist-picker`, `library-actions.service.ts`. Now Playing: Up next (collapsed to 1 row so lyrics keep room), artist/album links, Save, "via <provider>" on lyrics, word-level karaoke for RICH_SYNCED, lyrics offset. Search: Songs / Artists / Albums / Playlists + type-ahead. Home: YouTube Music Home shelves + the genre rows (now YT Music searches).
+- New styles only in `frontend/src/research.css` (imported at the top of `src/angular-shell.css`; `styles.css` stays the verbatim copy). `environment.apiBase` from `MARROW_API_URL` (default `http://localhost:8000/api/v1`).
+- E2E: `frontend/test/ytmusic.mjs` (25 checks, desktop + `MOBILE=1`, live services, cleans up its playlists). `test/functional.mjs` / `compare.mjs` (old vs new identical) no longer apply to search/online rows/playback sources: the Angular app now intentionally differs from the old vanilla app, which is unchanged and still what Netlify deploys (it still uses the YouTube Data API).

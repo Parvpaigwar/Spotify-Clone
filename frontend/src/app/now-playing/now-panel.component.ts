@@ -1,0 +1,394 @@
+import { Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
+import { UiStateService } from '../core/ui-state.service';
+import { PlayerService } from '../playback/player.service';
+import { LyricsService } from './lyrics.service';
+import { MoodsService } from './moods.service';
+
+import { SOURCES } from '../playback/now-panel.service';
+import { isWeb } from '../core/mode';
+import { RadioService } from '../playback/radio.service';
+import { PlaySongService } from '../playback/play-song.service';
+import { PlayQueueService } from '../core/play-queue.service';
+import { View, ViewService } from '../browse/view.service';
+import { LibraryActionsService } from '../browse/library-actions.service';
+import { NowViewService } from './now-view.service';
+import { QueueComponent } from './queue.component';
+import { NavigationService } from '../playback/navigation.service';
+import { SongDetailsComponent } from './song-details.component';
+import { SongDetailsService } from './song-details.service';
+import { SongData } from '../core/models';
+import { videoIdOf } from '../core/ytmusic';
+
+// Now Playing panel: the video (web mode) or cover + spinning record, song info (artist / album link to their pages), where it plays from,
+// the ride pill, Up next (radio / album / playlist queue) and the lyrics.
+// Open/close and .is-expanded are written by PlayerService into UiStateService.
+// Two sizes (NowViewService): the side panel (with a Lyrics | Queue switch), and .is-full = the song details page
+// over the main view (desktop): header (cover / video, "Song", title, meta line), actions (play, save, like, ⋯),
+// the lyrics as a collapsible section, then artist / recommended / popular tracks / releases / albums
+// (song-details.component.ts). A sticky compact bar shows once the header scrolled away. The stage and the lyrics
+// are the same elements in both sizes (only CSS moves them, src/now-playing.css), so the video iframe and the one
+// lyrics renderer are never re-created; while scrolled, a playing video floats bottom-right so it stays visible.
+// Phones: the expanded sheet is the full view.
+@Component({
+  selector: 'aside[app-now-panel]',
+  imports: [QueueComponent, SongDetailsComponent],
+  encapsulation: ViewEncapsulation.None,
+  host: {
+    id: 'youtubeBox',
+    class: 'App__now-panel',
+    '[attr.data-mode]': 'ui.panelMode()',
+    '[attr.hidden]': "ui.panelHidden() ? '' : null",
+    '[class.is-expanded]': 'ui.panelExpanded()',
+    '[class.is-at-lyrics]': 'ui.panelAtLyrics()',
+    '[class.is-full]': "ui.nowPlayingSize() === 'full'",
+    '[attr.data-tab]': 'ui.nowTab()',
+    '[class.is-scrolled]': 'full() && scrolled()',
+    '[class.is-moved]': 'full() && moved()',
+    '[class.is-lyrics-open]': 'lyricsOpen()',
+    '(scroll)': 'markLyricsReached()',
+    '(document:pointerdown)': 'closeMenu($event)',
+  },
+  template: `<div class="App__now-panel-header">
+    <!-- ">" hides the panel (the player bar's Now playing button brings it back) -->
+    <button type="button" class="App__now-collapse" aria-label="Hide Now Playing" title="Hide Now Playing" (click)="player.closeNowPanel()">
+      <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+    </button>
+    <span class="App__now-panel-title" (click)="titleClick()"><img src="/theme/pins/sunglasses-headphones.webp" alt="" aria-hidden="true" />Now playing</span>
+    <!-- Song page, scrolled past the top: compact play button + title -->
+    <div class="App__now-mini" [attr.aria-hidden]="!scrolled()">
+      <button type="button" class="App__now-mini-play" [attr.aria-label]="ui.isPlaying() ? 'Pause' : 'Play'" [tabindex]="scrolled() ? 0 : -1" (click)="navigation.pauseButton()"><i [class]="ui.isPlaying() ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
+      <b>{{ ui.nowSong()?.songName }}</b>
+    </div>
+    <div class="App__now-head-tools">
+      <!-- Size: side panel | song page (NowViewService, saved in preferences) -->
+      <div class="App__now-sizes" role="group" aria-label="Now Playing size">
+        <button type="button" class="App__now-size" data-size="half" [class.is-active]="!full()" [attr.aria-pressed]="!full()" aria-label="Side panel" title="Side panel" (click)="view.setSize('half')">
+          <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="App__now-size" data-size="full" [class.is-active]="full()" [attr.aria-pressed]="full()" aria-label="Song page" title="Song page" (click)="view.setSize('full')">
+          <i class="fa-solid fa-expand" aria-hidden="true"></i>
+        </button>
+      </div>
+      <button id="youtubeClose" class="App__now-panel-close" aria-label="Close Now Playing" title="Close" (click)="player.closeNowPanel()">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Song page header (cover + title + meta); in the side panel the wrapper is display: contents -->
+  <div class="App__now-side">
+  <!-- Stage: the video (web mode, IFrame player) or cover + spinning record (everything else) -->
+  <div class="App__now-stage">
+    <img class="App__now-stage-skeleton" src="/theme/pins/headphones-rock.webp" alt="" aria-hidden="true" />
+    <div class="App__now-panel-video"><div id="ytPlayer"></div></div>
+    <div class="App__now-art">
+      <div class="App__now-vinyl" aria-hidden="true"><img src="/theme/pins/vinyl-skull.webp" alt="" /></div>
+      <img id="nowCover" class="App__now-cover" src="" alt="" />
+    </div>
+  </div>
+
+  <div class="App__now-panel-info">
+    <span class="App__song-label">Song</span>
+    <h2 id="nowPanelName"></h2>
+    <p id="nowPanelSinger"></p>
+    <!-- Song page meta line: artist · album · year · length · plays (SongDetailsService) -->
+    <p class="App__song-meta">
+      @if (meta().artist; as a) {
+        <img class="App__song-meta-avatar" [src]="a.image || '/theme/pins/sunglasses-headphones.webp'" alt="" />
+        @if (a.view) {<button type="button" class="App__song-meta-artist" (click)="openPage(a.view)">{{ a.name }}</button>} @else {<b class="App__song-meta-artist">{{ a.name }}</b>}
+      }
+      @for (part of meta().parts; track $index) {<span class="App__song-meta-dot" aria-hidden="true">•</span>@if (part.view) {<button type="button" class="App__song-meta-link" (click)="openPage(part.view)">{{ part.text }}</button>} @else {<span>{{ part.text }}</span>}}
+    </p>
+    @if (links().artists.length || links().album) {
+      <p class="ytm-now-links">
+        @for (a of links().artists; track $index) {<button class="ytm-link" (click)="views.open({ kind: 'artist', id: a.browseId })">{{ a.name }}</button>}
+        @if (links().album) {<span aria-hidden="true">·</span><button class="ytm-link" (click)="views.open({ kind: 'album', id: links().album.browseId })">{{ links().album.name }}</button>}
+      </p>
+    }
+    <div class="App__now-pills">
+      <p id="nowSource" class="App__now-panel-source"></p>
+      <button id="nowVibe" class="App__now-vibe" (click)="moods.cycleVibe()"></button>
+      @if (ui.nowSong()) {<button class="App__now-vibe ytm-save" (click)="actions.addCurrentToPlaylist($event)" title="Save to a playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save</button>}
+    </div>
+  </div>
+
+  </div>
+
+  <!-- Song page: play / save / like / more -->
+  <div class="App__song-actions">
+    <button type="button" class="App__song-play" [attr.aria-label]="ui.isPlaying() ? 'Pause' : 'Play'" [title]="ui.isPlaying() ? 'Pause' : 'Play'" (click)="navigation.pauseButton()"><i [class]="ui.isPlaying() ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
+    <button type="button" class="App__song-action App__song-save" (click)="actions.addCurrentToPlaylist($event)" aria-label="Save to a playlist" title="Save to a playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+    <button type="button" class="App__song-action" [class.is-liked]="liked()" (click)="likeClick()" [attr.aria-pressed]="liked()" [attr.aria-label]="liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" [title]="liked() ? 'In Liked Songs' : 'Add to Liked Songs'"><i [class]="liked() ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" aria-hidden="true"></i></button>
+    <div class="App__song-menu-wrap">
+      <button type="button" class="App__song-action App__song-dots" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-label="More options" title="More options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+      @if (menuOpen()) {
+        <div class="App__song-menu" role="menu">
+          <button type="button" role="menuitem" (click)="menuPlayNext()"><i class="fa-solid fa-list" aria-hidden="true"></i> Play next</button>
+          @if (meta().artist?.view) {<button type="button" role="menuitem" (click)="openPage(meta().artist.view)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to artist</button>}
+          @if (meta().albumView) {<button type="button" role="menuitem" (click)="openPage(meta().albumView)"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Go to album</button>}
+          <button type="button" role="menuitem" (click)="share()"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Share · copy link' }}</button>
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- Up next: radio / album / playlist queue ("next", endless; app / server mode) -->
+  @if (upNext().length) {
+    <section class="ytm-upnext" aria-label="Up next">
+      <div class="ytm-upnext-head"><span>Up next</span>@if (radio.label()) {<small>{{ radio.label() }}</small>}<button class="ytm-upnext-toggle" (click)="upNextOpen.set(!upNextOpen())" [attr.aria-expanded]="upNextOpen()" [attr.aria-label]="upNextOpen() ? 'Show less of Up next' : 'Show more of Up next'"><i [class]="upNextOpen() ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down'" aria-hidden="true"></i></button></div>
+      <ol>
+        @for (s of upNextOpen() ? upNext() : upNext().slice(0, 1); track s.id) {
+          <li><button class="ytm-upnext-item" (click)="jump(s.id)"><img [src]="s.image" alt="" loading="lazy" /><span><b>{{ s.name }}</b><small>{{ s.singer }}</small></span></button></li>
+        }
+      </ol>
+    </section>
+  }
+
+  <!-- Side panel / phone sheet: Lyrics and Queue share one pane -->
+  <div class="App__now-tabs" role="tablist" aria-label="Lyrics or queue">
+    <button type="button" role="tab" class="App__now-tab" data-tab="lyrics" [class.is-active]="ui.nowTab() === 'lyrics'" [attr.aria-selected]="ui.nowTab() === 'lyrics'" (click)="view.showTab('lyrics')"><i class="fa-solid fa-microphone" aria-hidden="true"></i> Lyrics</button>
+    <button type="button" role="tab" class="App__now-tab" data-tab="queue" [class.is-active]="ui.nowTab() === 'queue'" [attr.aria-selected]="ui.nowTab() === 'queue'" (click)="view.showTab('queue')"><i class="fa-solid fa-list" aria-hidden="true"></i> Queue @if (queueCount()) {<small>{{ queueCount() }}</small>}</button>
+  </div>
+
+  <!-- Lyrics (SimpMusic chain: SimpMusic → LRCLIB → BetterLyrics on the backend, YouTube Music on the device), synced when timed -->
+  <section class="App__lyrics" aria-label="Lyrics">
+    <div class="App__lyrics-head">
+      <img src="/theme/pins/red-headphones.webp" alt="" aria-hidden="true" />
+      <span>Lyrics</span>
+      <!-- A skeleton dangling from a rope by its hands: it drops, the rope pulls, then the lyrics move up (lyrics.js) -->
+      <span id="lyricsPuller" class="App__puller" aria-hidden="true">
+        <svg viewBox="0 0 60 120" overflow="visible">
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <!-- rope: outlined, with twist marks and a knot above the hands -->
+            <path d="M30 -34 V22" stroke="#0d0714" stroke-width="7"/>
+            <path d="M30 -34 V22" stroke="#d9b77a" stroke-width="4.4"/>
+            <path d="M28 -28 l4 -3 M28 -21 l4 -3 M28 -14 l4 -3 M28 -7 l4 -3 M28 0 l4 -3 M28 7 l4 -3" stroke="#0d0714" stroke-width="1.3"/>
+            <ellipse cx="30" cy="14" rx="5.4" ry="4.2" fill="#d9b77a" stroke="#0d0714" stroke-width="1.8"/>
+            <path d="M26 13 q4 3 8 0" stroke="#0d0714" stroke-width="1.3"/>
+            <g class="puller-body">
+              <!-- arms up to the rope, spine, hips -->
+              <path d="M30 22 L21 38 L23 53 M30 22 L39 38 L37 53 M30 52 V80 M22 82 H38" stroke="#0d0714" stroke-width="6"/>
+              <path d="M30 22 L21 38 L23 53 M30 22 L39 38 L37 53 M30 52 V80 M22 82 H38" stroke="#ebe5f2" stroke-width="3.4"/>
+              <g class="puller-legs">
+                <path d="M25 82 L23 98 L25 112 M35 82 L37 98 L35 112" stroke="#0d0714" stroke-width="6"/>
+                <path d="M25 82 L23 98 L25 112 M35 82 L37 98 L35 112" stroke="#ebe5f2" stroke-width="3.4"/>
+                <path d="M25 112 h-4 M35 112 h4" stroke="#0d0714" stroke-width="6"/><path d="M25 112 h-4 M35 112 h4" stroke="#ebe5f2" stroke-width="3.4"/>
+              </g>
+              <!-- ribs -->
+              <path d="M21 59 H39 M22 65 H38 M23 71 H37 M24 77 H36" stroke="#0d0714" stroke-width="5"/>
+              <path d="M21 59 H39 M22 65 H38 M23 71 H37 M24 77 H36" stroke="#ebe5f2" stroke-width="2.6"/>
+              <!-- hands gripping the rope -->
+              <circle cx="30" cy="22" r="4.2" fill="#ebe5f2" stroke="#0d0714" stroke-width="1.8"/>
+              <path d="M27 21 h6 M27 23.5 h6" stroke="#0d0714" stroke-width="1"/>
+              <!-- skull -->
+              <path d="M19 41 Q19 30 30 30 Q41 30 41 41 Q41 47 37 48 L37 52 H23 L23 48 Q19 47 19 41 Z" fill="#ebe5f2" stroke="#0d0714" stroke-width="1.8"/>
+              <ellipse cx="25.6" cy="41" rx="2.8" ry="3.2" fill="#0d0714"/><ellipse cx="34.4" cy="41" rx="2.8" ry="3.2" fill="#0d0714"/>
+              <path d="M30 45 L28.5 47.6 H31.5 Z" fill="#0d0714"/>
+              <path d="M26.5 49.5 V52 M30 49.5 V52 M33.5 49.5 V52" stroke="#0d0714" stroke-width="1.1"/>
+            </g>
+          </g>
+        </svg>
+      </span>
+    </div>
+    <div id="lyricsBody" class="App__lyrics-body"></div>
+    <!-- Song page: the lyrics are a section of the page, collapsed until "Show more" -->
+    <button type="button" class="App__lyrics-more" (click)="lyricsOpen.set(!lyricsOpen())" [attr.aria-expanded]="lyricsOpen()">{{ lyricsOpen() ? 'Show less' : '…Show more' }}</button>
+  </section>
+
+  <!-- Song page: artist, recommended, popular tracks, releases, albums -->
+  <div app-song-details></div>
+
+  <!-- Queue: Now playing, Play next, the context queue (jump / remove / drag to reorder) -->
+  <section app-queue></section>`,
+})
+export class NowPanelComponent {
+  protected readonly ui = inject(UiStateService);
+  protected readonly player = inject(PlayerService);
+  protected readonly moods = inject(MoodsService);
+  private readonly lyrics = inject(LyricsService);
+  protected readonly radio = inject(RadioService);
+  protected readonly views = inject(ViewService);
+  protected readonly actions = inject(LibraryActionsService);
+  private readonly songs = inject(PlaySongService);
+  private readonly queue = inject(PlayQueueService);
+  private readonly injector = inject(Injector);
+
+  /** Next songs (Play next picks, then the queue), refreshed when the queue changes or a song starts.
+   *  Collapsed (default) = only the next song, so the lyrics keep their room. */
+  protected readonly upNext = computed(() => {
+    this.ui.nowSong();
+    return this.radio.upcoming(6);
+  });
+  protected readonly upNextOpen = signal(false);
+  /** Artist / album pages of the playing YouTube Music song (no such pages on the website). */
+  protected readonly links = computed(() => {
+    const song: any = isWeb ? null : this.ui.nowSong();
+    return {
+      artists: ((song?.artists || []) as { name: string; browseId: string | null }[]).filter((a) => a.browseId),
+      album: song?.album?.browseId ? song.album : null,
+    };
+  });
+
+  protected readonly view = inject(NowViewService);
+  protected readonly navigation = inject(NavigationService);
+  private readonly songDetails = inject(SongDetailsService);
+
+  /** Song page (desktop); phones use the expanded sheet instead. */
+  protected readonly full = computed(() => this.ui.nowPlayingSize() === 'full');
+  /** Song page scrolled past its header → compact bar (play + title) in the sticky header. */
+  protected readonly scrolled = signal(false);
+  /** Song page scrolled at all → the sticky header gets its background. */
+  protected readonly moved = signal(false);
+  protected readonly lyricsOpen = signal(false);
+  protected readonly menuOpen = signal(false);
+  /** Length the player reports (for songs whose data has none, e.g. Marrow's own files). */
+  private readonly playerDuration = signal(0);
+  protected readonly copied = signal(false);
+  protected readonly queueCount = computed(() => {
+    this.queue.changes();
+    return this.queue.peekUpNext().length + this.queue.upcoming().length;
+  });
+
+  /** The playing song in card shape (for likes, Play next). */
+  private current(): SongData | null {
+    const s = this.ui.nowSong();
+    return s ? { ...s, id: s.id, name: s.songName, singer: s.songSinger, image: s.songImage, song: s.songAudio } : null;
+  }
+  protected readonly liked = computed(() => {
+    const s = this.ui.nowSong();
+    return !!s && this.actions.isLiked(s.id);
+  });
+  protected likeClick(): void {
+    const song = this.current();
+    if (song) this.actions.toggleLike(song);
+  }
+
+  /** Meta line of the song page: artist (avatar), album, year, length, plays — whatever is known. */
+  protected readonly meta = computed(() => {
+    const song = this.ui.nowSong();
+    const d = this.songDetails.details();
+    const mine = d && song && d.key === String(song.id) ? d : null;
+    const artist = mine?.artist || (song ? { name: song.artists?.[0]?.name || song.songSinger, image: null as string | null, view: null as View | null } : null);
+    const albumView: View | null = mine?.album?.view || (song?.album?.browseId ? { kind: 'album', id: song.album.browseId } : null);
+    const parts: { text: string; view?: View | null }[] = [];
+    const album = mine?.album?.name || song?.album?.name;
+    if (album && album !== song?.songName) parts.push({ text: album, view: albumView });
+    if (mine?.year) parts.push({ text: mine.year });
+    const duration = mine?.duration || song?.duration || this.playerDuration();
+    if (duration) parts.push({ text: `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}` });
+    if (mine?.plays) parts.push({ text: mine.plays });
+    return { artist, parts, albumView };
+  });
+
+  /** Album / artist pages open in the main view, so the song page makes room (side panel). */
+  protected openPage(view: View | null): void {
+    this.menuOpen.set(false);
+    if (!view) return;
+    this.view.setSize('half');
+    this.views.open(view);
+  }
+
+  protected menuPlayNext(): void {
+    this.menuOpen.set(false);
+    const song = this.current();
+    if (song) this.actions.playNext(song);
+  }
+
+  /** Share sheet where there is one, else copy a link to the song. */
+  protected async share(): Promise<void> {
+    const s = this.ui.nowSong();
+    if (!s) return;
+    const videoId = s.videoId || videoIdOf(s.id);
+    const id = String(s.id);
+    const url = videoId
+      ? `https://music.youtube.com/watch?v=${videoId}`
+      : id.startsWith('itunes:') ? `https://music.apple.com/in/song/${id.slice(7)}` : location.origin;
+    try {
+      await navigator.clipboard.writeText(url);
+      this.copied.set(true);
+      setTimeout(() => (this.copied.set(false), this.menuOpen.set(false)), 1400);
+    } catch {
+      if (navigator.share) navigator.share({ title: s.songName, text: `${s.songName} · ${s.songSinger}`, url }).catch(() => {});
+      this.menuOpen.set(false);
+    }
+  }
+
+  protected closeMenu(event: Event): void {
+    if (this.menuOpen() && !(event.target as Element).closest?.('.App__song-menu-wrap')) this.menuOpen.set(false);
+  }
+
+  protected jump(id: string | number): void {
+    this.queue.jumpTo(id);
+    this.songs.playSong(id);
+  }
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+
+  constructor() {
+    afterNextRender(() => {
+      this.lyrics.attach(this.q('#lyricsBody'), this.q('#lyricsPuller'));
+      this.player.onTimeUpdate(({ duration }) => this.playerDuration.set(Math.round(duration || 0)));
+    });
+    // A new song: its lyrics start collapsed again, the menu closes
+    effect(() => {
+      this.ui.nowSong();
+      untracked(() => (this.lyricsOpen.set(false), this.menuOpen.set(false)));
+    });
+
+    // setNowSong (nowPanel.js). song: an entry from songsLS ({ songName, songSinger, songImage })
+    afterRenderEffect(() => {
+      const song = this.ui.nowSong();
+      if (!song) return;
+      const cover = this.q<HTMLImageElement>('#nowCover');
+      cover.src = song.songImage;
+      cover.alt = song.songName;
+      this.q('.App__now-stage').style.setProperty('--now-cover', `url(${JSON.stringify(song.songImage)})`);
+      this.host.style.setProperty('--now-cover', `url(${JSON.stringify(song.songImage)})`); // full view backdrop
+      this.q('#nowPanelName').textContent = song.songName;
+      this.q('#nowPanelSinger').textContent = song.songSinger;
+    });
+
+    // setNowSource (nowPanel.js)
+    afterRenderEffect(() => {
+      const kind = this.ui.nowSource();
+      if (kind === null) return;
+      const sourceEl = this.q('#nowSource');
+      const [icon, text] = SOURCES[kind] || SOURCES['library'];
+      sourceEl.dataset['source'] = kind;
+      sourceEl.innerHTML = `<i class="${icon}" aria-hidden="true"></i> `;
+      sourceEl.append(text);
+    });
+
+    // Ride pill (moods.js show())
+    afterRenderEffect(() => {
+      const pill = this.moods.pill();
+      if (!pill) return;
+      const el = this.q('#nowVibe');
+      el.innerHTML = `<i class="${pill.icon}" aria-hidden="true"></i> `;
+      el.append(pill.text);
+      el.title = pill.title;
+    });
+    // "is-at-lyrics" is measured on scroll (host listener) and when the panel opens (PlayerService.openNowPanel),
+    // exactly when the old player.js measured it — not on every show/hide.
+  }
+
+  private q<T extends HTMLElement = HTMLElement>(selector: string): T {
+    return this.host.querySelector<T>(selector);
+  }
+
+  // Phone sheet: "is-at-lyrics" once it's scrolled down to the lyrics card (then the card scrolls by hand)
+  markLyricsReached(): void {
+    const box = this.host;
+    // Song page: compact bar once the header (cover + title) has scrolled away
+    if (this.full()) {
+      const hero = this.q('.App__now-side');
+      this.scrolled.set(box.scrollTop > hero.offsetTop + hero.offsetHeight - 70);
+      this.moved.set(box.scrollTop > 4);
+    }
+    this.ui.panelAtLyrics.set(box.scrollTop >= box.scrollHeight - box.clientHeight - 8);
+  }
+
+  // Phones: tapping the panel title opens / closes the full Now Playing view
+  titleClick(): void {
+    if (window.matchMedia('(max-width: 768px)').matches) this.player.toggleNowPanel();
+  }
+}

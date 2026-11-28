@@ -4,8 +4,17 @@ djangorestframework_simplejwt==5.5.1
 PyJWT==2.15.1
 django-cors-headers==4.9.0
 python-dotenv==1.2.4
+# Production (Fly.io): WSGI server + admin static files
+gunicorn==27.0.1
+whitenoise==6.12.0
 dj-database-url==3.1.2
 asgiref==3.13.0
 sqlparse==0.6.1
+# YouTube Music research pipeline (InnerTube client, stream resolution, lyrics providers)
+httpx==0.29.0
+yt-dlp[default]==2026.11.23
+defusedxml==0.7.1
+PyYAML==6.0.4
+cryptography==50.0.2
 # For Postgres (DATABASE_URL=postgres://...), also install:
 # psycopg[binary]==3.2.*

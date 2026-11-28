@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Marrow</string>
+    <string name="title_activity_main">Marrow</string>
+    <string name="package_name">com.parvpaigwar.marrow</string>
+    <string name="custom_url_scheme">com.parvpaigwar.marrow</string>
+</resources>

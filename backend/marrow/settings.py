@@ -1,4 +1,6 @@
-"""Django settings for the Marrow backend. Values come from backend/.env."""
+"""Django settings for the Marrow backend. Values come from backend/.env locally and from the environment on Fly.io
+(see fly.toml + `fly secrets`). With no env changes local development behaves as before (DEBUG from .env, SQLite in
+backend/db.sqlite3, guest access, YouTube pipeline on)."""
 
 import os
 import sys
@@ -45,10 +47,12 @@ INSTALLED_APPS = [
     "music",
     "library",
     "social",
+    "ytmusic",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # admin static files under gunicorn (no nginx on Fly)
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -77,13 +81,25 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "marrow.wsgi.application"
 
-# SQLite by default; set DATABASE_URL (e.g. postgres://...) to use another database.
+# SQLite by default (SQLITE_PATH, default backend/db.sqlite3; /data/db.sqlite3 on the Fly volume);
+# set DATABASE_URL (e.g. postgres://...) to use another database.
+SQLITE_PATH = os.getenv("SQLITE_PATH") or str(BASE_DIR / "db.sqlite3")
 DATABASES = {
     "default": dj_database_url.parse(
-        os.getenv("DATABASE_URL") or f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        os.getenv("DATABASE_URL") or f"sqlite:///{SQLITE_PATH}",
         conn_max_age=600,
     )
 }
+
+if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+    # The stream proxy and the research traces make concurrent requests normal: wait for the write lock
+    # (instead of "database is locked"), take it up front, and use WAL so readers never block on a writer.
+    DATABASES["default"]["CONN_MAX_AGE"] = 0
+    DATABASES["default"]["OPTIONS"] = {
+        "timeout": 20,
+        "transaction_mode": "IMMEDIATE",
+        "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+    }
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -101,13 +117,25 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage" if not DEBUG
+                    else "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# CORS: the Vite dev server and the Netlify sites.
-CORS_ALLOWED_ORIGINS = env_list(
+# CORS: the Vite / Angular / Ionic dev servers, the Netlify sites, and the Capacitor app origins
+# (iOS = capacitor://localhost, Android = https://localhost or http://localhost). The app origins are always
+# allowed, also when CORS_ALLOWED_ORIGINS is set in the environment.
+APP_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost", "https://parvspotify.netlify.app"]
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys(env_list(
     "CORS_ALLOWED_ORIGINS",
-    "http://localhost:5180,https://parvspotify.netlify.app,https://marrow-7.netlify.app",
-)
+    "http://localhost:5180,http://localhost:4280,http://localhost:8100,capacitor://localhost,http://localhost,https://parvspotify.netlify.app,https://marrow-7.netlify.app",
+) + APP_ORIGINS))
+# Local development: any localhost / 127.0.0.1 port (test dev servers on other ports). Never on Fly (DEBUG off).
+CORS_ALLOWED_ORIGIN_REGEXES = [r"^http://(localhost|127\.0\.0\.1):\d+$"] if DEBUG else []
+# Only the Django admin uses CSRF (the /api/v1 token API is csrf_exempt). Needed for the admin login on Fly.
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "")
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -134,3 +162,55 @@ if not DEBUG:
 # Faster tests: cheap password hashing under `manage.py test`.
 if "test" in sys.argv:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
+# ---------------------------------------------------------------------------
+# YouTube Music research pipeline (SimpMusic architecture, see SimpMusic_Research_Design.md §14-16)
+# ---------------------------------------------------------------------------
+# Off on the hosted server (Fly.io): YouTube blocks cloud IPs, so the app fetches YouTube Music on the device and
+# every endpoint that would contact YouTube answers 503 PIPELINE_DISABLED. On (default) = local research mode.
+YOUTUBE_PIPELINE = env_bool("YOUTUBE_PIPELINE", True)
+# Requests without `Authorization: Token <token>` act as the auto-created "guest" user. Default = DEBUG
+# (local: on, so the app works without logging in; Fly: off -> 401 AUTH_REQUIRED).
+ALLOW_GUEST = env_bool("ALLOW_GUEST", DEBUG)
+
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "marrow"}}
+
+# Feature flags (≈ SimpMusic's Full/FOSS build variants): a disabled provider is skipped in every chain.
+FEATURES = {
+    "SIMPMUSIC": env_bool("FEATURE_SIMPMUSIC_LYRICS", True),  # may be Cloudflare-blocked on your network
+    "LRCLIB": env_bool("FEATURE_LRCLIB", True),
+    "BETTER_LYRICS": env_bool("FEATURE_BETTER_LYRICS", True),
+    "YOUTUBE": env_bool("FEATURE_YOUTUBE_CAPTIONS", True),
+    "SPOTIFY": False,  # not implemented: needs a personal sp_dc cookie + reverse-engineered TOTP secret (§10)
+    "SPONSORBLOCK": env_bool("FEATURE_SPONSORBLOCK", True),
+    "RYD": env_bool("FEATURE_RYD", True),
+}
+
+YT = {
+    "HL": os.getenv("YT_HL", "en"),
+    "GL": os.getenv("YT_GL", "IN"),
+    "WEB_REMIX_VERSION": os.getenv("YT_WEB_REMIX_VERSION", "1.20260304.03.00"),
+    "REQUEST_TIMEOUT": 15,
+    # googlevideo URLs are IP-bound: extract and stream over the same address family (IPv4).
+    "FORCE_IPV4": env_bool("YT_FORCE_IPV4", True),
+    # Optional JS runtime for yt-dlp's signature / n-challenge solver: path to deno, or node >= 22.
+    # Without one yt-dlp falls back to player clients that don't need it (works today, may break).
+    "JS_RUNTIME": os.getenv("YTDLP_JS_RUNTIME", ""),
+}
+LRCLIB_USER_AGENT = "MarrowResearchClient/0.1 (local research prototype)"
+
+# Key that encrypts stored YouTube cookies (Fernet). Empty = derived from SECRET_KEY.
+ACCOUNT_ENCRYPTION_KEY = os.getenv("ACCOUNT_ENCRYPTION_KEY", "")
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"redact": {"()": "common.redact.RedactFilter"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "filters": ["redact"]}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        name: {"handlers": ["console"], "level": "INFO", "propagate": False}
+        for name in ("perf", "youtube", "streams", "lyrics")
+    },
+}

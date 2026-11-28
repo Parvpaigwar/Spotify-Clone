@@ -1,0 +1,20 @@
+<ion-app>
+  <div class="App">
+    <!-- ===== Top bar: logo + history arrows | home + search | user ===== -->
+    <header app-top-bar></header>
+
+    <!-- ===== Left: Your Library ===== -->
+    <nav app-library></nav>
+
+    <!-- ===== Center: main view ===== -->
+    <main app-main-view></main>
+
+    <!-- Now Playing panel: cover, Up next (radio / album queue) and synced lyrics -->
+    <aside app-now-panel></aside>
+
+    <!-- ===== Bottom: player bar ===== -->
+    <footer app-player-bar></footer>
+  </div>
+  <!-- "Save to playlist" pop-over (library-actions.service.ts) -->
+  <div app-playlist-picker></div>
+</ion-app>

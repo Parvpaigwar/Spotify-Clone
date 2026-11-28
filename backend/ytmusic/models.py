@@ -1,0 +1,209 @@
+"""Local data model of the research pipeline (≈ SimpMusic's Room DB v29, §12 and §15.12).
+
+Song / album / artist / lyrics / format rows are a shared catalog cache. Everything personal (likes, local
+playlists, playback events, search history, YouTube sign-in) belongs to a Marrow user (`settings.AUTH_USER_MODEL`;
+requests without a token act as the "guest" user when ALLOW_GUEST is on). Rules kept from SimpMusic:
+- timestamps are real UTC (USE_TZ = True), converted at display time;
+- songs are upserted column by column (update_or_create), never REPLACEd wholesale.
+ResearchTrace rows stay global: they are written by the PERF sink on the background writer thread, outside any
+request (no user to attach).
+"""
+
+from django.conf import settings
+from django.db import models
+
+USER = settings.AUTH_USER_MODEL
+
+
+class Artist(models.Model):
+    browse_id = models.CharField(max_length=64, primary_key=True)
+    name = models.CharField(max_length=255)
+    thumbnail = models.URLField(max_length=1000, blank=True)
+    followed = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.name
+
+
+class Album(models.Model):
+    browse_id = models.CharField(max_length=64, primary_key=True)
+    title = models.CharField(max_length=500)
+    year = models.IntegerField(null=True, blank=True)
+    thumbnail = models.URLField(max_length=1000, blank=True)
+    liked = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.title
+
+
+class Song(models.Model):
+    video_id = models.CharField(max_length=16, primary_key=True)
+    title = models.CharField(max_length=500)
+    artists = models.JSONField(default=list)  # [{"name", "browseId"}]
+    album = models.ForeignKey(Album, null=True, blank=True, on_delete=models.SET_NULL)
+    duration_s = models.IntegerField(null=True, blank=True)
+    thumbnail = models.URLField(max_length=1000, blank=True)
+    video_type = models.CharField(max_length=48, blank=True)
+    is_live = models.BooleanField(default=False)
+    in_library = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.title
+
+
+class StreamFormatRecord(models.Model):
+    """Metadata of the last resolved format per video. The URL itself is NOT stored (it carries our IP)."""
+
+    video_id = models.CharField(max_length=16, primary_key=True)
+    itag = models.IntegerField()
+    mime_type = models.CharField(max_length=96)
+    bitrate = models.IntegerField(null=True)
+    content_length = models.BigIntegerField(null=True)
+    source = models.CharField(max_length=64)
+    expires_at = models.BigIntegerField()
+    resolved_at = models.DateTimeField(auto_now=True)
+
+
+class LyricsCache(models.Model):
+    video_id = models.CharField(max_length=64, primary_key=True)  # YouTube id or "local:12" for Marrow's own songs
+    provider = models.CharField(max_length=24)
+    provider_id = models.CharField(max_length=128, blank=True)
+    sync_type = models.CharField(max_length=16)
+    lines = models.JSONField()  # [{startMs, endMs, text, words:[{startMs, text}]}]
+    fetched_at = models.DateTimeField(auto_now=True)
+
+
+class DeletedLyrics(models.Model):
+    """Provider copies the user rejected ("wrong lyrics"): never shown again for that song."""
+
+    video_id = models.CharField(max_length=64)
+    provider = models.CharField(max_length=24)
+    provider_id = models.CharField(max_length=128)
+
+    class Meta:
+        unique_together = ("video_id", "provider", "provider_id")
+
+
+class LikedSong(models.Model):
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="ytm_likes")
+    song = models.ForeignKey(Song, on_delete=models.CASCADE, related_name="likes")
+    liked_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "song"], name="unique_like_per_user")]
+
+
+class LocalPlaylist(models.Model):
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="ytm_playlists")
+    title = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.title
+
+
+class LocalPlaylistItem(models.Model):
+    playlist = models.ForeignKey(LocalPlaylist, related_name="items", on_delete=models.CASCADE)
+    song = models.ForeignKey(Song, on_delete=models.CASCADE)
+    position = models.IntegerField()
+
+    class Meta:
+        ordering = ["position"]
+
+
+class PlaybackEvent(models.Model):
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="ytm_playback_events")
+    song = models.ForeignKey(Song, on_delete=models.CASCADE, related_name="events")
+    started_at = models.DateTimeField(db_index=True)
+    listened_s = models.IntegerField()
+    device = models.CharField(max_length=64, blank=True)
+
+
+class SearchHistory(models.Model):
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="ytm_search_history")
+    query = models.CharField(max_length=255)
+    searched_at = models.DateTimeField(auto_now_add=True)
+
+
+class ProviderAccount(models.Model):
+    """Signed-in sessions (YouTube cookie). Secret is Fernet-encrypted at rest and never logged."""
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="provider_accounts")
+    provider = models.CharField(max_length=24)  # YOUTUBE
+    secret_encrypted = models.BinaryField()
+    display_name = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "provider"], name="one_provider_account_per_user")]
+
+
+class AuthToken(models.Model):
+    """Marrow login token. Only sha256(token) is stored; the raw token is shown to the client once."""
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_tokens")
+    key_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    user_agent = models.CharField(max_length=200, blank=True)
+
+
+class ResearchTrace(models.Model):
+    """One PERF line (§21.3): which stage/provider, result, latency."""
+
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+    stage = models.CharField(max_length=64, db_index=True)
+    provider = models.CharField(max_length=32, blank=True)
+    result = models.CharField(max_length=32, blank=True)
+    latency_ms = models.IntegerField()
+    video_id = models.CharField(max_length=32, blank=True)
+    extra = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+
+class UserPreferences(models.Model):
+    """One JSON object per user (app settings that follow the account: style, playback, playlist orders, home…).
+    Only whitelisted top-level keys (services/preferences_service.ALLOWED_KEYS), at most 64 KB."""
+
+    user = models.OneToOneField(USER, on_delete=models.CASCADE, related_name="marrow_preferences")
+    data = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class SavedItem(models.Model):
+    """Saved artists / albums / playlists / podcast episodes (Your Library chips). `data` is optional extra JSON,
+    e.g. an episode's track JSON so it can be played without a lookup."""
+
+    KINDS = ("artist", "album", "playlist", "episode")
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_saved_items")
+    kind = models.CharField(max_length=16, choices=[(k, k) for k in KINDS])
+    item_id = models.CharField(max_length=64)
+    title = models.CharField(max_length=500, blank=True)
+    subtitle = models.CharField(max_length=500, blank=True)
+    thumbnails = models.JSONField(default=list, blank=True)
+    data = models.JSONField(null=True, blank=True)
+    saved_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "kind", "item_id"], name="unique_saved_item_per_user")]
+
+    def __str__(self):
+        return f"{self.kind}:{self.item_id}"
+
+
+class Follow(models.Model):
+    """Marrow user `follower` follows `followee` (Friends: see what they're listening to)."""
+
+    follower = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_following")
+    followee = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_followers")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["follower", "followee"], name="unique_follow_pair")]
+
+    def __str__(self):
+        return f"{self.follower_id} -> {self.followee_id}"
