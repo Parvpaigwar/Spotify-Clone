@@ -1,0 +1,77 @@
+"""Marrow accounts: /api/v1/auth/{signup,login,logout,me} and the public /api/v1/config.
+
+Token API called cross-origin (web + Capacitor app), no cookies/sessions involved, so CSRF doesn't apply
+(csrf_exempt, like every other POST in /api/v1)."""
+
+import json
+
+from django.conf import settings
+from django.http import HttpResponse, JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
+
+from api.auth import bearer_token, with_user
+from api.errors import error, handle_errors
+from services import auth_service
+
+
+def _body(request) -> dict:
+    try:
+        data = json.loads(request.body or b"{}")
+        return data if isinstance(data, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _ua(request) -> str:
+    return request.headers.get("User-Agent", "")
+
+
+@require_GET
+def config(request):
+    features = dict(settings.FEATURES)
+    if not settings.YOUTUBE_PIPELINE:
+        features["YOUTUBE"] = False  # YouTube lyrics come from the device
+    return JsonResponse({"youtubePipeline": settings.YOUTUBE_PIPELINE, "allowGuest": settings.ALLOW_GUEST, "features": features})
+
+
+@csrf_exempt
+@require_POST
+@handle_errors
+def signup(request):
+    b = _body(request)
+    user, token = auth_service.signup(b.get("username", ""), b.get("password", ""), b.get("email") or "", _ua(request))
+    return JsonResponse({"token": token, "user": auth_service.user_json(user)}, status=201)
+
+
+@csrf_exempt
+@require_POST
+@handle_errors
+def login(request):
+    b = _body(request)
+    user, token = auth_service.login(b.get("username", ""), b.get("password", ""), _ua(request))
+    return JsonResponse({"token": token, "user": auth_service.user_json(user)})
+
+
+@csrf_exempt
+@require_POST
+@handle_errors
+def logout(request):
+    raw = bearer_token(request)
+    if not raw:
+        return error("AUTH_REQUIRED", "Send the token to log out (Authorization: Token <token>)", 401)
+    auth_service.revoke(raw)
+    return HttpResponse(status=204)
+
+
+@require_GET
+@handle_errors
+def me(request):
+    if not bearer_token(request):
+        return error("AUTH_REQUIRED", "Not logged in", 401)
+    return _me(request)
+
+
+@with_user
+def _me(request):
+    return JsonResponse({"user": auth_service.user_json(request.marrow_user)})

@@ -1,0 +1,236 @@
+// Port of the old playSong.js: start a song by id (from songsLS). What plays it depends on the mode (core/mode.ts):
+//   - local songs ("12"): our own files (public/songs or Cloudinary), every mode;
+//   web mode (website):
+//   - iTunes songs ("itunes:<n>"): library copy, else the video found with the YouTube Data API in the IFrame
+//     player, else the 30 s preview; "yt:<videoId>" songs saved in another mode play in the IFrame player too;
+//   app / server mode (SimpMusic pipeline, everything through <audio>, also with the screen off):
+//   - "yt:<videoId>": the audio link resolved on the device (app) or Django's stream proxy (server);
+//     started by hand with nothing queued → its radio becomes the queue (endless);
+//   - "itunes:<n>": library copy, else matched to a YouTube Music song (title + artist + length ±3 s), else the
+//     30 s preview.
+import { Injectable, inject } from '@angular/core';
+import { SongId, StoredSong } from '../core/models';
+import { StorageService } from '../core/storage.service';
+import { UiStateService } from '../core/ui-state.service';
+import { TasteService } from '../core/taste.service';
+import { PlayQueueService } from '../core/play-queue.service';
+import { LibraryCopyService } from '../core/library-copy.service';
+import { YtMusicApi, YtSettings } from '../core/ytmusic';
+import { YoutubeService } from '../core/youtube.service';
+import { isWeb } from '../core/mode';
+import { ToastService } from '../ui/toast.service';
+import { LyricsService } from '../now-playing/lyrics.service';
+import { MoodsService } from '../now-playing/moods.service';
+import { PlayerService } from './player.service';
+import { NowPanelService } from './now-panel.service';
+import { MediaSessionService } from './media-session.service';
+import { RadioService } from './radio.service';
+import { PlaybackExtrasService } from './playback-extras.service';
+
+@Injectable({ providedIn: 'root' })
+export class PlaySongService {
+  private readonly storage = inject(StorageService);
+  private readonly ui = inject(UiStateService);
+  private readonly taste = inject(TasteService);
+  private readonly queue = inject(PlayQueueService);
+  private readonly library = inject(LibraryCopyService);
+  private readonly api = inject(YtMusicApi);
+  private readonly youtube = inject(YoutubeService);
+  private readonly settings = inject(YtSettings);
+  private readonly toast = inject(ToastService);
+  private readonly lyrics = inject(LyricsService);
+  private readonly moods = inject(MoodsService);
+  private readonly player = inject(PlayerService);
+  private readonly nowPanel = inject(NowPanelService);
+  private readonly mediaSession = inject(MediaSessionService);
+  private readonly radio = inject(RadioService);
+  private readonly extras = inject(PlaybackExtrasService);
+
+  private request = 0; // latest playSong call; older lookups are ignored
+
+  constructor() {
+    this.queue.onUpNextChange(() => {
+      this.warmNext();
+      this.radio.maybeLoadMore();
+    });
+  }
+
+  private quality = () => this.settings.value().quality;
+
+  playSong = async (id: SongId, { autoplay = true } = {}): Promise<void> => {
+    const arrLocalStoragesong = this.storage.getSongsFromLS();
+    // IDs: numbers for local songs, "yt:<videoId>" for YouTube Music, "itunes:123" for older search results
+    const existingsong = arrLocalStoragesong.find((currsong) => String(currsong.id) === String(id));
+
+    if (!existingsong) {
+      console.error(`Song ${id} not found in local storage.`);
+      return;
+    }
+
+    // An online song we also have in our own library: play our copy (no server round-trip)
+    const copy = this.library.libraryCopy(existingsong, arrLocalStoragesong);
+    if (copy) {
+      this.queue.removeFromUpNext(existingsong.id);
+      return this.playSong(copy.id, { autoplay });
+    }
+
+    // Web mode: YouTube may only play while visible, so never start it from a hidden page
+    if (isWeb && this.needsYouTube(existingsong, autoplay) && document.visibilityState === 'hidden') {
+      console.warn(`Not starting ${id} while the page is hidden.`);
+      return;
+    }
+
+    const myRequest = ++this.request;
+    const startedByHand = autoplay && !this.queue.hasContext() && !this.queue.isInUpNext(existingsong.id);
+    this.storage.savingPlaySongData(existingsong.id);
+    this.queue.removeFromUpNext(existingsong.id); // started by any route (card, search, Liked Songs, back) → no longer waiting in Play next
+
+    // Long names scroll side to side instead of being cut off (the player bar's marquee renders barSong)
+    this.ui.barSong.set({ name: existingsong.songName, singer: existingsong.songSinger, image: existingsong.songImage });
+    this.nowPanel.setNowSong(existingsong);
+    this.mediaSession.setMediaSong(existingsong); // phone notification / lock screen
+    this.moods.applyVibe(existingsong); // vehicle + colours for this song's mood
+    this.extras.songStarted(existingsong, autoplay);
+    if (autoplay) this.taste.recordTaste(existingsong, 'play');
+
+    const key = String(existingsong.id);
+    const isItunes = key.startsWith('itunes:');
+    if (isWeb) return this.playWeb(existingsong, autoplay, myRequest);
+
+    // Older iTunes cards: find the song on YouTube Music first (once; the video id is stored with the song)
+    if (isItunes && !existingsong.videoId && autoplay) {
+      this.nowPanel.setNowSource('ytmusic');
+      this.lyrics.showLyrics(existingsong, { synced: true });
+      this.player.stop(); // silence the previous song while we look up
+      try {
+        const match = await this.api.match(existingsong.songName, existingsong.songSinger, existingsong.duration);
+        if (myRequest !== this.request) return;
+        existingsong.videoId = match.videoId;
+        this.storage.saveSong({
+          id: existingsong.id, name: existingsong.songName, singer: existingsong.songSinger, image: existingsong.songImage,
+          song: existingsong.songAudio, youtubeQuery: existingsong.youtubeQuery, genre: existingsong.genre,
+          mood: existingsong.mood, duration: existingsong.duration || match.durationS || undefined, videoId: match.videoId,
+          artists: match.artists, album: match.album,
+        });
+      } catch (error) {
+        if (myRequest !== this.request) return;
+        console.warn('YouTube Music match failed:', error.message);
+        return this.playPreview(existingsong, autoplay, myRequest);
+      }
+    }
+
+    if (existingsong.videoId) {
+      this.nowPanel.setNowSource('ytmusic');
+      if (!isItunes) this.lyrics.showLyrics(existingsong, { synced: true });
+      const videoId = existingsong.videoId;
+      let url: string;
+      try {
+        url = await this.api.audioUrl(videoId, this.quality());
+      } catch (error) {
+        if (myRequest !== this.request) return;
+        console.warn('No audio for', videoId, error.message);
+        if (isItunes) return this.playPreview(existingsong, autoplay, myRequest);
+        url = ''; // <audio> errors → skipped like any broken song
+      }
+      if (myRequest !== this.request) return;
+      let retried = false;
+      this.player.playAudio(url, {
+        autoplay,
+        // The link failed (expired, refused): get a fresh one once, then iTunes cards fall back to the preview
+        fallback: () => {
+          if (myRequest !== this.request) return false;
+          if (!retried && url) {
+            retried = true;
+            this.api.invalidateAudio(videoId);
+            this.api.audioUrl(videoId, this.quality()).then(
+              (fresh) => myRequest === this.request && this.player.playAudio(fresh, { autoplay: true, fallback: isItunes ? () => this.playPreview(existingsong, true, myRequest) : null }),
+              () => (isItunes ? this.playPreview(existingsong, true, myRequest) : this.player.stop()),
+            );
+            return;
+          }
+          if (isItunes) return this.playPreview(existingsong, true, myRequest);
+          return false;
+        },
+      });
+      if (startedByHand) await this.radio.startRadio(existingsong);
+      if (myRequest !== this.request) return;
+      this.afterStart();
+      return;
+    }
+
+    if (isItunes) return this.playPreview(existingsong, autoplay, myRequest);
+
+    this.nowPanel.setNowSource('library');
+    this.lyrics.showLyrics(existingsong, { synced: true });
+    this.player.playAudio(existingsong.songAudio, { autoplay });
+    this.afterStart();
+  };
+
+  private needsYouTube = (song: StoredSong, autoplay: boolean) =>
+    autoplay && Boolean(this.youtube.youtubeEnabled && (song.youtubeQuery || song.videoId)) && !this.library.libraryCopy(song);
+
+  // ---------- web mode (the website: YouTube Data API + IFrame player) ----------
+  private async playWeb(song: StoredSong, autoplay: boolean, myRequest: number) {
+    if (!this.needsYouTube(song, autoplay)) {
+      // Our own files, or the startup song / no key: iTunes songs get their 30 s preview
+      if (String(song.id).startsWith('itunes:') || String(song.id).startsWith('yt:')) return this.playPreview(song, autoplay, myRequest);
+      this.nowPanel.setNowSource('library');
+      this.lyrics.showLyrics(song, { synced: true });
+      this.player.playAudio(song.songAudio, { autoplay });
+      return this.afterStart();
+    }
+    this.nowPanel.setNowSource('youtube');
+    this.lyrics.showLyrics(song, { synced: true });
+    this.player.stop(); // silence the previous song while we look up the video
+    const fallback = () => this.playPreview(song, true, myRequest);
+    try {
+      const videoId = song.videoId || (await this.youtube.findYouTubeVideo(song));
+      if (myRequest !== this.request) return;
+      if (!videoId) return fallback();
+      this.player.playYouTube(videoId, { fallback: song.songAudio ? fallback : () => this.player.stop() });
+      this.afterStart();
+    } catch (error) {
+      if (myRequest !== this.request) return;
+      console.warn('Video lookup failed:', error.message);
+      fallback();
+    }
+  }
+
+  // 30-second iTunes preview (starts mid-song, so its lyrics can't be synced)
+  private playPreview(song: StoredSong, autoplay: boolean, myRequest: number) {
+    if (myRequest !== this.request) return;
+    if (autoplay && (song.videoId || isWeb)) this.toast.showToast('youtubeFallback');
+    if (!song.songAudio) return this.player.stop(); // a saved YouTube Music song has no preview
+    this.nowPanel.setNowSource('preview');
+    this.lyrics.showLyrics(song, { synced: false });
+    this.player.playAudio(song.songAudio, { autoplay });
+    this.afterStart();
+  }
+
+  private afterStart() {
+    this.warmNext();
+    if (!isWeb) this.radio.maybeLoadMore();
+  }
+
+  // Warm the next queued song so it starts without a gap. For YouTube Music songs this also resolves the audio
+  // link now (device: one /player call; server: the slow yt-dlp step), not when the current song ends.
+  // (Only queued songs: the up-next picker is random, so guessing its choice would load the wrong song.)
+  private warmNext = () => {
+    const id = this.queue.peekQueue();
+    if (id === undefined) return;
+    const songs = this.storage.getSongsFromLS();
+    const song = songs.find((s) => String(s.id) === String(id));
+    const target = this.library.libraryCopy(song, songs) || song;
+    if (!target) return;
+    const online = String(target.id).startsWith('itunes:') || String(target.id).startsWith('yt:');
+    if (isWeb) return online ? undefined : this.player.preloadNext(target.songAudio); // the IFrame player can't be warmed
+    if (target.videoId) {
+      this.api.audioUrl(target.videoId, this.quality()).then(
+        (url) => String(this.queue.peekQueue()) === String(id) && this.player.preloadNext(url),
+        () => {},
+      );
+      return;
+    }
+    if (!online) this.player.preloadNext(target.songAudio);
+  };
+}

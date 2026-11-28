@@ -1,0 +1,348 @@
+@if (view(); as v) {
+  <div class="ytm-view-top">
+    <button class="ytm-pill ytm-back" (click)="views.back()"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Back</button>
+  </div>
+
+  @if (loading()) {
+    <p class="App__search-status ytm-status">Digging it up…</p>
+  } @else if (error()) {
+    <p class="App__search-status is-empty ytm-status">{{ error() }}</p>
+    <button class="ytm-pill" (click)="reload()">Try again</button>
+  } @else if (data(); as d) {
+    @switch (v.kind) {
+      @case ('album') {
+        <!-- ================= Album / playlist ================= --> <ng-container *ngTemplateOutlet="collection" /> }
+      @case ('playlist') { <ng-container *ngTemplateOutlet="collection" /> }
+
+      @case ('artist') {
+        <!-- ================= Artist ================= -->
+        <header class="ytm-hero ytm-hero--artist" [style.--hero]="'url(' + cover(d.header) + ')'">
+          <img class="ytm-hero-cover ytm-hero-cover--round" [src]="cover(d.header)" [alt]="d.header?.title" />
+          <div class="ytm-hero-text">
+            <p class="ytm-kicker">Artist</p>
+            <h1>{{ d.header?.title }}</h1>
+            @if (d.header?.monthlyListeners) {<p class="ytm-sub">{{ d.header.monthlyListeners }}</p>}
+            <div class="ytm-hero-actions">
+              @if (d.shelves?.[0]?.tracks?.length) {
+                <button class="ytm-play" (click)="playFrom(toSongs(d.shelves[0]), 0)" aria-label="Play top songs"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+              }
+              <button class="ytm-pill" (click)="artistRadio()"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> Radio</button>
+              <button class="ytm-pill ytm-follow" [class.is-on]="isSaved()" [attr.aria-pressed]="isSaved()" (click)="toggleSave()">@if (isSaved()) {<i class="fa-solid fa-check" aria-hidden="true"></i> Following} @else {<i class="fa-solid fa-user-plus" aria-hidden="true"></i> Follow}</button>
+            </div>
+          </div>
+        </header>
+        @if (d.header?.description) {<p class="ytm-description">{{ d.header.description }}</p>}
+        @for (shelf of d.shelves; track $index; let i = $index) {
+          <section class="App__section App__your-shows App__section--expanded ytm-shelf">
+            <div class="App__section-header"><h2><img class="App__section-skull" [src]="skull(i)" alt="" aria-hidden="true" />{{ shelf.title || 'More' }}</h2></div>
+            @if (shelf.tracks.length && i === 0) {
+              <ol app-track-list [songs]="toSongs(shelf)" [showAlbum]="true" (play)="playFrom(toSongs(shelf), $event)"></ol>
+            } @else {
+              <div class="App__section-grid-container songRow ytm-row">
+                @for (s of toSongs(shelf); track s.id) {<div app-song-card [song]="s"></div>}
+                @for (c of shelf.collections; track c.browseId) {<div app-collection-card [item]="c"></div>}
+              </div>
+            }
+          </section>
+        }
+      }
+
+      @case ('local-playlist') {
+        <!-- ================= Your playlist (same page as the built-in mixes) ================= -->
+        <div app-playlist-page [view]="v"></div>
+      }
+      @case ('mix') {
+        <!-- ================= Built-in playlists: Liked Songs, Daily Mix, … (browse/mixes.service.ts) ================= -->
+        <div app-playlist-page [view]="v"></div>
+      }
+
+      @case ('library') {
+        <!-- ================= Your Library (everything, as a grid) ================= -->
+        <h1 class="App__greeting">Your Library</h1>
+        <p class="App__tagline">Everything you've dug up, kept in one crypt <i class="fa-solid fa-bone" aria-hidden="true"></i></p>
+
+        <div class="lib-page-tools">
+          <div class="App__chips ytm-chips lib-page-chips" role="toolbar" aria-label="Show only">
+            <button class="chip" [class.chip--selected]="!lib.filter()" (click)="lib.filter.set(null)">All</button>
+            @for (c of [['playlists', 'Playlists'], ['artists', 'Artists'], ['albums', 'Albums'], ['podcasts', 'Podcasts']]; track c[0]) {
+              <button class="chip" [class.chip--selected]="lib.filter() === c[0]" (click)="lib.filter.set($any(c[0]))">{{ c[1] }}</button>
+            }
+          </div>
+          <input class="ytm-input lib-page-search" type="search" [value]="lib.query()" (input)="lib.query.set($any($event.target).value)" placeholder="Search in Your Library" aria-label="Search in Your Library" />
+          <button class="ytm-pill" (click)="lib.nextSort()" title="Change the order"><i class="fa-solid fa-list-ul" aria-hidden="true"></i> {{ lib.sortLabel() }}</button>
+        </div>
+
+        <form class="ytm-inline-form" (submit)="$event.preventDefault(); createPlaylist()">
+          <input [value]="newTitle()" (input)="newTitle.set($any($event.target).value)" placeholder="Name a new playlist" aria-label="New playlist name" />
+          <button class="ytm-pill" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Create</button>
+        </form>
+
+        <div class="App__section-grid-container songRow ytm-row ytm-row--wrap lib-grid">
+          @for (item of lib.shown(); track item.key) {
+            <div class="App__section-grid-item ytm-collection lib-card" [class.ytm-collection--artist]="item.round" role="link" tabindex="0" [attr.data-lib-key]="item.key" (click)="views.open(item.view)" (keydown.enter)="views.open(item.view)">
+              <div class="featured-image cover--art" [class]="item.coverClass"><img class="songImage" [src]="item.image" [alt]="item.title" loading="lazy" /><span class="cardPlay" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span></div>
+              <h3 class="songName">{{ item.title }}</h3><span class="songSinger">{{ item.meta }}</span>
+            </div>
+          } @empty {
+            <p class="App__search-status is-empty">Nothing in your crypt matches that.</p>
+          }
+        </div>
+
+        @if (recent().length) {
+          <section class="App__section ytm-shelf">
+            <div class="App__section-header"><h2><img class="App__section-skull" [src]="skull(2)" alt="" aria-hidden="true" />Recently played</h2></div>
+            <ol app-track-list [songs]="recent()" (play)="playFrom(recent(), $event)"></ol>
+          </section>
+        }
+      }
+
+      @case ('stats') {
+        <!-- ================= Listening stats (analytics) ================= -->
+        <h1 class="App__greeting">Listening stats</h1>
+        <p class="App__tagline">Counted on Marrow's own server, from what you really listened to</p>
+        <div class="App__chips ytm-chips">
+          @for (n of [7, 30, 365]; track n) {<button class="chip" [class.chip--selected]="days() === n" (click)="setDays(n)">{{ n === 365 ? 'Year' : 'Last ' + n + ' days' }}</button>}
+        </div>
+        @if (stats(); as s) {
+          <div class="ytm-tiles">
+            <div class="ytm-tile"><b>{{ s.minutes | number }}</b><span>minutes</span></div>
+            <div class="ytm-tile"><b>{{ s.plays | number }}</b><span>plays</span></div>
+            <div class="ytm-tile"><b>{{ s.topArtists.length }}</b><span>artists</span></div>
+          </div>
+          <section class="App__section ytm-shelf">
+            <div class="App__section-header"><h2>When you listen</h2><span class="App__search-note">minutes per hour of the day, your time</span></div>
+            <div class="ytm-hours" role="img" aria-label="Minutes listened per hour of the day">
+              @for (m of s.hourHistogram; track $index; let h = $index) {
+                <div class="ytm-hour" [title]="hourLabel(h) + ': ' + m + ' min'"><i [style.height.%]="(m / maxHour()) * 100"></i>@if (h % 3 === 0) {<small>{{ hourLabel(h) }}</small>}</div>
+              }
+            </div>
+          </section>
+          <section class="App__section ytm-shelf">
+            <div class="App__section-header"><h2>Top songs</h2></div>
+            @if (s.topTracks.length) {
+              <ol class="ytm-tracks">
+                @for (t of s.topTracks; track t.videoId; let i = $index) {
+                  <li class="ytm-track ytm-track--static"><span class="ytm-track-index">{{ i + 1 }}</span><img class="ytm-track-cover" [src]="t.thumbnails?.[0] || fallback" alt="" /><span class="ytm-track-main"><b>{{ t.title }}</b><small>{{ t.artists?.[0]?.name }}</small></span><span class="ytm-track-time">{{ t.plays }} plays · {{ t.minutes }} min</span></li>
+                }
+              </ol>
+            } @else {<p class="App__search-status is-empty">Nothing yet. Listen to something for more than a few seconds.</p>}
+          </section>
+          <section class="App__section ytm-shelf">
+            <div class="App__section-header"><h2>Top artists</h2></div>
+            <ol class="ytm-tracks">
+              @for (a of s.topArtists; track a.name; let i = $index) {
+                <li class="ytm-track ytm-track--static"><span class="ytm-track-index">{{ i + 1 }}</span><span class="ytm-track-main"><b>{{ a.name }}</b></span><span class="ytm-track-time">{{ a.plays }} plays · {{ a.minutes }} min</span></li>
+              }
+            </ol>
+          </section>
+        }
+      }
+
+      @case ('research') {
+        <!-- ================= Research panel (design doc §17.7 /debug, §21-22) ================= -->
+        <h1 class="App__greeting">Research panel</h1>
+        <p class="App__tagline">Every call to the music catalog, the audio servers and the lyrics providers, timed (PERF lines, §21.3)</p>
+        <div class="ytm-hero-actions">
+          <a class="ytm-pill" [href]="csvUrl()" download><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV</a>
+          <button class="ytm-pill" (click)="reload()"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
+        </div>
+        @if (research(); as r) {
+          <section class="App__section ytm-shelf">
+            <div class="App__section-header"><h2>Lyrics providers</h2><span class="App__search-note">hit rate and latency (§22.3)</span></div>
+            <table class="ytm-table">
+              <thead><tr><th>Provider</th><th>Hit rate</th><th>Calls</th><th>Avg ms</th></tr></thead>
+              <tbody>
+                @for (p of hitRates(); track p.provider) {
+                  <tr><td>{{ p.provider }}</td><td><span class="ytm-bar"><i [style.width.%]="p.rate * 100"></i></span> {{ p.rate * 100 | number: '1.0-0' }}%</td><td>{{ p.total }}</td><td>{{ p.avg }}</td></tr>
+                } @empty {<tr><td colspan="4">No lyrics looked up yet.</td></tr>}
+              </tbody>
+            </table>
+          </section>
+          <section class="App__section ytm-shelf">
+            <div class="App__section-header"><h2>Stages</h2><span class="App__search-note">InnerTube calls, stream tiers, first byte (§22.2, §22.4)</span></div>
+            <table class="ytm-table">
+              <thead><tr><th>Stage</th><th>Result</th><th>Count</th><th>Avg ms</th></tr></thead>
+              <tbody>
+                @for (row of tiers(); track $index) {<tr><td>{{ row.stage }}</td><td>{{ row.result }}</td><td>{{ row.n }}</td><td>{{ row.avg_ms }}</td></tr>}
+              </tbody>
+            </table>
+          </section>
+          <section class="App__section ytm-shelf">
+            <div class="App__section-header"><h2>Feature flags</h2><span class="App__search-note">backend settings.FEATURES</span></div>
+            <div class="App__chips ytm-chips">
+              @for (f of r.features | keyvalue; track f.key) {<span class="chip" [class.chip--selected]="f.value">{{ f.key }} {{ f.value ? 'on' : 'off' }}</span>}
+            </div>
+          </section>
+          <section class="App__section ytm-shelf">
+            <div class="App__section-header"><h2>Latest calls</h2></div>
+            <table class="ytm-table ytm-table--small">
+              <thead><tr><th>Time</th><th>Stage</th><th>Provider</th><th>Result</th><th>ms</th><th>Video</th><th>Details</th></tr></thead>
+              <tbody>
+                @for (t of r.recent; track $index) {
+                  <tr><td>{{ t.at | date: 'HH:mm:ss' }}</td><td>{{ t.stage }}</td><td>{{ t.provider }}</td><td>{{ t.result }}</td><td>{{ t.ms }}</td><td>{{ t.videoId }}</td><td>@for (e of t.extra | keyvalue; track e.key) {{{ e.key }}={{ e.value }} }</td></tr>
+                }
+              </tbody>
+            </table>
+          </section>
+        }
+      }
+
+      @case ('whats-new') { <section app-whats-new-page></section> }
+      @case ('friends') { <section app-friends-page></section> }
+      @case ('browse') { <section app-browse-page></section> }
+
+      @case ('import') {
+        <!-- ================= Import playlists (SimpMusic-style) ================= -->
+        <h1 class="App__greeting">Import playlists</h1>
+        <p class="App__tagline">Bring your playlists over: every song is found again and saved as a Marrow playlist</p>
+        <section class="App__section ytm-shelf ytm-settings">
+          @if (mode === 'web') {
+            <p class="ytm-sub">Importing is part of the Marrow app. On the website, use the app (or the App mode while developing).</p>
+          } @else {
+            <div class="App__section-header"><h2>From a playlist link</h2></div>
+            <p class="ytm-sub">Paste a <b>Spotify</b> playlist, album or song link (the playlist must be public), or any playlist link with <code>list=</code> in it.</p>
+            <form class="ytm-auth" (submit)="$event.preventDefault(); importer.importLink(importLink())">
+              <input class="ytm-input" placeholder="https://open.spotify.com/playlist/…" [value]="importLink()" (input)="importLink.set($any($event.target).value)" />
+              <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="!importLink().trim() || (importer.progress() && !importer.progress().finished)">Import</button>
+            </form>
+
+            <div class="App__section-header"><h2>From Spotify</h2></div>
+            <p class="ytm-sub">In Spotify: Account → Privacy settings → <b>Download your data</b> (account data). When the email arrives, unzip it and pick <code>Playlist1.json</code> (and <code>YourLibrary.json</code> for your liked songs).</p>
+            <label class="ytm-pill ytm-file">
+              <i class="fa-solid fa-file-import" aria-hidden="true"></i> Choose files
+              <input type="file" accept=".json,application/json" multiple (change)="spotifyFiles($any($event.target))" />
+            </label>
+          }
+
+          @if (importer.progress(); as p) {
+            <div class="ytm-import" aria-live="polite">
+              <p class="ytm-sub"><b>{{ p.label }}</b>@if (p.total) { · {{ p.done }} / {{ p.total }} songs, {{ p.found }} found}</p>
+              @if (p.total && !p.finished) {<progress [max]="p.total" [value]="p.done"></progress>}
+              @if (p.error) {<p class="ytm-sub ytm-bad-text">{{ p.error }}</p>}
+              @if (p.result) {
+                <ul class="ytm-import-result">
+                  @for (r of p.result; track $index) {<li><i class="fa-solid fa-circle-check ytm-ok" aria-hidden="true"></i> {{ r.title }}: {{ r.count }} songs@if (r.missing) { ({{ r.missing }} not found)}</li>}
+                </ul>
+                <button class="ytm-pill" (click)="views.open({ kind: 'library' })">Open Your Library</button>
+              }
+            </div>
+          }
+        </section>
+      }
+
+      @case ('settings') {
+        <!-- ================= Settings ================= -->
+        <h1 class="App__greeting">Settings</h1>
+        <p class="App__tagline">How Marrow digs up your music</p>
+        <section class="App__section ytm-shelf ytm-settings"><div class="App__section-header"><h2>Your style</h2><span class="App__search-note">ride + colours</span></div><div app-style-picker></div></section>
+
+        <section class="App__section ytm-shelf ytm-settings">
+          <div class="App__section-header"><h2>Your Marrow account</h2></div>
+          @if (account$.user(); as u) {
+            <p class="ytm-sub"><i class="fa-solid fa-circle-check ytm-ok" aria-hidden="true"></i> Logged in as <b>{{ u.username }}</b>. Your likes, playlists and stats are kept on Marrow's server.</p>
+            <button class="ytm-pill" (click)="logout()">Log out</button>
+          } @else {
+            <p class="ytm-sub">
+              @if (account$.config()?.allowGuest === false) {Log in to keep your likes, playlists and stats.}
+              @else {Not logged in: you're the shared guest (local development). Log in to keep your own likes, playlists and stats.}
+            </p>
+            <div class="ytm-modes ytm-modes--page" role="tablist" aria-label="Log in or sign up">
+              <button role="tab" [class.is-active]="authTab() === 'login'" [attr.aria-selected]="authTab() === 'login'" (click)="authTab.set('login'); authError.set(null)">Log in</button>
+              <button role="tab" [class.is-active]="authTab() === 'signup'" [attr.aria-selected]="authTab() === 'signup'" (click)="authTab.set('signup'); authError.set(null)">Sign up</button>
+            </div>
+            <form class="ytm-auth" (submit)="submitAuth($event)">
+              <input class="ytm-input" name="username" autocomplete="username" placeholder="Username" [value]="authName()" (input)="authName.set($any($event.target).value)" required />
+              @if (authTab() === 'signup') {
+                <input class="ytm-input" name="email" type="email" autocomplete="email" placeholder="Email (optional)" [value]="authEmail()" (input)="authEmail.set($any($event.target).value)" />
+              }
+              <input class="ytm-input" name="password" type="password" [attr.autocomplete]="authTab() === 'signup' ? 'new-password' : 'current-password'" placeholder="Password" [value]="authPass()" (input)="authPass.set($any($event.target).value)" required />
+              <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="authBusy() || !authName().trim() || !authPass()">{{ authTab() === 'signup' ? 'Create account' : 'Log in' }}</button>
+              @if (authError()) {<p class="ytm-sub ytm-bad-text">{{ authError() }}</p>}
+            </form>
+          }
+
+          @if (modeSwitch) {
+            <div class="App__section-header"><h2>Mode</h2><span class="App__search-note">development only</span></div>
+            <div class="ytm-modes ytm-modes--page" role="radiogroup" aria-label="Mode">
+              @for (m of modes; track m.id) {
+                <button role="radio" [attr.aria-checked]="m.id === mode" [class.is-active]="m.id === mode" (click)="setMode(m.id)">{{ m.label }}</button>
+              }
+            </div>
+            <ul class="ytm-sub ytm-mode-list">
+              @for (m of modes; track m.id) {<li [class.is-active]="m.id === mode"><b>{{ m.label }}</b>: {{ m.hint }}</li>}
+            </ul>
+          }
+
+          <div class="App__section-header"><h2>Server</h2></div>
+          <p class="ytm-sub">
+            @switch (server()) {
+              @case ('ok') {<i class="fa-solid fa-circle-check ytm-ok" aria-hidden="true"></i> Connected to Marrow's server}
+              @case ('down') {<i class="fa-solid fa-circle-xmark ytm-bad" aria-hidden="true"></i> Not reachable. Start it: <code>cd backend && venv/bin/python manage.py runserver</code>}
+              @default {Checking…}
+            }
+          </p>
+
+          <div class="App__section-header"><h2>Lyrics</h2></div>
+          <label class="ytm-field"><span>Main provider (fallback order like SimpMusic)</span>
+            <select [value]="settings.value().lyricsProvider" (change)="settings.set('lyricsProvider', $any($event.target).value)">
+              @for (p of providers; track p.id) {<option [value]="p.id">{{ p.label }}</option>}
+            </select>
+          </label>
+          <label class="ytm-field"><span>Lyrics offset: {{ settings.value().lyricsOffsetMs }} ms (positive = lyrics later, e.g. Bluetooth)</span>
+            <input type="range" min="-3000" max="3000" step="50" [value]="settings.value().lyricsOffsetMs" (input)="setOffset($any($event.target).value)" />
+          </label>
+
+          <div class="App__section-header"><h2>Playback</h2></div>
+          <label class="ytm-field"><span>Audio quality</span>
+            <select [value]="settings.value().quality" (change)="settings.set('quality', $any($event.target).value)">
+              @for (q of qualities; track q.id) {<option [value]="q.id">{{ q.label }}</option>}
+            </select>
+          </label>
+          <label class="ytm-check"><input type="checkbox" [checked]="settings.value().radio" (change)="settings.set('radio', $any($event.target).checked)" /> Endless radio after a song you pick</label>
+          <label class="ytm-check"><input type="checkbox" [checked]="settings.value().sponsorBlock" (change)="settings.set('sponsorBlock', $any($event.target).checked)" /> Skip non-music parts (SponsorBlock)</label>
+
+        </section>
+      }
+    }
+  }
+
+  <!-- Album / playlist page body -->
+  <ng-template #collection>
+    @if (data(); as d) {
+      <header class="ytm-hero" [style.--hero]="'url(' + cover(d.header) + ')'">
+        <img class="ytm-hero-cover" [src]="cover(d.header)" [alt]="d.header?.title" />
+        <div class="ytm-hero-text">
+          <p class="ytm-kicker">{{ d.header?.subtitle }}</p>
+          <h1>{{ d.header?.title }}</h1>
+          <p class="ytm-sub">
+            @for (a of d.header?.artists; track $index) {
+              @if (a.browseId) {<button class="ytm-link" (click)="views.open({ kind: 'artist', id: a.browseId })">{{ a.name }}</button>} @else {<span>{{ a.name }}</span>}
+              <span> · </span>
+            }
+            {{ d.header?.secondSubtitle }}
+          </p>
+          <div class="ytm-hero-actions">
+            @if (d.songs?.length) {
+              <button class="ytm-play" (click)="playFrom(d.songs, 0)" aria-label="Play"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+              <button class="ytm-pill" (click)="playFrom(d.songs, 0, true)"><i class="fa-solid fa-shuffle" aria-hidden="true"></i> Shuffle</button>
+              <button class="ytm-pill" (click)="actions.openPicker($event, d.songs)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save all</button>
+            }
+            <button class="ytm-pill ytm-follow" [class.is-on]="isSaved()" [attr.aria-pressed]="isSaved()" (click)="toggleSave()">@if (isSaved()) {<i class="fa-solid fa-check" aria-hidden="true"></i> In Your Library} @else {<i class="fa-regular fa-bookmark" aria-hidden="true"></i> Save {{ view()?.kind === 'album' ? 'album' : 'playlist' }}}</button>
+          </div>
+        </div>
+      </header>
+      @if (d.header?.description) {<p class="ytm-description">{{ d.header.description }}</p>}
+      <ol app-track-list [songs]="d.songs" [menu]="true" [showCovers]="view()?.kind !== 'album'" [showAlbum]="view()?.kind !== 'album'" (play)="playFrom(d.songs, $event)"></ol>
+      @if (d.continuation) {<button class="ytm-pill ytm-more" (click)="loadMore()">Load more songs</button>}
+      @for (shelf of d.shelves; track $index; let i = $index) {
+        <section class="App__section App__your-shows ytm-shelf">
+          <div class="App__section-header"><h2><img class="App__section-skull" [src]="skull(i + 3)" alt="" aria-hidden="true" />{{ shelf.title || 'More' }}</h2></div>
+          <div class="App__section-grid-container songRow ytm-row">
+            @for (s of toSongs(shelf); track s.id) {<div app-song-card [song]="s"></div>}
+            @for (c of shelf.collections; track c.browseId) {<div app-collection-card [item]="c"></div>}
+          </div>
+        </section>
+      }
+    }
+  </ng-template>
+}

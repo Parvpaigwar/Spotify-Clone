@@ -1,0 +1,17 @@
+venv/
+.venv/
+db.sqlite3
+db.sqlite3-*
+*.sqlite3
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.tools/
+staticfiles/
+.git/
+.DS_Store
+fly.toml
+Dockerfile
+.dockerignore

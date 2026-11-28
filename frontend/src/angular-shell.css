@@ -1,0 +1,14 @@
+
+/* Pages added with the YouTube Music research pipeline (styles.css stays the verbatim copy of style.css) */
+@import "./research.css";
+/* Home order + chips, podcasts, What's new, friends, browse, "Your style" (browse/*, top bar) */
+@import "./home.css";
+/* Now Playing sizes, queue view, device picker, shuffle / repeat (now-playing/*) */
+@import "./now-playing.css";
+@import "./playlists.css";
+/* Angular/Ionic wrappers must not change the layout of the original page:
+   <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
+app-root,
+ion-app {
+  display: contents;
+}

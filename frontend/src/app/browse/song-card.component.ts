@@ -1,0 +1,84 @@
+import { Component, Injectable, computed, inject, input, signal } from '@angular/core';
+import { SongData } from '../core/models';
+import { FALLBACK_IMAGE, imageUrl } from '../core/media';
+import { PlayQueueService } from '../core/play-queue.service';
+import { StorageService } from '../core/storage.service';
+import { PlaySongService } from '../playback/play-song.service';
+import { ToastService } from '../ui/toast.service';
+
+/**
+ * Port of the module-level subscriptions in homeSongsCards.js: they ran once for the whole page.
+ * Here they run once too and every card reads the resulting signals.
+ */
+@Injectable({ providedIn: 'root' })
+export class SongCardsState {
+  private readonly queue = inject(PlayQueueService);
+
+  /** Bumped whenever the Play next list changes (old: onUpNextChange → update every card's .cardNext). */
+  readonly upNextVersion = signal(0);
+
+  constructor() {
+    // Keep every card in sync (the same song can be in several rows / search results)
+    this.queue.onUpNextChange(() => this.upNextVersion.update((n) => n + 1));
+  }
+}
+
+// One song card, exactly what <template id="songTemplate"> + createSongCard (homeSongsCards.js) produced.
+// The host element is the card itself: <div app-song-card class="App__section-grid-item" data-song-id="…">.
+// `song` is { id, name, singer, image, song, badge?, videoId?, mood? }.
+@Component({
+  selector: 'div[app-song-card]',
+  host: {
+    class: 'App__section-grid-item',
+    '[attr.data-song-id]': 'songId()',
+    '(click)': 'play()',
+    '(contextmenu)': 'toggleNext($event)',
+  },
+  template: `<div class="featured-image"><img class="songImage" [src]="imageSrc()" [alt]="song().name" loading="lazy" (error)="onImageError()" /><span class="cardPlay" aria-hidden="true"><i class="fa-solid fa-play"></i></span><button type="button" class="cardNext" [class.is-queued]="queued()" [attr.aria-pressed]="queued() ? 'true' : 'false'" [title]="queued() ? 'Remove from Play next' : 'Play next'" [attr.aria-label]="queued() ? 'Remove ' + song().name + ' from Play next' : 'Play ' + song().name + ' next'" (click)="toggleNext($event)"><i class="fa-solid fa-list" aria-hidden="true"></i></button></div><h3 class="songName">{{ song().name }}</h3><span class="songSinger">{{ song().singer }}</span>@if (song().badge) {<span class="songBadge">{{ song().badge }}</span>}`,
+})
+export class SongCardComponent {
+  private readonly state = inject(SongCardsState);
+  private readonly queue = inject(PlayQueueService);
+  private readonly storage = inject(StorageService);
+  private readonly playSongService = inject(PlaySongService);
+  private readonly toast = inject(ToastService);
+
+  readonly song = input.required<SongData>();
+
+  readonly songId = computed(() => String(this.song().id));
+  private readonly brokenImage = signal(false);
+  readonly imageSrc = computed(() => (this.brokenImage() ? FALLBACK_IMAGE : imageUrl(this.song().image)));
+
+  // Play next button look: queued = accent icon, always visible, "Remove from Play next"
+  readonly queued = computed(() => {
+    this.state.upNextVersion();
+    return this.queue.isInUpNext(this.song().id);
+  });
+
+  // Broken cover link (happens with some search results): show a placeholder instead (once)
+  onImageError(): void {
+    this.brokenImage.set(true);
+  }
+
+  // "Play next": the round button on the cover, or right-click on the card. Again = take it out.
+  toggleNext(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation(); // don't play the card now
+    const song = this.song();
+    if (this.queue.isInUpNext(song.id)) {
+      this.queue.removeFromUpNext(song.id);
+      this.toast.showToast('removedFromNext', song.name);
+      return;
+    }
+    this.storage.saveSong(song); // so playSong can find it later
+    this.queue.playNext(song.id);
+    this.toast.showToast('playNext', song.name);
+  }
+
+  play(): void {
+    const song = this.song();
+    this.queue.clearQueue(); // picking a song by hand ends any playlist queue
+    this.storage.saveSong(song);
+    this.playSongService.playSong(song.id);
+  }
+}
