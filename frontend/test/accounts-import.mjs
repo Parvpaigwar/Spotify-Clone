@@ -11,7 +11,7 @@ const MODE = process.env.MODE || "app";
 const LINK = "https://music.youtube.com/playlist?list=PLEGmrLqbpWRuwnQ5Eqt2rrdBrGfI21tu1";
 const spotify = readFileSync(new URL("./fixtures/Playlist1.json", import.meta.url), "utf8");
 
-const browser = await launch(9371);
+const browser = await launch(Number(process.env.CDP_PORT || 9371));
 const page = await openPage(browser.port, { width: 1440, height: 900 });
 const results = [];
 const check = (name, ok, detail = "") => {
@@ -47,13 +47,13 @@ await sleep(200);
 await typeInto('.ytm-auth input[name=username]', user);
 await typeInto('.ytm-auth input[name=password]', "bones-and-beats-42");
 await page.evaluate(`document.querySelector('.ytm-auth button[type=submit]').click()`);
-const loggedIn = await waitFor(`document.body.innerText.includes('Logged in as ${user}')`, 10000);
+const loggedIn = await waitFor(`document.body.innerText.includes('Logged in as ${user}')`, 30000);
 check("sign up → logged in", !!loggedIn, user);
 const token = await page.evaluate(`localStorage.getItem('marrowTokenLS')`);
 check("token stored", !!token);
 
 // 2. Import a playlist link
-await page.evaluate(`document.querySelector('#settingsButton').click(); [...document.querySelectorAll('.App__settings-row')].find(b => b.textContent.includes('Import playlists')).click()`); // gear menu (2026-11-28)
+await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row')].find(b => b.textContent.includes('Import playlists')).click()`); // Profile page → More (2026-11-29)
 await waitFor(`document.querySelector('.ytm-auth input')`);
 await typeInto(".ytm-auth input", LINK);
 await page.evaluate(`document.querySelector('.ytm-auth button[type=submit]').click()`);

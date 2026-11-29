@@ -1,7 +1,7 @@
 // Profile pictures (ui/avatar.component.ts, browse/profile-picture.component.ts, backend POST auth/avatar) end to
 // end in Chrome, desktop (1440×900) and phone (393×852), Web and App mode:
 // guest/logged out → picker stores the choice in localStorage only (marrowAvatarLS) with the "Log in" hint;
-// sign up "e2e_avatar_<time>" → initial; pick a skull → top bar + gear menu show it, saved on the account,
+// sign up "e2e_avatar_<time>" → initial; pick a skull → top bar + Profile page show it, saved on the account,
 // persists after reload; upload a generated PNG → photo shown + persists; Remove → initial back.
 // Screenshots into test/out/avatar/. Needs the dev server (APP, default :4280) and Django on :8000.
 // Run: APP=http://localhost:4304/ node --experimental-websocket test/avatar.mjs
@@ -114,21 +114,20 @@ async function run(mobile, mode, port) {
     const me = async () => (await (await fetch(`${API}/auth/me`, { headers: { Authorization: `Token ${token}` } })).json()).user;
     check(`${tag}: new account shows its initial`, (await waitFor(page, `${topText} === 'E'`)) === true, await page.evaluate(topText));
 
-    // 3. skull → top bar, gear menu, server, reload
+    // 3. skull → top bar, Profile page, server, reload
     await openPicker(page);
     check(`${tag}: logged in: no local-only hint`, !(await page.evaluate(`!!document.querySelector('.cover-picker-hint')`)));
     await pickSkull(page, SKULL_B);
     check(`${tag}: skull saved on the account`, (await me()).avatar === SKULL_B);
     check(`${tag}: top bar shows the skull`, (await page.evaluate(topSrc)) === SKULL_B);
     check(`${tag}: skull sits on the dark skull gradient`, await page.evaluate(`document.querySelector('.App__user .mw-avatar-pic').classList.contains('cover--skull')`));
-    check(`${tag}: gear menu header shows it`, (await page.evaluate(`document.querySelector('.mw-menu-profile .mw-avatar-pic img')?.getAttribute('src')`)) === SKULL_B);
+    check(`${tag}: Profile page shows it big`, (await page.evaluate(`document.querySelector('#profileHero .mw-profile-pic-figure .mw-avatar-pic img')?.getAttribute('src')`)) === SKULL_B);
     await page.goto(APP);
     check(`${tag}: skull persists after reload`, (await waitFor(page, `(${topSrc}) === '${SKULL_B}'`)) === true);
     await shot(page, `${tag}-topbar-skull.png`);
-    await page.evaluate(`document.querySelector('#settingsButton').click()`);
+    await openSettings(page);
     await sleep(300);
-    await shot(page, `${tag}-gear-menu.png`);
-    await page.evaluate(`document.querySelector('#settingsButton').click()`);
+    await shot(page, `${tag}-profile.png`);
 
     // 4. upload a PNG → JPEG data URL photo, persists
     await openSettings(page);
@@ -169,10 +168,11 @@ async function run(mobile, mode, port) {
   }
 }
 
-await run(false, "web", 9520);
-await run(true, "web", 9521);
-await run(false, "app", 9522);
-await run(true, "app", 9523);
+const P = Number(process.env.CDP_PORT || 9520);
+await run(false, "web", P);
+await run(true, "web", P + 1);
+await run(false, "app", P + 2);
+await run(true, "app", P + 3);
 
 console.log(`\n${results.filter(Boolean).length}/${results.length} passed; users: ${users.join(", ")}`);
 process.exit(results.every(Boolean) ? 0 : 1);

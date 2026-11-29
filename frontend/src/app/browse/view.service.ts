@@ -1,9 +1,10 @@
-// Pages that open inside the main view (≈ SimpMusic screens, design doc §17.7): album, artist, playlist,
-// your library, a local playlist, listening stats, the research panel, settings and playlist import.
+// Pages that open inside the main view: album, artist, playlist, your library, a local playlist, listening stats,
+// the Profile page (account + Your style + settings) and playlist import.
 // The top bar's ‹ › arrows walk this history; Home closes every page.
 import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 
-export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'research' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse' | 'bone-beats';
+// 'settings' is an old name of 'profile' (kept so older callers still land on the Profile page).
+export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'profile' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse' | 'bone-beats';
 export interface View {
   kind: ViewKind;
   id?: string | number;
@@ -22,6 +23,7 @@ export class ViewService {
   readonly canForward = computed(() => this.index() < this.stack().length - 1);
 
   open(view: View): void {
+    if (view?.kind === 'settings') view = { ...view, kind: 'profile' };
     if (!view?.kind || (['album', 'artist', 'playlist', 'mix', 'local-playlist'].includes(view.kind) && !view.id)) return;
     const cur = this.current();
     if (cur && cur.kind === view.kind && String(cur.id ?? '') === String(view.id ?? '')) return this.top();

@@ -4,7 +4,8 @@
 //  - songs visible on the first screens, no horizontal page overflow
 //  - the → chip opens the Your Library drawer, "Play all" plays a row as a queue, ⋮ → Play next / Save to playlist
 //  - the home visuals (browse/home-viz/, 2026-11-29 v3): cover flow (3D turn), bone chart, graveyard (seeded
-//    history), song cloud (≤ 24, no overlaps); tap plays; caption ⋮ opens the song menu; every song once per page;
+//    history + 3 merged rows, parallax, long-press menu, no dots), song cloud "Your top bones" (Marrow's 5 rows merged,
+//    ≤ 28 covers, no overlaps); the merged rows gone; tap plays; caption ⋮ opens the song menu; every song once per page;
 //    reduced motion switches the loops / 3D off. Same checks on desktop.
 // Needs the Angular dev server (APP) and Django on :8000.
 // Run: APP=http://localhost:4299/ node --experimental-websocket test/mobile-home.mjs [web|app]
@@ -111,24 +112,46 @@ async function vizChecks(label, shot) {
     await stop();
   }
 
-  // graveyard (seeded history): stones are songs from history that are in no row; not autoplay markers
-  const grave = await page.evaluate(`(() => { const g = document.querySelector('.hv-grave'); if (!g) return null; const names = [...g.querySelectorAll('.hv-stone-title')].map((e) => e.textContent.trim()); return { stones: names.length, markers: g.querySelectorAll('[data-song-id]').length, names }; })()`);
-  check(`${label}: graveyard shows the old plays`, grave && grave.stones >= 3 && grave.markers === 0 && grave.names.includes('Moonlit Bones'), JSON.stringify(grave));
+  // merged rows (v4): Lo-fi / EDM / Pop live in the graveyard, Marrow's five own rows in the song cloud
+  const merged = await page.evaluate(`(() => { const titles = [...document.querySelectorAll('main section h2')].filter((h) => h.offsetParent).map((h) => h.textContent.trim()); return { gone: ['Lo-fi flips', 'EDM & Dance', 'Pop hits'].filter((t) => titles.includes(t)), local: document.querySelectorAll('main .mw-local-row').length, ownRows: ['Made for you', 'Your top mixes', 'Top Bollywood Songs', 'Hollywood x Bollywood Mash-Ups', 'Top Hollywood Songs'].filter((t) => titles.includes(t)) }; })()`);
+  check(`${label}: the merged rows are gone from the page (3 online rows, 5 own rows)`, !merged.gone.length && merged.local === 1 && !merged.ownRows.length, JSON.stringify(merged));
+
+  // graveyard: old plays (no autoplay markers) first, then the merged rows' songs (markers)
+  const grave = await page.evaluate(`(() => { const g = document.querySelector('.hv-grave'); if (!g) return null; const stones = [...g.querySelectorAll('.hv-stone')]; const names = stones.map((e) => e.querySelector('.hv-stone-title').textContent.trim()); const old = stones.find((e) => e.querySelector('.hv-stone-title').textContent.trim() === 'Moonlit Bones'); const shapes = new Set(stones.map((e) => [...e.classList].find((c) => c.startsWith('hv-stone--')))); const more = g.querySelector('.hv-stone-more'); return { stones: names.length, markers: g.querySelectorAll('[data-song-id]').length, oldIsMarker: !!old?.dataset.songId, hasOld: !!old, shapes: shapes.size, back: g.querySelectorAll('.hv-stone.is-back').length, dots: more ? getComputedStyle(more).display !== 'none' && +getComputedStyle(more).opacity > 0 : false, wide: g.querySelector('.hv-g-yard').scrollWidth > g.querySelector('.hv-g-yard').clientWidth + 50 }; })()`);
+  check(`${label}: graveyard = old plays + the merged rows (varied stones, two depths, scrolls sideways)`, grave && grave.stones >= 10 && grave.hasOld && !grave.oldIsMarker && grave.markers >= 6 && grave.shapes >= 5 && grave.back > 3 && grave.wide, JSON.stringify(grave));
+  check(`${label}: no ⋮ dots on the stones`, grave && !grave.dots);
   if (grave) {
     await scrollTo('.hv-grave');
     await sleep(900);
     await snap(`${shot}-grave`);
+    // parallax: trees move slower than the stones
+    const para = await page.evaluate(`new Promise((done) => { const y = document.querySelector('.hv-g-yard'); y.scrollLeft = 400; setTimeout(() => { const t = new DOMMatrix(getComputedStyle(document.querySelector('.hv-g-trees')).transform).m41; const f = new DOMMatrix(getComputedStyle(document.querySelector('.hv-g-fence')).transform).m41; done({ x: y.scrollLeft, trees: Math.round(t), fence: Math.round(f) }); y.scrollLeft = 0; }, 300); })`);
+    check(`${label}: graveyard parallax (trees and fence slower than the stones)`, para.trees < 0 && para.fence < para.trees && -para.fence < para.x, JSON.stringify(para));
+    await sleep(300);
     await page.evaluate(`document.querySelector('.hv-grave .hv-stone-face').click()`);
     check(`${label}: tap a stone plays it`, !!(await waitFor(`${lastPlayed}.startsWith('itunes:90')`, 15000)));
     await stop();
+    // long-press (touch) on a stone opens the song menu and doesn't play it
+    if (label.match(/ \d+$/)) {
+      const before = await page.evaluate(lastPlayed);
+      const r = await page.evaluate(`(() => { const s = document.querySelectorAll('.hv-grave .hv-stone:not(.is-back) .hv-stone-face')[1]; const b = s.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height * 0.6 }; })()`);
+      await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x, y: r.y }] });
+      await sleep(750);
+      await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(400);
+      const lp = await page.evaluate(`[...document.querySelectorAll('.m-menu button')].map((b) => b.textContent.trim()).join(' | ')`);
+      check(`${label}: long-press a stone opens the song menu`, lp.includes('Play next') && (await page.evaluate(lastPlayed)) === before, lp);
+      await page.evaluate(`document.body.click()`);
+      await sleep(200);
+    }
   }
 
-  // song cloud: ≤ 24 covers, no two overlapping, bigger = more yours, tap plays
+  // song cloud "Your top bones": ≤ 28 covers + hidden markers for the rest, no two overlapping, bigger = more yours
   await scrollTo('.hv-cloud');
   await waitFor(`document.querySelector('.hv-cloud.is-live')`, 5000);
   await sleep(300);
-  const cloud = await page.evaluate(`(() => { const c = document.querySelector('.hv-cloud'); if (!c) return null; const o = [...c.querySelectorAll('.hv-orb')].map((e) => ({ x: e.offsetLeft, y: e.offsetTop, s: e.offsetWidth })); let overlap = 0; o.forEach((a, i) => o.slice(i + 1).forEach((b) => { if (Math.hypot(a.x + a.s / 2 - b.x - b.s / 2, a.y + a.s / 2 - b.y - b.s / 2) < (a.s + b.s) / 2 - 1) overlap++; })); return { orbs: o.length, overlap, sizes: [...new Set(o.map((e) => e.s))].length, drift: getComputedStyle(c.querySelector('.hv-orb')).animationName }; })()`);
-  check(`${label}: song cloud (≤ 24, no overlaps, sizes vary, drifting on screen)`, cloud && cloud.orbs >= 3 && cloud.orbs <= 24 && !cloud.overlap && cloud.sizes > 1 && /hv-drift/.test(cloud.drift), JSON.stringify(cloud));
+  const cloud = await page.evaluate(`(() => { const c = document.querySelector('.hv-cloud'); if (!c) return null; const o = [...c.querySelectorAll('.hv-orb')].map((e) => ({ x: e.offsetLeft, y: e.offsetTop, s: e.offsetWidth })); let overlap = 0; o.forEach((a, i) => o.slice(i + 1).forEach((b) => { if (Math.hypot(a.x + a.s / 2 - b.x - b.s / 2, a.y + a.s / 2 - b.y - b.s / 2) < (a.s + b.s) / 2 - 1) overlap++; })); return { orbs: o.length, markers: c.querySelectorAll('.hv-marker[data-song-id]').length, title: c.closest('section').querySelector('h2').textContent.trim(), overlap, sizes: [...new Set(o.map((e) => e.s))].length, drift: getComputedStyle(c.querySelector('.hv-orb')).animationName }; })()`);
+  check(`${label}: song cloud (≤ 28 + markers for all of Marrow's songs, no overlaps, sizes vary, drifting)`, cloud && cloud.title === 'Your top bones' && cloud.orbs >= 20 && cloud.orbs <= 28 && cloud.orbs + cloud.markers >= 28 && !cloud.overlap && cloud.sizes > 3 && /hv-drift/.test(cloud.drift), JSON.stringify(cloud));
   await snap(`${shot}-cloud`);
   const orb = await page.evaluate(`(() => { const o = document.querySelectorAll('.hv-cloud .hv-orb')[1]; o.click(); return o.dataset.songId; })()`);
   check(`${label}: tap a soul plays it`, !!(await waitFor(`${lastPlayed} === ${JSON.stringify(orb)}`, 15000)), orb);

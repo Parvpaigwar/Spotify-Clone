@@ -3,9 +3,9 @@ import { AccountService } from '../core/account.service';
 import { AvatarComponent } from '../ui/avatar.component';
 import { CoverPickerComponent } from './cover-picker.component';
 
-// Settings → "Your Marrow account": the profile picture + "Change picture" (the playlist cover picker in avatar
-// mode: Upload / skull grid / Random skull / Remove). Logged in → saved on the account (POST auth/avatar);
-// logged out / guest → kept in this browser only (marrowAvatarLS), with a hint to log in.
+// Profile page hero: the big round profile picture (tap = "Change picture": the playlist cover picker in avatar
+// mode: Upload / skull grid / Random skull / Remove) beside the projected name / email / actions. Logged in → saved
+// on the account (POST auth/avatar); logged out / guest → kept in this browser only (marrowAvatarLS), with a hint.
 @Component({
   selector: 'div[app-profile-picture]',
   host: { class: 'mw-profile-pic', id: 'profilePicture' },
@@ -13,11 +13,15 @@ import { CoverPickerComponent } from './cover-picker.component';
   template: `
     <button type="button" class="mw-profile-pic-btn" aria-label="Change your profile picture" title="Change picture" (click)="open.set(true)">
       <span class="App__figure mw-profile-pic-figure" app-avatar></span>
+      <span class="pf-cam" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
     </button>
     <div class="mw-profile-pic-text">
-      <p class="ytm-sub"><b>Profile picture</b></p>
-      <p class="ytm-sub">{{ account.avatar() ? (local() ? 'Kept in this browser only.' : 'Shown on every device you log in on.') : 'None yet: your initial is shown.' }}</p>
-      <button class="ytm-pill" type="button" id="changeAvatar" [disabled]="busy()" (click)="open.set(true)"><i class="fa-solid fa-camera" aria-hidden="true"></i> Change picture</button>
+      <ng-content />
+      <div class="pf-actions">
+        <button class="ytm-pill" type="button" id="changeAvatar" [disabled]="busy()" (click)="open.set(true)"><i class="fa-solid fa-camera" aria-hidden="true"></i> Change picture</button>
+        <ng-content select="[pf-actions]" />
+      </div>
+      @if (account.avatar() && local()) {<p class="pf-note">Your picture is kept in this browser only. Log in to keep it on every device.</p>}
       @if (error()) {<p class="ytm-sub ytm-bad-text" role="alert">{{ error() }}</p>}
     </div>
     @if (open()) {

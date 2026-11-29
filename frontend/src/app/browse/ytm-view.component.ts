@@ -1,9 +1,9 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DatePipe, DecimalPipe, KeyValuePipe, NgTemplateOutlet } from '@angular/common';
+import { Component, DOCUMENT, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { SongData } from '../core/models';
 import { StorageService } from '../core/storage.service';
 import { FALLBACK_IMAGE } from '../core/media';
-import { LocalPlaylist, LyricsProvider, Quality, YtHeader, YtMusicApi, YtSettings, YtShelf, YtTrack, bestThumb, trackToSong } from '../core/ytmusic';
+import { LocalPlaylist, YtHeader, YtMusicApi, YtSettings, YtShelf, YtTrack, bestThumb, trackToSong } from '../core/ytmusic';
 import { RadioService } from '../playback/radio.service';
 import { PlaySongService } from '../playback/play-song.service';
 import { ToastService } from '../ui/toast.service';
@@ -25,6 +25,9 @@ import { BoneBeatsComponent } from '../games/bone-beats/bone-beats.component';
 import { StylePickerComponent } from '../now-playing/style-picker.component';
 import { CoverChooseComponent } from './cover-picker.component';
 import { ProfilePictureComponent } from './profile-picture.component';
+import { WhatsNewService } from './whats-new.service';
+import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
+import { PlaybackHealthComponent } from './playback-health.component';
 
 interface PageData {
   header?: YtHeader;
@@ -37,13 +40,13 @@ interface PageData {
 
 const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-headphones', 'red-earphones', 'gold-headphones', 'hooded-headphones', 'candle-turntable'];
 
-// Pages inside the main view (≈ SimpMusic AlbumScreen / ArtistScreen / PlaylistScreen / LibraryScreen /
-// AnalyticsScreen / SettingScreen, plus the research panel of design doc §17.7). Data comes only from Marrow's
-// backend (/api/v1). Built from Marrow's own pieces: section headers, song cards, skeleton art.
+// Pages inside the main view: album, artist, playlist, Your Library, listening stats, import and the Profile page
+// (the listener's account first, then Your style, then the few plain settings and the links that used to sit in the
+// top bar's gear menu). Built from Marrow's own pieces: section headers, song cards, skeleton art.
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view' },
-  imports: [SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, DecimalPipe, DatePipe, KeyValuePipe, NgTemplateOutlet],
+  imports: [SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -95,37 +98,14 @@ export class YtmViewComponent {
   protected readonly newTitle = signal('');
   protected readonly newImage = signal<string | null>(null); // optional cover for a new playlist; none → random skull
 
-  // stats / research / settings pages
+  // stats / profile pages
   protected readonly stats = signal<any>(null);
   protected readonly days = signal(7);
-  protected readonly research = signal<any>(null);
-  protected readonly server = signal<'checking' | 'ok' | 'down'>('checking');
   protected readonly maxHour = computed(() => Math.max(1, ...(this.stats()?.hourHistogram || [0])));
-  protected readonly hitRates = computed(() => {
-    const rows = (this.research()?.summary || []).filter((r: any) => r.stage === 'lyrics');
-    const by: Record<string, { hit: number; total: number; ms: number }> = {};
-    for (const r of rows) {
-      const p = (by[r.provider] ||= { hit: 0, total: 0, ms: 0 });
-      p.total += r.n;
-      if (r.result === 'hit') p.hit += r.n;
-      p.ms += r.avg_ms * r.n;
-    }
-    return Object.entries(by).map(([provider, v]) => ({ provider, ...v, rate: v.total ? v.hit / v.total : 0, avg: v.total ? Math.round(v.ms / v.total) : 0 }));
-  });
-  protected readonly tiers = computed(() =>
-    (this.research()?.summary || []).filter((r: any) => r.stage === 'stream.extract' || r.stage === 'stream.first_byte' || r.stage.startsWith('innertube.')),
-  );
-  protected readonly providers: { id: LyricsProvider; label: string }[] = [
-    { id: 'SIMPMUSIC', label: 'SimpMusic Lyrics → Spotify → LRCLIB → BetterLyrics' },
-    { id: 'LRCLIB', label: 'LRCLIB → BetterLyrics' },
-    { id: 'BETTER_LYRICS', label: 'BetterLyrics (word sync) → SimpMusic → LRCLIB' },
-    { id: 'YOUTUBE', label: 'Song page captions / lyrics tab → SimpMusic → LRCLIB' },
-  ];
-  protected readonly qualities: { id: Quality; label: string }[] = [
-    { id: 'low', label: 'Low (~48 kbps, itag 139/249)' },
-    { id: 'normal', label: 'Normal (128 kbps AAC, itag 140)' },
-    { id: 'high', label: 'High (256 kbps with Premium, else 160 kbps Opus)' },
-  ];
+  protected readonly news = inject(WhatsNewService);
+  private readonly boneBeats = inject(BoneBeatsService);
+  private readonly document = inject(DOCUMENT);
+  protected readonly tryingLight = signal(false);
 
   constructor() {
     effect(() => {
@@ -180,14 +160,10 @@ export class YtmViewComponent {
           this.stats.set(await this.api.analytics(this.days()));
           this.data.set({});
           break;
-        case 'research':
-          this.research.set(await this.api.research(150));
-          this.data.set({});
-          break;
+        case 'profile':
         case 'settings':
           this.data.set({});
-          this.server.set('checking');
-          this.api.config().then((c) => (this.account$.config.set(c), this.server.set('ok'))).catch(() => this.server.set('down'));
+          this.api.config().then((c) => this.account$.config.set(c)).catch(() => {});
           break;
         case 'import':
         case 'whats-new':
@@ -280,12 +256,28 @@ export class YtmViewComponent {
   }
   protected hourLabel = (h: number) => (h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`);
 
-  // ---------- settings ----------
+  // ---------- profile: settings ----------
   protected setOffset(value: string): void {
     this.settings.set('lyricsOffsetMs', Math.max(-3000, Math.min(3000, Number(value) || 0)));
   }
+  protected offsetLabel = (ms: number) => (!ms ? 'In time' : `${Math.abs(ms / 1000).toFixed(2).replace(/0$/, '')} s ${ms > 0 ? 'later' : 'earlier'}`);
 
-  protected csvUrl = () => this.api.researchCsvUrl();
+  /** Profile → Bone Beats (the rhythm game). */
+  protected openGame(): void {
+    this.boneBeats.open();
+  }
+
+  /** The "Light mode" switch slides on… the page winces, and it snaps back. Marrow is dark only. */
+  protected tryLightMode(): void {
+    if (this.tryingLight()) return;
+    this.tryingLight.set(true);
+    this.document.body.classList.add('is-sunburnt');
+    this.toast.showToast('lightMode');
+    setTimeout(() => {
+      this.tryingLight.set(false);
+      this.document.body.classList.remove('is-sunburnt');
+    }, 900);
+  }
 
   // ---------- Marrow account ----------
   protected async submitAuth(event: Event): Promise<void> {

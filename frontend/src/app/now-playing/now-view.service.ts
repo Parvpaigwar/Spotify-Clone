@@ -1,9 +1,13 @@
 // Now Playing size + which pane the full view shows.
+//  - The panel always shows the LYRICS by default (user decision 2026-11-29): every new song and every reopen goes
+//    back to them. Desktop: Song / Queue / Visualizer are picked from the player bar's equalizer-bars menu (pick()).
+//  - Phones: the sheet is ONE scrolling page (header, lyrics, more songs, artist, queue; nowTab stays 'lyrics'); the
+//    bars just open it at the top, the visualizer is a hero toggled in the sheet header.
 //  - 'half': the side panel (Lyrics | Queue); 'full': the song details page covering the main view (desktop).
 //    Phones always use the expanded sheet as the full view.
 //  - Player bar: Lyrics opens the song page at its lyrics, Queue the side panel's queue (pressed again = back).
 // The size is stored in PreferencesService `nowPlayingSize` and mirrored in UiStateService.nowPlayingSize.
-import { DOCUMENT, Injectable, Injector, afterNextRender, effect, inject, untracked } from '@angular/core';
+import { DOCUMENT, Injectable, Injector, afterNextRender, computed, effect, inject, untracked } from '@angular/core';
 import { PreferencesService } from '../core/preferences.service';
 import { UiStateService } from '../core/ui-state.service';
 import { PlayerService } from '../playback/player.service';
@@ -34,6 +38,16 @@ export class NowViewService {
       if (first) return void (first = false);
       untracked(() => this.ui.nowPlayingSize() === 'full' && this.setSize('half'));
     });
+    // Back to the lyrics when a new song starts and whenever the panel / sheet closes (so it reopens on them)
+    const songId = computed(() => String(this.ui.nowSong()?.id ?? ''));
+    effect(() => {
+      songId();
+      untracked(() => this.ui.nowTab.set('lyrics'));
+    });
+    const open = computed(() => !this.ui.panelHidden() && (!this.isPhone() || this.ui.panelExpanded()));
+    effect(() => {
+      if (!open()) untracked(() => this.ui.nowTab.set('lyrics'));
+    });
     this.document.addEventListener('input', (e) => {
       const t = e.target as HTMLElement;
       if (this.ui.nowPlayingSize() === 'full' && t?.matches?.('.App__top-bar input, #searchInput, input[type=search]')) this.setSize('half');
@@ -57,7 +71,7 @@ export class NowViewService {
   /** Player bar buttons light up while their view is on screen. */
   isOn(tab: NowTab): boolean {
     if (this.ui.panelHidden()) return false;
-    if (this.isPhone()) return this.ui.panelExpanded() && this.ui.nowTab() === tab;
+    if (this.isPhone()) return this.ui.panelExpanded();
     return tab === 'lyrics' ? this.ui.nowPlayingSize() === 'full' : this.ui.nowPlayingSize() === 'half' && this.ui.nowTab() === 'queue';
   }
 
@@ -68,8 +82,7 @@ export class NowViewService {
     const on = this.isOn(tab);
     if (this.isPhone()) {
       if (on) return this.player.closeNowPanel();
-      this.ui.nowTab.set(tab);
-      if (!this.isFullOpen()) this.player.openNowPanel();
+      if (!this.isFullOpen()) this.player.openNowPanel(); // one scrolling sheet: just scroll to that section
     } else if (tab === 'lyrics') {
       if (on) return this.setSize('half');
       this.ui.nowTab.set('lyrics');
@@ -102,7 +115,7 @@ export class NowViewService {
   toggleSongPage(): void {
     if (this.isPhone()) {
       if (this.isFullOpen()) return this.player.closeNowPanel();
-      this.ui.nowTab.set('song');
+      this.ui.nowTab.set('lyrics'); // the sheet opens on the lyrics; Song is in the equalizer-bars menu
       this.player.openNowPanel();
       return;
     }
@@ -117,5 +130,43 @@ export class NowViewService {
 
   showTab(tab: NowTab): void {
     this.ui.nowTab.set(tab);
+  }
+
+  /** The pane on screen right now (for the equalizer-bars menu): null while the panel / sheet is closed;
+   *  desktop song page = 'song'. */
+  current(): NowTab | null {
+    if (this.ui.panelHidden()) return null;
+    if (this.isPhone()) return null; // the phone sheet has no panes
+    if (this.isPhone()) return this.ui.panelExpanded() ? this.ui.nowTab() : null;
+    return this.ui.nowPlayingSize() === 'full' ? 'song' : this.ui.nowTab();
+  }
+
+  /** Equalizer-bars menu: switch the panel to that pane, opening it if it's closed.
+   *  Phones: the sheet on that pane. Desktop: Song = the song page; the others = the side panel on that pane. */
+  pick(tab: NowTab): void {
+    if (this.isPhone()) {
+      // one scrolling sheet (no panes): open it and scroll to that section; Visualizer = the hero at the top
+      if (tab === 'viz') this.ui.vizHero.set(true);
+      if (!this.isFullOpen()) this.player.openNowPanel();
+      const pane = { lyrics: '.App__lyrics', queue: '.App__queue', viz: '', song: '.App__song-more' }[tab];
+      afterNextRender(
+        () => {
+          const box = this.document.getElementById('youtubeBox');
+          const el = pane && box?.querySelector<HTMLElement>(pane);
+          if (el) el.scrollIntoView({ block: 'start' });
+          else box?.scrollTo({ top: 0 });
+        },
+        { injector: this.injector },
+      );
+      return;
+    }
+    if (tab === 'song') {
+      this.ui.nowTab.set('lyrics');
+      if (this.ui.nowPlayingSize() !== 'full' || this.ui.panelHidden()) this.setSize('full');
+      return;
+    }
+    this.ui.nowTab.set(tab);
+    if (this.ui.nowPlayingSize() !== 'half') this.setSize('half');
+    else if (this.ui.panelHidden()) this.player.openNowPanel();
   }
 }

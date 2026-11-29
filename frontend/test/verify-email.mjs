@@ -46,6 +46,8 @@ const showAccount = async () => {
   await page.evaluate(`document.querySelector('#accountEmail')?.scrollIntoView({ block: 'center' })`);
   await sleep(400);
 };
+// The email + its state sit under the name on the Profile page (#profileEmail); changing it is in #accountEmail
+const EMAIL_TEXT = `(document.querySelector('#profileEmail') || document.querySelector('#accountEmail')) && ((document.querySelector('#profileEmail')?.innerText || '') + ' ' + (document.querySelector('#accountEmail')?.innerText || ''))`;
 const toastText = () => waitFor(`document.querySelector('body > .toast')?.innerText`, 8000);
 const STARTERS = ["Graveyard Shift", "Bone Lounge", "Skeleton Party"];
 
@@ -68,7 +70,7 @@ try {
   await typeInto(".ytm-auth input[name=email]", email);
   await typeInto(".ytm-auth input[name=password]", "bones-and-beats-42");
   await page.evaluate(`document.querySelector('.ytm-auth button[type=submit]').click()`);
-  const status = await waitFor(`document.querySelector('#accountEmail')?.innerText`, 10000);
+  const status = await waitFor(EMAIL_TEXT, 25000);
   check("signed up: email shown as not verified", !!status && status.includes(email) && status.includes("Not verified"), status?.replace(/\s+/g, " "));
   const token = await page.evaluate(`localStorage.getItem('marrowTokenLS')`);
   const auth = { Authorization: `Token ${token}` };
@@ -130,7 +132,7 @@ try {
 
   // 6. Settings: Verified; mobile screenshots
   await page.evaluate(`document.querySelector('.App__user').click()`);
-  const verified = await waitFor(`document.querySelector('#accountEmail [data-verified="true"]') && document.querySelector('#accountEmail').innerText`, 8000);
+  const verified = await waitFor(`document.querySelector('#profileEmail [data-verified="true"]') && (${EMAIL_TEXT})`, 8000);
   check("settings: Verified", !!verified, verified?.replace(/\s+/g, " "));
   await sleep(3800); // let the "saved to playlist" toast go
   await showAccount();
@@ -143,7 +145,7 @@ try {
   await waitFor(`document.querySelector('#accountEmail input[name=newEmail]')`);
   await typeInto("#accountEmail input[name=newEmail]", `new_${email}`);
   await page.evaluate(`document.querySelector('#accountEmail button[type=submit]').click()`);
-  const changed = await waitFor(`(() => { const t = document.querySelector('#accountEmail')?.innerText; return t && t.includes('new_${email}') && t.includes('Not verified') && t; })()`, 8000);
+  const changed = await waitFor(`(() => { const t = ${EMAIL_TEXT}; return t && t.includes('new_${email}') && t.includes('Not verified') && t; })()`, 8000);
   check("change email → not verified again", !!changed, changed?.replace(/\s+/g, " "));
   const sentToast = await toastText();
   check("change email → verification sent toast", !!sentToast && sentToast.includes(`new_${email}`), sentToast?.replace(/\s+/g, " "));

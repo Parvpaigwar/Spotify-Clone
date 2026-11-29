@@ -32,8 +32,8 @@ const POLL = 30000;
       <div class="mw-empty mw-friends-login">
         <img src="/theme/pins/hooded-headphones.webp" alt="" aria-hidden="true" />
         <p><strong>Log in to see friends</strong></p>
-        <p class="ytm-sub">Friends follow each other's Marrow accounts. Log in (or sign up) on the Settings page.</p>
-        <button class="ytm-pill" (click)="views.open({ kind: 'settings' })"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Log in</button>
+        <p class="ytm-sub">Friends follow each other's Marrow accounts. Log in (or sign up) on your Profile (tap your picture, top right).</p>
+        <button class="ytm-pill" (click)="views.open({ kind: 'profile' })"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Log in</button>
       </div>
     } @else {
       <section class="App__section ytm-shelf">

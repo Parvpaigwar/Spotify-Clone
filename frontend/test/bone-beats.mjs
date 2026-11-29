@@ -3,7 +3,7 @@
 //   app-catalog  App mode, a catalog song               → 'precomputed' analysis track
 //   web          Web mode, a video song                 → 'synthetic' (falls back to a local song = live, if the
 //                                                          video player can't run here)
-// Each case: the game opens from an entry point (gear menu / Now Playing header / Home tile / song ⋮ menu); comets
+// Each case: the game opens from an entry point (Profile page / Now Playing header / Home tile / song ⋮ menu); comets
 // are scheduled from AudioAnalysisService.beats(); scripted key taps at the exact beat times give Perfect and taps
 // 200 ms early give Miss; score / combo / accuracy follow; notes nobody tapped become Miss; frame-time + input
 // latency stats; the playing <audio> is never interrupted by the game; seeking near the end → the song ends → the
@@ -47,12 +47,12 @@ check("throwaway user created", !!token, user);
 
 // which entry point opens the game in each run
 const ENTRY = {
-  "desktop:app-local": "gear",
+  "desktop:app-local": "profile",
   "desktop:app-catalog": "now-header",
   "desktop:web": "home-tile",
   "phone:app-local": "home-tile",
   "phone:app-catalog": "song-menu",
-  "phone:web": "gear",
+  "phone:web": "profile",
 };
 
 try {
@@ -121,10 +121,10 @@ try {
 
       // ---------- open the game ----------
       const entry = ENTRY[`${size}:${kase}`];
-      if (entry === "gear") {
-        await page.evaluate(`document.getElementById('settingsButton').click()`);
-        await sleep(300);
-        await page.evaluate(`document.getElementById('boneBeatsMenuRow').click()`);
+      if (entry === "profile") {
+        await page.evaluate(`document.querySelector('.App__user').click()`);
+        await waitFor(`!!document.getElementById('boneBeatsProfileRow')`, 8000);
+        await page.evaluate(`document.getElementById('boneBeatsProfileRow').click()`);
       } else if (entry === "now-header") {
         await waitFor(`!document.getElementById('youtubeBox').hidden`);
         await page.evaluate(`document.querySelector('#youtubeBox .App__now-game').click()`);
@@ -335,9 +335,9 @@ try {
         await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
         await page.evaluate(`document.querySelector('.ytm-back')?.click()`);
         await sleep(300);
-        await page.evaluate(`document.getElementById('settingsButton').click()`);
-        await sleep(200);
-        await page.evaluate(`document.getElementById('boneBeatsMenuRow').click()`);
+        await page.evaluate(`document.querySelector('.App__user').click()`);
+        await waitFor(`!!document.getElementById('boneBeatsProfileRow')`, 8000);
+        await page.evaluate(`document.getElementById('boneBeatsProfileRow').click()`);
         const red = await waitFor(`document.querySelector('.bb.is-reduced') && document.querySelector('.bb-start') && !document.querySelector('.bb-start').disabled`, 15000);
         check(`${tag}: reduced-motion mode`, !!red);
         await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });

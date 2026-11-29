@@ -139,62 +139,13 @@
         }
       }
 
-      @case ('research') {
-        <!-- ================= Research panel (design doc §17.7 /debug, §21-22) ================= -->
-        <h1 class="App__greeting">Research panel</h1>
-        <p class="App__tagline">Every call to the music catalog, the audio servers and the lyrics providers, timed (PERF lines, §21.3)</p>
-        <div class="ytm-hero-actions">
-          <a class="ytm-pill" [href]="csvUrl()" download><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV</a>
-          <button class="ytm-pill" (click)="reload()"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
-        </div>
-        @if (research(); as r) {
-          <section class="App__section ytm-shelf">
-            <div class="App__section-header"><h2>Lyrics providers</h2><span class="App__search-note">hit rate and latency (§22.3)</span></div>
-            <table class="ytm-table">
-              <thead><tr><th>Provider</th><th>Hit rate</th><th>Calls</th><th>Avg ms</th></tr></thead>
-              <tbody>
-                @for (p of hitRates(); track p.provider) {
-                  <tr><td>{{ p.provider }}</td><td><span class="ytm-bar"><i [style.width.%]="p.rate * 100"></i></span> {{ p.rate * 100 | number: '1.0-0' }}%</td><td>{{ p.total }}</td><td>{{ p.avg }}</td></tr>
-                } @empty {<tr><td colspan="4">No lyrics looked up yet.</td></tr>}
-              </tbody>
-            </table>
-          </section>
-          <section class="App__section ytm-shelf">
-            <div class="App__section-header"><h2>Stages</h2><span class="App__search-note">InnerTube calls, stream tiers, first byte (§22.2, §22.4)</span></div>
-            <table class="ytm-table">
-              <thead><tr><th>Stage</th><th>Result</th><th>Count</th><th>Avg ms</th></tr></thead>
-              <tbody>
-                @for (row of tiers(); track $index) {<tr><td>{{ row.stage }}</td><td>{{ row.result }}</td><td>{{ row.n }}</td><td>{{ row.avg_ms }}</td></tr>}
-              </tbody>
-            </table>
-          </section>
-          <section class="App__section ytm-shelf">
-            <div class="App__section-header"><h2>Feature flags</h2><span class="App__search-note">backend settings.FEATURES</span></div>
-            <div class="App__chips ytm-chips">
-              @for (f of r.features | keyvalue; track f.key) {<span class="chip" [class.chip--selected]="f.value">{{ f.key }} {{ f.value ? 'on' : 'off' }}</span>}
-            </div>
-          </section>
-          <section class="App__section ytm-shelf">
-            <div class="App__section-header"><h2>Latest calls</h2></div>
-            <table class="ytm-table ytm-table--small">
-              <thead><tr><th>Time</th><th>Stage</th><th>Provider</th><th>Result</th><th>ms</th><th>Video</th><th>Details</th></tr></thead>
-              <tbody>
-                @for (t of r.recent; track $index) {
-                  <tr><td>{{ t.at | date: 'HH:mm:ss' }}</td><td>{{ t.stage }}</td><td>{{ t.provider }}</td><td>{{ t.result }}</td><td>{{ t.ms }}</td><td>{{ t.videoId }}</td><td>@for (e of t.extra | keyvalue; track e.key) {{{ e.key }}={{ e.value }} }</td></tr>
-                }
-              </tbody>
-            </table>
-          </section>
-        }
-      }
-
       @case ('whats-new') { <section app-whats-new-page></section> }
       @case ('friends') { <section app-friends-page></section> }
       @case ('browse') { <section app-browse-page></section> }
       @case ('bone-beats') { <section app-bone-beats></section> }
 
       @case ('import') {
-        <!-- ================= Import playlists (SimpMusic-style) ================= -->
+        <!-- ================= Import playlists ================= -->
         <h1 class="App__greeting">Import playlists</h1>
         <p class="App__tagline">Bring your playlists over: every song is found again and saved as a Marrow playlist</p>
         <section class="App__section ytm-shelf ytm-settings">
@@ -232,102 +183,122 @@
         </section>
       }
 
-      @case ('settings') {
-        <!-- ================= Settings ================= -->
-        <h1 class="App__greeting">Settings</h1>
-        <p class="App__tagline">How Marrow digs up your music</p>
-        <section class="App__section ytm-shelf ytm-settings"><div class="App__section-header"><h2>Your style</h2><span class="App__search-note">ride + colours</span></div><div app-style-picker></div></section>
-
-        <section class="App__section ytm-shelf ytm-settings">
-          <div class="App__section-header"><h2>Your Marrow account</h2></div>
-          <div app-profile-picture></div>
-          @if (account$.user(); as u) {
-            <p class="ytm-sub"><i class="fa-solid fa-circle-check ytm-ok" aria-hidden="true"></i> Logged in as <b>{{ u.username }}</b>. Your likes, playlists and stats are kept on Marrow's server.</p>
-            <div class="ytm-email" id="accountEmail">
-              @if (u.email && !emailEditing()) {
-                <p class="ytm-sub">
-                  <i class="fa-solid fa-envelope" aria-hidden="true"></i> <b>{{ u.email }}</b>
-                  @if (u.emailVerified) {<span class="ytm-email-badge is-verified" data-verified="true"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Verified</span>}
-                  @else {<span class="ytm-email-badge" data-verified="false">Not verified — check your inbox</span>}
-                </p>
-                <div class="ytm-email-actions">
-                  @if (!u.emailVerified) {<button class="ytm-pill ytm-pill--primary" type="button" id="resendVerify" [disabled]="emailBusy()" (click)="resendVerification()">Send again</button>}
-                  <button class="ytm-pill" type="button" id="changeEmail" (click)="startEmailEdit(u.email)">Change email</button>
-                </div>
-                @if (!u.emailVerified) {<p class="ytm-sub ytm-email-hint">Verify it to get 3 starter playlists: Graveyard Shift, Bone Lounge and Skeleton Party.</p>}
+      @case ('profile') {
+        <!-- ================= Profile: the listener first, then Your style, then settings and more ================= -->
+        <div class="pf-page">
+          <header class="pf-hero" id="profileHero">
+            <div app-profile-picture>
+              <p class="pf-kicker">Profile</p>
+              <h1 class="pf-name">{{ account$.user()?.username || 'Not logged in' }}</h1>
+              @if (account$.user(); as u) {
+                @if (u.email) {
+                  <p class="pf-email" id="profileEmail">
+                    <i class="fa-solid fa-envelope" aria-hidden="true"></i> <span>{{ u.email }}</span>
+                    @if (u.emailVerified) {<span class="ytm-email-badge is-verified" data-verified="true"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Verified</span>}
+                    @else {<span class="ytm-email-badge" data-verified="false">Not verified</span>}
+                  </p>
+                } @else {
+                  <p class="pf-email pf-email--none">No email yet</p>
+                }
               } @else {
-                @if (!u.email) {<p class="ytm-sub">Add your email and verify it to get 3 starter playlists (and a way back in if you forget your password).</p>}
-                <form class="ytm-auth" (submit)="saveEmail($event)">
-                  <input class="ytm-input" name="newEmail" type="email" autocomplete="email" placeholder="Your email" [value]="emailDraft()" (input)="emailDraft.set($any($event.target).value)" required />
-                  <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="emailBusy() || !emailDraft().trim()">{{ u.email ? 'Save email' : 'Add email' }}</button>
-                  @if (u.email) {<button class="ytm-pill" type="button" (click)="emailEditing.set(false); emailError.set(null)">Cancel</button>}
-                </form>
+                <p class="pf-email pf-email--none">
+                  @if (account$.config()?.allowGuest === false) {Log in to keep your likes, playlists and stats.}
+                  @else {You're listening as the shared guest. Log in to keep your own likes, playlists and stats.}
+                </p>
               }
-              @if (emailError()) {<p class="ytm-sub ytm-bad-text">{{ emailError() }}</p>}
+              <div class="pf-actions-extra" pf-actions>
+                @if (account$.user()) {<button class="ytm-pill" type="button" id="logoutButton" (click)="logout()"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Log out</button>}
+              </div>
             </div>
-            <button class="ytm-pill" (click)="logout()">Log out</button>
-          } @else {
-            <p class="ytm-sub">
-              @if (account$.config()?.allowGuest === false) {Log in to keep your likes, playlists and stats.}
-              @else {Not logged in: you're the shared guest (local development). Log in to keep your own likes, playlists and stats.}
-            </p>
-            <div class="ytm-modes ytm-modes--page" role="tablist" aria-label="Log in or sign up">
-              <button role="tab" [class.is-active]="authTab() === 'login'" [attr.aria-selected]="authTab() === 'login'" (click)="authTab.set('login'); authError.set(null)">Log in</button>
-              <button role="tab" [class.is-active]="authTab() === 'signup'" [attr.aria-selected]="authTab() === 'signup'" (click)="authTab.set('signup'); authError.set(null)">Sign up</button>
-            </div>
-            <form class="ytm-auth" (submit)="submitAuth($event)">
-              <input class="ytm-input" name="username" autocomplete="username" placeholder="Username" [value]="authName()" (input)="authName.set($any($event.target).value)" required />
-              @if (authTab() === 'signup') {
-                <input class="ytm-input" name="email" type="email" autocomplete="email" placeholder="Email (optional)" [value]="authEmail()" (input)="authEmail.set($any($event.target).value)" />
-                <p class="ytm-sub ytm-email-hint">Email is optional: verify it to get your starter playlists.</p>
-              }
-              <input class="ytm-input" name="password" type="password" [attr.autocomplete]="authTab() === 'signup' ? 'new-password' : 'current-password'" placeholder="Password" [value]="authPass()" (input)="authPass.set($any($event.target).value)" required />
-              <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="authBusy() || !authName().trim() || !authPass()">{{ authTab() === 'signup' ? 'Create account' : 'Log in' }}</button>
-              @if (authError()) {<p class="ytm-sub ytm-bad-text">{{ authError() }}</p>}
-            </form>
-          }
+          </header>
+
+          <section class="App__section ytm-shelf ytm-settings pf-card" id="accountSection">
+            @if (account$.user(); as u) {
+              <div class="App__section-header"><h2>Your account</h2></div>
+              <p class="ytm-sub">Logged in as <b>{{ u.username }}</b>. Your likes, playlists and stats follow you to every device.</p>
+              <div class="ytm-email" id="accountEmail">
+                @if (u.email && !emailEditing()) {
+                  <div class="ytm-email-actions">
+                    @if (!u.emailVerified) {<button class="ytm-pill ytm-pill--primary" type="button" id="resendVerify" [disabled]="emailBusy()" (click)="resendVerification()">Send the link again</button>}
+                    <button class="ytm-pill" type="button" id="changeEmail" (click)="startEmailEdit(u.email)">Change email</button>
+                  </div>
+                  @if (!u.emailVerified) {<p class="ytm-sub ytm-email-hint">Check your inbox: verify it to get 3 starter playlists (Graveyard Shift, Bone Lounge and Skeleton Party).</p>}
+                } @else {
+                  @if (!u.email) {<p class="ytm-sub">Add your email and verify it to get 3 starter playlists (and a way back in if you forget your password).</p>}
+                  <form class="ytm-auth" (submit)="saveEmail($event)">
+                    <input class="ytm-input" name="newEmail" type="email" autocomplete="email" placeholder="Your email" [value]="emailDraft()" (input)="emailDraft.set($any($event.target).value)" required />
+                    <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="emailBusy() || !emailDraft().trim()">{{ u.email ? 'Save email' : 'Add email' }}</button>
+                    @if (u.email) {<button class="ytm-pill" type="button" (click)="emailEditing.set(false); emailError.set(null)">Cancel</button>}
+                  </form>
+                }
+                @if (emailError()) {<p class="ytm-sub ytm-bad-text">{{ emailError() }}</p>}
+              </div>
+            } @else {
+              <div class="App__section-header"><h2>Log in or sign up</h2></div>
+              <div class="ytm-modes ytm-modes--page" role="tablist" aria-label="Log in or sign up">
+                <button role="tab" [class.is-active]="authTab() === 'login'" [attr.aria-selected]="authTab() === 'login'" (click)="authTab.set('login'); authError.set(null)">Log in</button>
+                <button role="tab" [class.is-active]="authTab() === 'signup'" [attr.aria-selected]="authTab() === 'signup'" (click)="authTab.set('signup'); authError.set(null)">Sign up</button>
+              </div>
+              <form class="ytm-auth" (submit)="submitAuth($event)">
+                <input class="ytm-input" name="username" autocomplete="username" placeholder="Username" [value]="authName()" (input)="authName.set($any($event.target).value)" required />
+                @if (authTab() === 'signup') {
+                  <input class="ytm-input" name="email" type="email" autocomplete="email" placeholder="Email (optional)" [value]="authEmail()" (input)="authEmail.set($any($event.target).value)" />
+                  <p class="ytm-sub ytm-email-hint">Email is optional: verify it to get your starter playlists.</p>
+                }
+                <input class="ytm-input" name="password" type="password" [attr.autocomplete]="authTab() === 'signup' ? 'new-password' : 'current-password'" placeholder="Password" [value]="authPass()" (input)="authPass.set($any($event.target).value)" required />
+                <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="authBusy() || !authName().trim() || !authPass()">{{ authTab() === 'signup' ? 'Create account' : 'Log in' }}</button>
+                @if (authError()) {<p class="ytm-sub ytm-bad-text">{{ authError() }}</p>}
+              </form>
+            }
+          </section>
+
+          <section class="App__section ytm-shelf ytm-settings pf-card" id="styleSetting">
+            <div class="App__section-header"><h2>Your style</h2><span class="App__search-note">ride + colours</span></div>
+            <div app-style-picker></div>
+          </section>
+
+          <section class="App__section ytm-shelf ytm-settings pf-card" id="profileSettings">
+            <div class="App__section-header"><h2>Settings</h2></div>
+            <label class="pf-row pf-row--range" id="lyricsTiming">
+              <span class="pf-row-main"><i class="fa-solid fa-closed-captioning" aria-hidden="true"></i><span><b>Lyrics timing</b><small>Lyrics running early or late (e.g. on Bluetooth)? Nudge them.</small></span></span>
+              <span class="pf-range">
+                <input type="range" min="-3000" max="3000" step="50" aria-label="Lyrics timing" [value]="settings.value().lyricsOffsetMs" (input)="setOffset($any($event.target).value)" />
+                <output>{{ offsetLabel(settings.value().lyricsOffsetMs) }}</output>
+              </span>
+            </label>
+            <button class="pf-row" id="lightModeToggle" type="button" role="switch" aria-checked="false" [class.is-trying]="tryingLight()" (click)="tryLightMode()">
+              <span class="pf-row-main"><i class="fa-regular fa-sun" aria-hidden="true"></i><span><b>Light mode</b><small>Skeletons only come out at night.</small></span></span>
+              <span class="App__switch" aria-hidden="true"><i></i></span>
+            </button>
+          </section>
+
+          <section class="App__section ytm-shelf ytm-settings pf-card" id="profileMore">
+            <div class="App__section-header"><h2>More</h2></div>
+            <nav class="pf-links" aria-label="More">
+              <button class="pf-row" type="button" (click)="views.open({ kind: 'stats' })"><span class="pf-row-main"><i class="fa-solid fa-chart-bar" aria-hidden="true"></i><span><b>Listening stats</b><small>What you really listened to</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+              <button class="pf-row" type="button" (click)="views.open({ kind: 'import' })"><span class="pf-row-main"><i class="fa-solid fa-file-import" aria-hidden="true"></i><span><b>Import playlists</b><small>Bring your playlists over</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+              <button class="pf-row" type="button" id="boneBeatsProfileRow" (click)="openGame()"><span class="pf-row-main"><i class="fa-solid fa-bone" aria-hidden="true"></i><span><b>Bone Beats</b><small>Tap along to the song you're playing</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+              <button class="pf-row" type="button" (click)="views.open({ kind: 'whats-new' })"><span class="pf-row-main"><i class="fa-regular fa-bell" aria-hidden="true"></i><span><b>What's new</b><small>New releases from artists you play</small></span></span>@if (news.hasNew()) {<span class="mw-dot mw-dot--row" aria-label="New"></span>} @else {<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>}</button>
+              <button class="pf-row" type="button" (click)="views.open({ kind: 'friends' })"><span class="pf-row-main"><i class="fa-solid fa-user-group" aria-hidden="true"></i><span><b>Friend activity</b><small>What your friends are playing</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+            </nav>
+          </section>
 
           @if (modeSwitch) {
-            <div class="App__section-header"><h2>Mode</h2><span class="App__search-note">development only</span></div>
-            <div class="ytm-modes ytm-modes--page" role="radiogroup" aria-label="Mode">
-              @for (m of modes; track m.id) {
-                <button role="radio" [attr.aria-checked]="m.id === mode" [class.is-active]="m.id === mode" (click)="setMode(m.id)">{{ m.label }}</button>
-              }
-            </div>
-            <ul class="ytm-sub ytm-mode-list">
-              @for (m of modes; track m.id) {<li [class.is-active]="m.id === mode"><b>{{ m.label }}</b>: {{ m.hint }}</li>}
-            </ul>
+            <!-- Development only (core/mode.ts): which pipeline this copy runs; switching reloads the page -->
+            <section class="App__section ytm-shelf ytm-settings pf-card" id="modeSetting">
+              <div class="App__section-header"><h2>Mode</h2><span class="App__search-note">development only</span></div>
+              <div class="ytm-modes ytm-modes--page" role="radiogroup" aria-label="Mode">
+                @for (m of modes; track m.id) {
+                  <button role="radio" [attr.aria-checked]="m.id === mode" [class.is-active]="m.id === mode" (click)="setMode(m.id)">{{ m.label }}</button>
+                }
+              </div>
+              <ul class="ytm-sub ytm-mode-list">
+                @for (m of modes; track m.id) {<li [class.is-active]="m.id === mode"><b>{{ m.label }}</b>: {{ m.hint }}</li>}
+              </ul>
+            </section>
+            <div app-playback-health></div>
           }
-
-          <div class="App__section-header"><h2>Server</h2></div>
-          <p class="ytm-sub">
-            @switch (server()) {
-              @case ('ok') {<i class="fa-solid fa-circle-check ytm-ok" aria-hidden="true"></i> Connected to Marrow's server}
-              @case ('down') {<i class="fa-solid fa-circle-xmark ytm-bad" aria-hidden="true"></i> Not reachable. Start it: <code>cd backend && venv/bin/python manage.py runserver</code>}
-              @default {Checking…}
-            }
-          </p>
-
-          <div class="App__section-header"><h2>Lyrics</h2></div>
-          <label class="ytm-field"><span>Main provider (fallback order like SimpMusic)</span>
-            <select [value]="settings.value().lyricsProvider" (change)="settings.set('lyricsProvider', $any($event.target).value)">
-              @for (p of providers; track p.id) {<option [value]="p.id">{{ p.label }}</option>}
-            </select>
-          </label>
-          <label class="ytm-field"><span>Lyrics offset: {{ settings.value().lyricsOffsetMs }} ms (positive = lyrics later, e.g. Bluetooth)</span>
-            <input type="range" min="-3000" max="3000" step="50" [value]="settings.value().lyricsOffsetMs" (input)="setOffset($any($event.target).value)" />
-          </label>
-
-          <div class="App__section-header"><h2>Playback</h2></div>
-          <label class="ytm-field"><span>Audio quality</span>
-            <select [value]="settings.value().quality" (change)="settings.set('quality', $any($event.target).value)">
-              @for (q of qualities; track q.id) {<option [value]="q.id">{{ q.label }}</option>}
-            </select>
-          </label>
-          <label class="ytm-check"><input type="checkbox" [checked]="settings.value().radio" (change)="settings.set('radio', $any($event.target).checked)" /> Endless radio after a song you pick</label>
-          <label class="ytm-check"><input type="checkbox" [checked]="settings.value().sponsorBlock" (change)="settings.set('sponsorBlock', $any($event.target).checked)" /> Skip non-music parts (SponsorBlock)</label>
-
-        </section>
+        </div>
       }
     }
   }

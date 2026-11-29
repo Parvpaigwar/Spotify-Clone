@@ -1,4 +1,4 @@
-// End-to-end run of the YouTube Music research pipeline in the real app (no stubs): Angular app on :4280 +
+// End-to-end run of the YouTube Music pipeline in the real app (no stubs): Angular app on :4280 +
 // Django backend on :8000 + YouTube Music / googlevideo / lyrics providers live.
 // Runs in app mode (core/mode.ts): YouTube Music fetched by the page itself through the dev server's /__yt proxy.
 // Run: node --experimental-websocket test/ytmusic.mjs   (MOBILE=1 for phone size). Screenshots → test/out/ytm/.
@@ -10,7 +10,7 @@ const OUT = new URL("./out/ytm/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 const MOBILE = process.env.MOBILE === "1";
 
-const browser = await launch(9351 + (MOBILE ? 1 : 0));
+const browser = await launch(Number(process.env.CDP_PORT || 9351) + (MOBILE ? 1 : 0));
 const page = await openPage(browser.port, MOBILE ? { width: 400, height: 850, mobile: true } : { width: 1440, height: 900 });
 const results = [];
 let shot = 0;
@@ -59,7 +59,7 @@ await page.evaluate(`[...document.querySelectorAll('.App__search-group')].find(g
 const playing = await waitFor(`(() => { const a = document.getElementById('audioPlayer'); return a.currentTime > 1.5 && !a.paused && { src: a.currentSrc, t: a.currentTime, d: a.duration }; })()`, 45000);
 check("YouTube Music song plays (device link, or local Django when the dev server has no proxy)", !!playing && /\/__yt\/gv\/|googlevideo|\/api\/v1\/stream\//.test(playing.src), playing ? `${playing.src} t=${playing.t.toFixed(1)} d=${playing.d.toFixed(0)}` : JSON.stringify(await page.evaluate(audio)));
 const source = await page.evaluate(`document.querySelector('#nowSource')?.textContent.trim()`);
-check("Now Playing says Full song (no service names in the UI)", source === "Full song", source);
+check("Now Playing shows no source pill (removed by user decision)", !source, source || "none");
 
 // 4. Seek (Range request → 206)
 await page.evaluate(`(() => { const a = document.getElementById('audioPlayer'); a.currentTime = a.duration * 0.6; })()`);
@@ -140,22 +140,20 @@ await snap("library");
 // 13. Stats (playback events reach the server after a song change)
 await page.evaluate(`document.querySelector('.forwardButton').click()`);
 await sleep(2500);
-await page.evaluate(`document.querySelector('#settingsButton').click(); [...document.querySelectorAll('.App__settings-row')].find(b => b.textContent.includes('Listening stats')).click()`); // gear menu (2026-11-28)
+await page.evaluate(`document.querySelector('.App__user').click()`); // Profile page → More → Listening stats (2026-11-29)
+await waitFor(`!!document.querySelector('#profileMore')`, 10000);
+await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row')].find(b => b.textContent.includes('Listening stats')).click()`);
 const stats = await waitFor(`document.querySelector('.ytm-tile b') && [...document.querySelectorAll('.ytm-tile b')].map(b => b.textContent).join('/')`, 15000);
 check("stats page", !!stats, `minutes/plays/artists = ${stats}`);
 await snap("stats");
 
-// 14. Research panel
-await page.evaluate(`document.querySelector('#settingsButton').click(); [...document.querySelectorAll('.App__settings-row')].find(b => b.textContent.includes('Research panel')).click()`); // gear menu (2026-11-28)
-const research = await waitFor(`document.querySelectorAll('.ytm-table tbody tr').length > 3 && [...document.querySelectorAll('.ytm-table')][0].innerText.replace(/\\s+/g, ' ').slice(0, 200)`, 15000);
-check("research panel shows provider hit rates", !!research, research || "");
-await snap("research");
-
-// 15. Settings
+// 14. Profile page (settings live there; no research things in the UI, user decision 2026-11-29)
 await page.evaluate(`document.querySelector('.App__user').click()`);
-const settings = await waitFor(`(() => { const t = [...document.querySelectorAll('.ytm-settings .ytm-sub')].map(e => e.textContent.trim()).find(x => /Connected|Not reachable/.test(x)); return t; })()`, 10000);
-check("settings page, server reachable", (settings || "").includes("Connected"), settings || "");
-await snap("settings");
+const profile = await waitFor(`!!document.querySelector('#profileHero #changeAvatar') && [...document.querySelectorAll('.pf-page > header, .pf-page > section')].map(e => e.id).join(',')`, 10000);
+check("profile page: picture first, then account, style, settings", (profile || "").startsWith("profileHero,accountSection,styleSetting,profileSettings"), profile || "");
+const leak = await page.evaluate(`(document.body.innerText.match(/research|SimpMusic|itag|kbps|InnerTube|SponsorBlock|\\bPERF\\b|§/gi) || []).join(', ')`);
+check("no research wording on screen", !leak, leak);
+await snap("profile");
 
 // Clean up: the playlists this run created on the server
 await page.evaluate(`(async () => { const api = 'http://localhost:8000/api/v1/library/playlists'; const { playlists } = await (await fetch(api)).json();

@@ -21,13 +21,14 @@ import { NowPanelComponent } from './now-playing/now-panel.component';
 import { PlayerBarComponent } from './now-playing/player-bar.component';
 import { PlaylistPickerComponent } from './browse/playlist-picker.component';
 import { VerifyEmailService } from './core/verify-email.service';
+import { UpdatePopupComponent } from './ui/update-popup.component';
 
 // App shell: old index.html structure + the startup part of main.js.
 // (Button wiring lives in the components that own the buttons; onEnded / onPlayStateChange / media session
 // wiring is NavigationService.init().)
 @Component({
   selector: 'app-root',
-  imports: [IonApp, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent],
+  imports: [IonApp, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, UpdatePopupComponent],
   templateUrl: './app.html',
 })
 export class App {

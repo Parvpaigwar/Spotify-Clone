@@ -1,8 +1,10 @@
 <div class="App__top-left">
-  <div class="App__logo">
+  <!-- The Marrow skull logo = Home (phones have no Home button): closes any open page and scrolls to the top.
+       Never reloads the page (that would stop the music). -->
+  <button type="button" class="App__logo" id="logoHome" aria-label="Marrow, go home" title="Home" (click)="home()">
     <img class="App__logo-mark" src="/icons/nocturne-logo.png" alt="" aria-hidden="true" />
     <span id="LogoBhai">Marrow</span>
-  </div>
+  </button>
   <!-- (Phones: the → button that opens the Your Library drawer is the first home chip since 2026-11-29, main-view) -->
   <div class="App__song-navigation">
     <button class="App__song-navigation-prev" aria-label="Go back" [disabled]="!views.canBack()" (click)="views.back()"><i class="fa-solid fa-chevron-left"></i></button>
@@ -36,41 +38,9 @@
 <div class="App__top-right">
   <button id="whatsNewButton" class="App__icon-button mw-bell" [class.has-news]="news.hasNew()" [attr.aria-label]="news.hasNew() ? 'What\'s new (new releases)' : 'What\'s new'" title="What's new" (click)="openPage('whats-new')"><i class="fa-regular fa-bell"></i>@if (news.hasNew()) {<span class="mw-dot" aria-hidden="true"></span>}</button>
   <button id="friendsButton" class="App__icon-button" aria-label="Friend activity" title="Friend activity" (click)="openPage('friends')"><i class="fa-solid fa-user-group"></i></button>
-  <div class="App__settings">
-    <button id="settingsButton" class="App__icon-button App__settings-button" aria-label="Settings" title="Settings" [attr.aria-expanded]="settingsOpen() ? 'true' : 'false'" (click)="toggleSettings($event)"><i class="fa-solid fa-gear"></i>@if (news.hasNew()) {<span class="mw-dot mw-dot--gear" aria-hidden="true"></span>}</button>
-    <div id="settingsMenu" class="App__settings-menu" [hidden]="!settingsOpen()" #settingsMenu>
-      <button class="App__settings-row mw-menu-profile" (click)="openPage('settings')">
-        <span><span class="App__figure" app-avatar></span> {{ account.user()?.username || 'Not logged in' }}</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-      </button>
-      <p class="App__settings-title">Settings</p>
-      <button id="lightModeToggle" class="App__settings-row" role="switch" aria-checked="false" [class.is-trying]="tryingLight()" (click)="tryLightMode()">
-        <span><i class="fa-regular fa-sun" aria-hidden="true"></i> Light mode</span>
-        <span class="App__switch" aria-hidden="true"><i></i></span>
-      </button>
-      <p class="App__settings-note">Skeletons only come out at night.</p>
-      @if (modeSwitch) {
-        <!-- Development only (core/mode.ts): which pipeline this copy runs; switching reloads the page -->
-        <p class="App__settings-title ytm-mode-title">Mode <small>dev</small></p>
-        <div class="ytm-modes" role="radiogroup" aria-label="Mode">
-          @for (m of modes; track m.id) {
-            <button role="radio" [attr.aria-checked]="m.id === mode" [class.is-active]="m.id === mode" [title]="m.hint" (click)="setMode(m.id)">{{ m.label }}</button>
-          }
-        </div>
-        <p class="App__settings-note ytm-mode-hint">{{ modeHint }}</p>
-      }
-      <!-- On phones the bell, friends and browse buttons don't fit in the top bar: they live here too -->
-      <button class="App__settings-row mw-phone-only" (click)="openPage('whats-new')"><span><i class="fa-regular fa-bell" aria-hidden="true"></i> What's new</span>@if (news.hasNew()) {<span class="mw-dot mw-dot--row" aria-hidden="true"></span>} @else {<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>}</button>
-      <button class="App__settings-row mw-phone-only" (click)="openPage('friends')"><span><i class="fa-solid fa-user-group" aria-hidden="true"></i> Friend activity</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-      <button class="App__settings-row mw-phone-only" (click)="openPage('browse')"><span><i class="fa-regular fa-folder-open" aria-hidden="true"></i> Browse genres &amp; moods</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-      <button class="App__settings-row" id="styleMenuRow" (click)="openStyle()"><span><i class="fa-solid fa-car-side" aria-hidden="true"></i> Your style</span><span class="mw-menu-value">{{ styleLabel() }} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span></button>
-      <button class="App__settings-row" (click)="openPage('settings')"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i> Playback, lyrics &amp; account</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-      <button class="App__settings-row" (click)="openPage('import')"><span><i class="fa-solid fa-file-import" aria-hidden="true"></i> Import playlists</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-      <button class="App__settings-row" id="boneBeatsMenuRow" (click)="openGame()"><span><i class="fa-solid fa-bone" aria-hidden="true"></i> Bone Beats</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-      <button class="App__settings-row" (click)="openPage('stats')"><span><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Listening stats</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-      <button class="App__settings-row" (click)="openPage('research')"><span><i class="fa-solid fa-flask" aria-hidden="true"></i> Research panel</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-    </div>
-  </div>
-  <button class="App__user" aria-label="Profile and settings" [title]="account.user()?.username || 'Profile and settings'" (click)="openPage('settings')">
+  <!-- Profile picture = the Profile page (account, Your style, settings, stats, import, Bone Beats…).
+       There is no separate gear button any more. -->
+  <button class="App__user" id="profileButton" aria-label="Your profile and settings" [title]="account.user()?.username ? account.user().username + ' · Profile' : 'Profile'" [class.has-news]="news.hasNew()" (click)="openPage('profile')">
     <span class="App__figure" app-avatar></span>
   </button>
 </div>

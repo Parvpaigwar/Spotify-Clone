@@ -8,13 +8,14 @@ import { RideLaneComponent } from './ride-lane.component';
 import { DevicePickerComponent } from './device-picker.component';
 import { NowViewService, NowTab } from './now-view.service';
 import { PlaybackModeService } from '../playback/playback-mode.service';
+import { PlayQueueService } from '../core/play-queue.service';
 
 // ===== Bottom: player bar ===== (old index.html player bar + progressBar.js + volume.js + its main.js wiring)
 @Component({
   selector: 'footer[app-player-bar]',
   imports: [RideLaneComponent, MarqueeDirective, DevicePickerComponent],
   encapsulation: ViewEncapsulation.None,
-  host: { id: 'playingBar', class: 'App__now-playing-bar' },
+  host: { id: 'playingBar', class: 'App__now-playing-bar', '(document:pointerdown)': 'outside($event)', '(document:keydown.escape)': 'closeMenu()' },
   template: `<!-- Road lane between the page and the player: the vehicle drives along it with the song (ride-lane) -->
 <div app-ride-lane id="rideLane" class="App__ride-lane"></div>
 <div class="function">
@@ -26,7 +27,9 @@ import { PlaybackModeService } from '../playback/playback-mode.service';
       <div id="playingBarName" class="name" [appMarquee]="ui.barSong()?.name"></div>
       <div id="playingBarSinger" class="artist" [appMarquee]="ui.barSong()?.singer"></div>
     </div>
-    <span class="boneBars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <!-- The equalizer bars open the Now Playing menu: Lyrics / Song / Queue / Visualizer (the panel has no tab row) -->
+    <button type="button" class="boneBars App__now-menu-toggle" [class.is-open]="menuOpen()" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
+      aria-label="Now Playing: lyrics, song, queue, visualizer" title="Lyrics · Song · Queue · Visualizer" (click)="toggleMenu($event)"><i></i><i></i><i></i><i></i></button>
     <div class="love">
       <button class="likeButton" aria-label="Add to Liked Songs" title="Add to Liked Songs" (click)="like.likeButton()">
         <i id="likeButton" class="fa-solid fa-heart"></i>
@@ -66,7 +69,17 @@ import { PlaybackModeService } from '../playback/playback-mode.service';
       <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="1" aria-label="Volume" />
     </div>
   </div>
-</div>`,
+</div>
+@if (menuOpen()) {
+  <div class="App__now-menu" role="menu" aria-label="Now Playing views" [style.left.px]="menuAt().x" [style.bottom.px]="menuAt().y">
+    @for (item of menuItems; track item.tab) {
+      <button type="button" role="menuitemradio" class="App__now-menu-item" [attr.data-tab]="item.tab" [class.is-active]="view.current() === item.tab" [attr.aria-checked]="view.current() === item.tab" (click)="pickTab(item.tab)">
+        <i [class]="item.icon" aria-hidden="true"></i><span>{{ item.label }}</span>
+        @if (item.tab === 'queue' && queueCount()) {<small>{{ queueCount() }}</small>}
+      </button>
+    }
+  </div>
+}`,
 })
 export class PlayerBarComponent implements AfterViewInit, OnDestroy {
   protected readonly ui = inject(UiStateService);
@@ -77,6 +90,52 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
   protected readonly view = inject(NowViewService);
   /** "Connect to a device" pop-over */
   protected readonly devicesOpen = signal(false);
+  private readonly queue = inject(PlayQueueService);
+
+  // ---------- equalizer-bars menu: Lyrics / Song / Queue / Visualizer ----------
+  protected readonly menuItems: { tab: NowTab; label: string; icon: string }[] = [
+    { tab: 'lyrics', label: 'Lyrics', icon: 'fa-solid fa-microphone' },
+    { tab: 'song', label: 'Song', icon: 'fa-solid fa-compact-disc' },
+    { tab: 'queue', label: 'Queue', icon: 'fa-solid fa-list' },
+    { tab: 'viz', label: 'Visualizer', icon: 'fa-solid fa-circle-dot' },
+  ];
+  protected readonly menuOpen = signal(false);
+  /** Fixed position: above the bars (left edge, distance from the bottom), kept inside the screen. */
+  protected readonly menuAt = signal({ x: 0, y: 0 });
+  protected readonly queueCount = computed(() => {
+    this.queue.changes();
+    return this.queue.peekUpNext().length + this.queue.upcoming().length;
+  });
+
+  protected toggleMenu(event: Event): void {
+    event.stopPropagation(); // not the song page
+    if (matchMedia('(max-width: 768px)').matches) return this.openSheet(); // phones: no menu, the sheet has it all
+    if (this.menuOpen()) return this.closeMenu();
+    const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const width = 208;
+    this.menuAt.set({ x: Math.round(Math.max(8, Math.min(innerWidth - width - 8, r.left + r.width / 2 - width / 2))), y: Math.round(innerHeight - r.top + 10) });
+    this.menuOpen.set(true);
+  }
+
+  /** Phones: the bars open the Now Playing sheet at its top (again = close it). */
+  private openSheet(): void {
+    if (this.view.isFullOpen()) return this.player.closeNowPanel();
+    this.player.openNowPanel();
+    requestAnimationFrame(() => this.document.getElementById('youtubeBox')?.scrollTo({ top: 0 }));
+  }
+
+  protected closeMenu(): void {
+    this.menuOpen.set(false);
+  }
+
+  protected pickTab(tab: NowTab): void {
+    this.menuOpen.set(false);
+    this.view.pick(tab);
+  }
+
+  protected outside(event: Event): void {
+    if (this.menuOpen() && !(event.target as Element).closest?.('.App__now-menu, .App__now-menu-toggle')) this.menuOpen.set(false);
+  }
   protected readonly repeatLabel = computed(() =>
     ({ off: 'Repeat: off', all: 'Repeat: all', one: 'Repeat: this song' })[this.ui.repeat()],
   );
@@ -111,7 +170,7 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
   }
 
   // Clicking the song (cover / title / artist) opens the song details page, again = back (NowViewService).
-  // The heart and the equalizer bars are not part of it.
+  // The heart and the equalizer bars (the Now Playing menu) are not part of it.
   musicClick(event: MouseEvent): void {
     if ((event.target as Element).closest('.likeButton, .love, .boneBars')) return;
     this.view.toggleSongPage();

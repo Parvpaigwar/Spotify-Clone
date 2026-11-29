@@ -25,7 +25,7 @@ code comments/identifiers may name it). The website keeps the old official-API p
 ## Architecture and flow (two modes, `frontend/src/app/core/mode.ts`)
 One Angular + Ionic codebase (`frontend/`) runs as the website and as the Capacitor app. `MODE` is decided once at
 startup: native app → `app`, browser → `web`. **For local development** a Mode switch with exactly two tabs,
-**Web | App** (gear menu in the top bar + Settings page; shown only on a dev build / localhost dev server, never on
+**Web | App** (on the Profile page; shown only on a dev build / localhost dev server, never on
 the live site), overrides it: localStorage `marrowModeLS` = `web` | `app`; switching reloads the page.
 User decision 2026-11-28: only these two tabs. (A third "Server" tab existed for a few hours and was removed; an old
 saved `server` value falls back to the platform default.)
@@ -60,8 +60,10 @@ Why the split (research findings, verified 2026-11-28):
 - Browsers can't call InnerTube (CORS); the native app can (`CapacitorHttp`), from the listener's own IP.
 - googlevideo URLs are bound to the IP **and address family** that resolved them (IPv6-made URL over IPv4 = 403).
 - Player clients: VISIONOS (+ visitorData) gives direct URLs that work for every Range; without visitorData most
-  videos say LOGIN_REQUIRED; ANDROID_VR URLs 403 after the first bytes; IOS gives no direct URLs. These change
-  over time: the client "recipe" lives in one place (`core/device/clients.ts`, overridable from the server).
+  videos say LOGIN_REQUIRED; ANDROID_VR URLs 403 after the first bytes; IOS and ANDROID give no direct URLs;
+  IOS_PRODUCER (AAC only) works like VISIONOS (verified 2026-11-29, full-range 206 at start / middle / end). These
+  change over time: the client "recipe" lives in `core/device/clients.ts` (DEFAULT_RECIPE) and is overridden at
+  runtime by `marrow-recipe.json` from GitHub (see "Surviving YouTube changes" below).
 - App stores reject this kind of app (SimpMusic ships as an APK on GitHub/F-Droid); for research, sideload the APK.
 - Local development of app mode in a browser: the Angular dev server proxies `/__yt/music`, `/__yt/www`,
   `/__yt/gv/<host>` to YouTube (`frontend/proxy.conf.*`, IPv4 for both the player call and the audio) so CORS
@@ -106,7 +108,7 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   saved with `data.song`; episodes never autoplay into songs). Quick links open playlist pages.
 - Top bar: bell = What's new (new releases of top artists, dot until `whatsNewSeenAt`; first-seen times in
   localStorage `marrowReleasesSeenLS`), Friends (find / follow Marrow users, "Listening now"; needs a login), folder =
-  Browse (catalog Moods & genres + charts in app mode; curated tiles in web mode). On phones they're in the gear menu.
+  Browse (catalog Moods & genres + charts in app mode; curated tiles in web mode). They're also linked from the Profile page.
 - Your style (`now-playing/style-picker.component.ts`, `moods.service.ts`): ride + colour mood or Automatic (default,
   per-song vibe). Set → songs no longer change it; the pill cycles and saves. Preference key `style`.
 - Playlist pages (`browse/playlist-page/`, `mixes.service.ts`): `views.open({kind:'mix', id})` for liked, daily-mix,
@@ -120,7 +122,7 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   Alphabetical / Creator), + creates, → opens the Your Library grid.
 - Sidebar = ONLY the listener's own things (user decision): Liked Songs (pinned), their playlists, saved artists /
   albums / playlists, and Your Episodes once an episode is saved. The made-for-you mixes are on Home's quick links
-  only; Import playlists / Listening stats / Research panel are in the ⚙️ gear menu.
+  only; Import playlists / Listening stats / Bone Beats are on the Profile page (the Research panel was removed).
 - Phones (≤768px): the Your Library sidebar is a DRAWER: the → button next to the logo slides it in from the left
   (`ui.libraryDrawerOpen`, `.App__nav-bar.is-drawer-open`, `src/mobile.css`); the page beside it is dimmed; a tap
   there, ✕, Escape, or opening anything from it closes it. (A Home · Search · Your Library tab row was tried first
@@ -131,7 +133,7 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   chosen → a random skull assigned at creation. Click the cover on your playlist page / "Choose cover" in create forms.
 - Profile pictures (2026-11-29): `accounts.User.avatar` (migration 0003), `POST auth/avatar {avatar|null}` validated
   by the same `clean_image` (guest → 403 LOGIN_REQUIRED); `avatar` in every user JSON. Frontend: `ui/avatar.component.ts`
-  (`span.App__figure[app-avatar]`: picture or the initial; top bar `.App__user` + gear menu header row),
+  (`span.App__figure[app-avatar]`: picture or the initial; top bar `.App__user`, which opens the Profile page),
   `browse/profile-picture.component.ts` (Settings → Your Marrow account: "Change picture" opens the cover picker in
   `mode="avatar"`: round preview, Remove), `AccountService.avatar/setAvatar`. Logged out / guest → localStorage
   `marrowAvatarLS` only ("Log in to keep it on every device"). CSS at the end of `src/covers.css`. Test: `test/avatar.mjs`.
@@ -177,6 +179,26 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   home). Measure: `test/home-perf.mjs` (PROFILE=1 shows what triggers change detection). Found 2026-11-29: the
   document `load`/`error` capture listener of `core/image-fallback.ts` ran inside Angular's zone, so every cover
   that loaded while scrolling ran change detection for the whole app; it is installed outside the zone now (app.ts).
+- Home visuals v4 (2026-11-29, user: "merge rows into the visuals"; overrides the v3 placement above):
+  `home-viz.service.ts` — the 3 online rows **Lo-fi flips · EDM & Dance · Pop hits** (`GRAVE_ROWS`) are no longer
+  drawn as rows (`viz.pageRows`); their songs + old plays fill the graveyard "Back from the grave" (after the 6th
+  visible online row): ≤ 24 stones (old plays first, then the rows interleaved), the rest as hidden markers.
+  Marrow's **5 own rows** are no longer drawn either: they are one song cloud "Your top bones" (`cloudSongs`) where
+  they were (end of the page): top 28 by score (taste + recency + liked + rank in row), the rest hidden markers,
+  Play all = every merged song by score. "Dig through time" now follows the 3rd visible online row. Merged songs stay
+  autoplay markers (`.App__section-grid-item[data-song-id]`, hidden ones `.hv-marker`), so each song is on the page
+  once; old-play stones are still not markers. Graveyard scene = original SVGs in `public/theme/graveyard/`
+  (generator `scripts/theme-art/graveyard-svg.mjs`, CREDITS.md) + CSS: moon with halo, bare trees + crows, iron
+  fence, fog (drift only under `.is-live`), two ground depths (back row smaller / darker), 6 stone shapes (round,
+  arch, slab, broken, cross, obelisk; `clip-path` on `.hv-stone-rock`), cover = sunk medallion, carved serif text.
+  The yard scrolls sideways; trees / fog / fence follow slower (parallax: one passive scroll listener outside
+  Angular, rAF, transform only). No ⋮ dots on stones: long-press (touch, `VizBase.pressStart`), right-click, or a ⋮
+  shown only on hover / focus. Screenshots: `test/cloud-grave-shots.mjs` → `test/out/cloud-grave-v2/`.
+- Now Playing has NO tab row any more (user decision 2026-11-29): the side panel and the phone sheet always show
+  the LYRICS; the player bar's equalizer bars (`button.App__now-menu-toggle`, always visible, still when paused) open
+  a menu Lyrics / Song / Queue (count) / Visualizer → `NowViewService.pick()` (opens the panel if closed; desktop
+  Song = the song page). A new song or closing the panel / sheet resets to Lyrics; tapping the bar's song on a
+  phone opens the sheet on the lyrics. Tests click the menu (`now-playing.mjs`, `visualizer.mjs`).
 - ONE UI for both modes (user rule 2026-11-29): Web and App mode render the same home sections in the same order;
   only the data source differs (`online-rows.service.ts loadOnlineRows`: Quick picks · Dig into these · Bollywood ·
   Punjabi · Arijit · Hip-Hop · New releases · Lo-fi · EDM · Pop; app = catalog Home feed / searches, web = iTunes;
@@ -205,7 +227,7 @@ Backend for the modes (`backend/README.md` has the full contract):
 
 How to run each mode locally: Django `cd backend && venv/bin/python manage.py runserver`, Angular `cd frontend &&
 npm start` (port 4280; **restart it after changing `proxy.conf.mjs`**, the `/__yt` proxy only exists in a dev
-server started after it was added), then pick Web or App in the gear menu. Native app: `npm run android` with
+server started after it was added), then pick Web or App on the Profile page (tap your picture). Native app: `npm run android` with
 `MARROW_API_URL` set to the Fly URL (or the Mac's LAN address for local testing).
 
 Open risks (not verifiable without a phone): on a network with IPv4 + IPv6 the native `/player` call (CapacitorHttp)
@@ -219,6 +241,73 @@ playlist-link + Spotify import, per-user isolation, log out; leaves an `e2e_*` u
 (device engine: parser parity with the Python parsers on every fixture + live checks), backend
 `venv/bin/python manage.py test` (80). Results 2026-11-28 (both with and without the proxy): modes 15/15, ytmusic 25/25, accounts-import 8/8,
 device 30/30, backend 80/80.
+
+## Surviving YouTube changes (2026-11-29; free, nothing on the Fly backend)
+User constraints: nothing YouTube-related on the server, nothing paid, no extra Fly traffic. Device + free GitHub only.
+- **Remote recipe** `marrow-recipe.json` (repo root, served from `main` by raw.githubusercontent.com: free, CORS `*`,
+  ETags; the repo is public). `core/device/remote-recipe.ts` (started by `DeviceMusic`): cached copy at launch, then a
+  fetch at launch + every 6 h (native/Node: If-None-Match → 304; browser: `cache: 'no-cache'`, because raw GitHub
+  refuses the CORS preflight a custom If-None-Match needs), validated (schema 1; API hosts limited to
+  music/www.youtube.com; sane numbers; semver `minAppVersion`), applied with `setRecipe()`, last good copy in
+  localStorage `marrowRecipeLS`. Any error → cached copy, else built-in DEFAULT_RECIPE. Fields: `catalog`,
+  `playerClients` (ordered), `hl`, `gl`, `visitorUrl`, `visitorTtlS`, `requestTimeoutMs`, `minAppVersion`,
+  `killSwitch` + `message` (kill switch = no audio resolved on any phone, with that message). URL: env
+  `MARROW_RECIPE_URL` (`off` disables). Keep `DEFAULT_RECIPE` and the repo file in step on releases.
+- **Player clients in order** (`core/device/player.ts`): VISIONOS → IOS_PRODUCER. LOGIN_REQUIRED / HTTP error /
+  no direct URL → next client; a 403 while playing (PlaySongService → `invalidateAudio` → `reportPlaybackFailure`)
+  blames the client that made the URL and the retry uses the next one. "Every client says unavailable" = the video,
+  nobody is blamed; OFFLINE blames nobody. `core/device/health.ts`: per-client ok/fail/streak in
+  `marrowPlayerHealthLS`; circuit breaker = 3 failures in a row → skipped 30 min (still tried if all others fail);
+  a client that failed in the last 30 min goes behind a healthy one.
+- **Failure log on the device only**: last 200 events (`marrowDiagLS`: time, kind, client, error code, app version;
+  no video ids / URLs / account data). "Playback health" box (`browse/playback-health.component.ts`) on the
+  Settings page under the Mode switch, dev builds only (MODE_SWITCH), with "Copy report" / "Check recipe now".
+- **App updates** (native only; web skips): `core/update-check.ts` + `ui/update-popup.component.ts`. Sources of
+  truth: the latest GitHub release (`api.github.com/repos/Parvpaigwar/Spotify-Clone/releases/latest`, at most once
+  a day; tag = semver `v1.4.0`; first `*.apk` asset, else the release page; drafts / pre-releases ignored) and the
+  recipe's `minAppVersion` + `message`. App version = `frontend/package.json` "version" → `environment.appVersion`
+  (scripts/env.mjs). Newer release → modal "A new Marrow is out" (version, release notes, [Update] = APK,
+  [Later] = snooze 24 h; a newer tag shows again at once). Installed < minAppVersion → non-dismissible "Please
+  update to keep digging". Checked at launch, on return to the foreground and every 24 h. Dev preview:
+  `window.__marrowUpdatePopup({kind:'available', release:{tag:'v1.4.0', name:'v1.4.0', url:'#', pageUrl:'#', notes:'…'}})`.
+  Release tags must be bumped together with package.json "version" (it is still 0.0.0; android versionName 1.0).
+- **YouTube watch** (`.github/workflows/youtube-watch.yml` → `frontend/test/youtube-watch.mjs`, daily 03:17 UTC +
+  "Run workflow"; free runner, built-in GITHUB_TOKEN only): (1) live catalog checks through the device engine
+  (visitorData, search, suggestions, home, album, artist, playlist, next): parser throws / empty shapes = HARD FAIL
+  → job fails (GitHub emails the owner) + one open "YouTube watch: …" issue, updated daily instead of duplicated;
+  (2) compares the recipe's clients with yt-dlp master's INNERTUBE_CLIENTS; on drift it writes the new values,
+  re-runs the catalog checks with them (player checks informational) and, if they pass, commits
+  `marrow-recipe.json` to main as github-actions[bot] ("YouTube watch: update client X A→B (from yt-dlp)"), then
+  closes the issue with what changed. Guards: at most one auto-commit per 24 h, never removes / shrinks player
+  clients, never downgrades a version that is newer than yt-dlp's, never auto-updates on top of a structural
+  break. Validation failed / client gone from yt-dlp → WARN issue with the suggested JSON, job green; (3) player /
+  stream bot-blocked from the datacenter = info in the job summary only (WARN only if every player client fails
+  with a non-bot error). Local: `cd frontend && node test/youtube-watch.mjs` (report), `--apply --dry-run` (print the
+  would-be commit), `--ytdlp-file=<path>` (fake drift), `--fixture=test/fixtures/youtube-watch-broken-layout.json`
+  (simulated layout break → exit 1). If main ever gets branch protection, allow github-actions to push or the
+  auto-commit fails (then it is a WARN issue).
+- Tests: `node test/resilience.mjs` (recipe fetch / validation / cache fallback with a local server, client
+  fallback + circuit breaker with a mock transport, update compare + popup states, live full-range per client).
+
+### Runbook: when YouTube breaks playback
+1. Usually nothing to do: the daily YouTube watch updates client versions from yt-dlp by itself and phones pick
+   the new `marrow-recipe.json` up within 6 h. Check the open "YouTube watch: …" issue / the email.
+2. Not fixed automatically (WARN issue, or playback broken on phones): edit `marrow-recipe.json` by hand (client
+   versions, user agents, or the order / set of `playerClients`; test candidates from this Mac with
+   `node test/resilience.mjs`, which full-range-tests every client in the recipe), run `node test/resilience.mjs`
+   (the repo file must validate), push to main. Phones pick it up within 6 h (or at the next launch).
+   Emergency: `"killSwitch": true, "message": "…"` stops audio on every phone with that message.
+3. If code is needed (structural break = HARD FAIL: YouTube changed its data layout): fix the parsers in
+   `frontend/src/app/core/device/`, bump `frontend/package.json` "version", tag a GitHub release `vX.Y.Z` with the
+   APK attached; phones show "A new Marrow is out" within a day. To force old apps off, raise `minAppVersion` in
+   the recipe. (Possible later, not set up: an AI fix agent such as a Claude GitHub Action could open a fix PR
+   automatically on a HARD FAIL issue, but it needs a paid API key, so it was left out by the free-only rule.)
+
+## UI rule: no research things in the app (user decision 2026-11-29)
+The project is still documented as research here, but the APP shows none of it: no Research panel, no "research"
+wording, no technical settings (server status, lyrics-provider chains, itag / kbps, SponsorBlock, PERF…). Backend
+endpoints and traces may stay; the UI doesn't expose them. Settings live inside the Profile page (avatar first,
+then Your style, then plain options); no separate gear button. The Marrow skull logo = Home (never reloads).
 
 ## UI rule: ONE UI for Web and App mode (user decision 2026-11-29)
 Web and App mode must look the same: same pages, sections, layouts and visual formats. Only the FUNCTIONALITY
@@ -248,7 +337,7 @@ playback after routing.
 `games/bone-beats/*` (`bone-beats.component.ts` page + loop, `-engine.ts` chart / judging / score, `-renderer.ts`
 canvas, `.service.ts` open / settings / best scores, `-tile.component.ts` Home tile), `src/bone-beats.css`,
 `test/bone-beats.mjs`. View kind `'bone-beats'` (ytm-view). Entry points: Home tile (desktop after the Bone Lounge,
-phone after the Browse banner), gear menu row `#boneBeatsMenuRow`, Now Playing header bone icon `.App__now-game` +
+phone after the Browse banner), the Profile page's More list, Now Playing header bone icon `.App__now-game` +
 song ⋮ menu (`BoneBeatsService.open()` collapses the phone sheet / song page, never pauses).
 - From a reel the user sent: comets (bone-white heads, mood-colour tails) spiral in on the song's beats
   (`AudioAnalysisService.beats()`; live = re-charted every 0.5 s beyond the comets' lead) to the disc's ring; tap /

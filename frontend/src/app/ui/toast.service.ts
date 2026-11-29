@@ -87,7 +87,7 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
     serverDown: {
         art: [pin("headache-headphones"), pin("hooded-headphones")],
         lines: [
-            ["The crypt is locked", "Marrow's server isn't answering. Start it with: cd backend && venv/bin/python manage.py runserver"],
+            ["The crypt is locked", "Marrow's server isn't answering. Try again in a moment."],
         ],
     },
     lightMode: {
@@ -125,8 +125,8 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
     verifyFailed: {
         art: [pin("headache-headphones"), pin("hooded-headphones")],
         lines: [
-            ["That link crumbled to dust", "{name} Send a new one from Settings."],
-            ["The grave stayed shut", "{name} Ask for a fresh link in Settings."],
+            ["That link crumbled to dust", "{name} Send a new one from your Profile."],
+            ["The grave stayed shut", "{name} Ask for a fresh link on your Profile."],
         ],
     },
     verifySent: {

@@ -139,10 +139,10 @@
   <section app-bone-beats-tile [hidden]="h.chip() === 'podcasts'"></section>
 </ng-template>
 
-<!-- Songs played before but not lately, as headstones (home-viz/graveyard.component.ts) -->
+<!-- "Back from the grave": old plays + three merged online rows as headstones (home-viz/graveyard.component.ts) -->
 <ng-template #graveyard>
-  @if (viz.graveSongs(); as graves) {
-    @if (graves.length) {<section app-graveyard class="m-grave" [songs]="graves" [hidden]="h.chip() === 'podcasts'" (menu)="songMenu.open($event)"></section>}
+  @if (viz.graveyard(); as yard) {
+    @if (yard.stones.length) {<section app-graveyard class="m-grave" [yard]="yard" [hidden]="h.chip() === 'podcasts'" (menu)="songMenu.open($event)"></section>}
   }
 </ng-template>
 
@@ -151,7 +151,8 @@
 </div>
 
 <div id="onlineRows">
-  @for (r of online.rows(); track r) {
+  <!-- (the rows merged into the graveyard are not drawn: viz.pageRows) -->
+  @for (r of viz.pageRows(); track r) {
     <ng-container *ngTemplateOutlet="row; context: { $implicit: r }" />
     @if (r === communityAfter()) {<ng-container *ngTemplateOutlet="communityCard" />}
     @if (r === bannerAfter()) {<ng-container *ngTemplateOutlet="banner" />}
@@ -168,22 +169,18 @@
 
 @if (!communityAfter()) {<ng-container *ngTemplateOutlet="communityCard" />}
 
-<!-- Marrow's own rows (random order, home-songs.service.ts) -->
-@for (r of home.rows(); track r.containerId) {
-  <section class="App__section m-row mw-local-row" [hidden]="h.chip() === 'podcasts'">
-    <div class="App__section-header m-head">
-      <img class="m-head-avatar" [src]="r.skull" alt="" aria-hidden="true" />
-      <div class="m-head-titles"><span class="m-overline">Marrow's crypt</span><h2>{{ r.title }}</h2></div>
-      <button class="m-playall" (click)="playAll(r.songs, r.title, $event)"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
-    </div>
-    @if (r === viz.cloudRow()) {
-      <div app-song-cloud [id]="r.containerId" [songs]="r.songs" (menu)="songMenu.open($event)"></div>
-    } @else {
-      <div [id]="r.containerId" class="songRow m-list">
-        @for (song of r.songs; track song.id) {<div app-m-song [song]="song" (menu)="songMenu.open($event)"></div>}
+<!-- Marrow's own 5 rows, merged into one song cloud "Your top bones" (bigger = more yours; home-viz/song-cloud) -->
+@if (viz.cloudSongs(); as cloud) {
+  @if (cloud.length) {
+    <section class="App__section m-row mw-local-row hv-cloud-row" [hidden]="h.chip() === 'podcasts'">
+      <div class="App__section-header m-head">
+        <img class="m-head-avatar" src="/theme/pins/vinyl-hands.webp" alt="" aria-hidden="true" />
+        <div class="m-head-titles"><span class="m-overline">Bigger = more yours</span><h2>Your top bones</h2></div>
+        <button class="m-playall" (click)="h.playCloud(songCloud); $event.stopPropagation()"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
       </div>
-    }
-  </section>
+      <div app-song-cloud #songCloud id="songCloud" [songs]="cloud" (menu)="songMenu.open($event)"></div>
+    </section>
+  }
 }
 @if (!viz.graveAfter()) {<ng-container *ngTemplateOutlet="graveyard" />}
 @if (!bannerAfter()) {<ng-container *ngTemplateOutlet="banner" />}

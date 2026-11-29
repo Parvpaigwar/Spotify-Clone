@@ -1,0 +1,234 @@
+/* ==========================================================================================================
+   Profile page + top bar clean-up (2026-11-29, user decisions):
+   - The profile picture (top right) opens the Profile page (browse/ytm-view, view kind 'profile'): the listener
+     first (big picture, name, email), then Your style, Settings (lyrics timing, the light-mode joke), More
+     (stats, import, Bone Beats, What's new, friends) and the dev-only Mode switch. No gear button any more.
+   - The Marrow skull logo = Home (button#logoHome), on phones and desktop.
+   - Phones: the real search bar with the Browse (folder) button inside it.
+   - The home chips row sits ON the purple greeting surface (no band); a soft translucent fade appears behind it
+     only while the main view is scrolled (body.is-main-scrolled, set by the top bar outside Angular).
+   ========================================================================================================== */
+
+/* ---------- logo = Home ---------- */
+button.App__logo {
+  padding: 0;
+  border-radius: 12px;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+button.App__logo .App__logo-mark { transition: transform 0.2s ease; }
+button.App__logo:hover .App__logo-mark { transform: scale(1.06); }
+button.App__logo:active .App__logo-mark { transform: scale(0.94); }
+
+/* What's new dot now rides on the profile picture (the bell row lives on the Profile page) */
+.App__user { position: relative; }
+.App__user.has-news::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ytm-accent, #b07cff);
+  box-shadow: 0 0 0 2px #0d0714;
+}
+
+/* ---------- home chips: part of the greeting surface ---------- */
+.App__main-chips,
+.App__main-chips.m-chips {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  isolation: isolate;
+}
+.App__main-chips::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -10px;
+  z-index: -1;
+  pointer-events: none;
+  /* the same night purple as the top of the page, fading out at the bottom: no hard edge */
+  background: linear-gradient(180deg, rgba(30, 18, 52, 0.9) 0%, rgba(30, 18, 52, 0.72) 70%, rgba(30, 18, 52, 0) 100%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent);
+  mask-image: linear-gradient(180deg, #000 70%, transparent);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+body.is-main-scrolled .App__main-chips::before { opacity: 1; }
+
+/* ---------- top bar: part of the page, not a black strip ----------
+   At the top of the home the page's night purple runs on up behind the logo, search and picture (phone: the very
+   same gradients as the home's .App__top-gradient, continued upwards so there is no edge; desktop: a soft glow of
+   the mood colour that melts into the main panel). Once the main view scrolls the bar gets a quiet translucent
+   backdrop (::before, opacity only; no blur). */
+.App__top-bar { position: relative; isolation: isolate; }
+.App__top-bar::before,
+.App__top-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.App__top-bar::before {
+  background: radial-gradient(42% 160% at 50% 100%, color-mix(in srgb, var(--mood-top, rgba(83, 54, 160, 0.75)) 60%, transparent) 0%, transparent 100%);
+}
+.App__top-bar::after {
+  background: linear-gradient(180deg, rgba(20, 13, 32, 0.94), rgba(16, 11, 26, 0.9));
+  opacity: 0;
+}
+body.is-main-scrolled .App__top-bar::before { opacity: 0.45; }
+body.is-main-scrolled .App__top-bar::after { opacity: 0; }
+
+@media (max-width: 768px) {
+  .App__top-bar::before {
+    /* = mobile-home.css's phone .App__top-gradient (radial 120% × 80% of a 260px box at 85% 0, linear 0.6 → 0),
+       continued upwards: same centre on the bar's bottom edge, same radii in absolute units */
+    background:
+      radial-gradient(120vw 208px at 85% 100%, rgba(140, 70, 255, 0.45) 0%, transparent 60%),
+      linear-gradient(rgba(83, 54, 160, 0.6), rgba(83, 54, 160, 0.6)),
+      var(--panel);
+  }
+  body.is-main-scrolled .App__top-bar::before { opacity: 0; }
+  body.is-main-scrolled .App__top-bar::after { opacity: 1; }
+}
+
+/* ---------- phones: the proper search bar (Browse button inside), no Home button (logo = Home) ---------- */
+@media (max-width: 768px) {
+  .App__top-bar .App__browse-button {
+    display: inline-grid;
+    place-items: center;
+    height: 24px;
+    padding: 0 6px 0 10px;
+    font-size: 16px;
+  }
+  .App__top-bar .App__search-form { gap: 8px; padding: 0 4px 0 12px; }
+  .App__top-bar #searchInput { font-size: 16px; } /* 16px: iOS doesn't zoom into the box */
+  .App__top-bar #searchInput::placeholder { font-size: 14px; }
+  .App__user.has-news::after { top: 0; right: 0; }
+}
+
+/* ---------- Profile page ---------- */
+.pf-page { display: block; max-width: 880px; }
+.pf-hero { position: relative; isolation: isolate; padding: 18px 0 8px; }
+.pf-hero::before {
+  /* a soft glow of the mood colour behind the picture */
+  content: "";
+  position: absolute;
+  inset: -30px -24px 0 -24px;
+  z-index: -1;
+  background: radial-gradient(60% 90% at 12% 40%, color-mix(in srgb, var(--ytm-accent, #b07cff) 30%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.pf-hero .mw-profile-pic { align-items: center; gap: 26px; margin: 0; }
+.pf-hero .mw-profile-pic-btn { position: relative; }
+.pf-hero .mw-profile-pic-figure.App__figure {
+  width: 152px;
+  height: 152px;
+  font-size: 64px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6), 0 0 0 4px rgba(255, 255, 255, 0.06);
+}
+.pf-cam {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ytm-accent, #b07cff);
+  color: #0d0714;
+  font-size: 15px;
+  box-shadow: 0 0 0 3px #1a1124;
+  transition: transform 0.15s;
+}
+.mw-profile-pic-btn:hover .pf-cam { transform: scale(1.08); }
+.pf-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+.pf-name {
+  font-size: clamp(30px, 5vw, 64px);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  margin: 2px 0 6px;
+  overflow-wrap: anywhere;
+}
+.pf-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-sub);
+  font-size: 14px;
+}
+.pf-email i { color: var(--ytm-accent, #b07cff); }
+.pf-email--none { max-width: 46ch; }
+.pf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pf-actions-extra { display: contents; }
+.pf-note { margin-top: 8px; color: var(--text-sub); font-size: 12px; }
+
+.ytm-view .pf-card {
+  margin-top: 18px;
+  padding: 16px 18px 18px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(203, 182, 255, 0.07);
+}
+.ytm-view .pf-card > .App__section-header:first-child { margin-top: 0; }
+
+.pf-links { display: flex; flex-direction: column; }
+.pf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 10px;
+  margin: 0 -10px;
+  width: calc(100% + 20px);
+  border-radius: 10px;
+  color: var(--text);
+  text-align: left;
+  transition: background-color 0.15s;
+}
+button.pf-row:hover { background: rgba(255, 255, 255, 0.06); }
+.pf-row + .pf-row { box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.05); }
+.pf-row-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.pf-row-main > i {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(176, 124, 255, 0.12);
+  color: var(--ytm-accent, #b07cff);
+  font-size: 15px;
+}
+.pf-row-main > span { display: flex; flex-direction: column; min-width: 0; }
+.pf-row-main b { font-weight: 700; font-size: 15px; }
+.pf-row-main small { color: var(--text-sub); font-size: 12px; margin-top: 2px; }
+.pf-row > .fa-chevron-right { color: var(--text-sub); font-size: 12px; flex: none; }
+.pf-row--range { cursor: default; flex-wrap: wrap; }
+.pf-range { display: flex; align-items: center; gap: 10px; flex: 1 1 220px; max-width: 340px; margin-left: auto; }
+.pf-range input { flex: 1; accent-color: var(--ytm-accent, #b07cff); }
+.pf-range output { min-width: 82px; text-align: right; color: var(--text-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 768px) {
+  .pf-hero { padding-top: 8px; }
+  .pf-hero .mw-profile-pic { gap: 16px; }
+  .pf-hero .mw-profile-pic-figure.App__figure { width: 96px; height: 96px; font-size: 40px; }
+  .pf-cam { width: 28px; height: 28px; font-size: 12px; right: 2px; bottom: 2px; }
+  .pf-name { font-size: 28px; }
+  .ytm-view .pf-card { padding: 12px 14px 14px; margin-top: 14px; }
+  .pf-range { max-width: none; flex-basis: 100%; }
+}

@@ -44,3 +44,14 @@
     .App__nav-bar, .App__nav-bar.is-drawer-open { transition: none; }
   }
 }
+
+/* ---------- Bone Lounge keeps drifting on touch screens ----------
+   The strip paused on :hover, and on touch screens (and DevTools phone emulation) a tap or the pointer leaves
+   :hover stuck, so it looked frozen. Pause on hover only with a real mouse; phones also loop faster, since their
+   pictures are smaller and a 90 s loop over the shorter strip barely moved. */
+@media (hover: none), (pointer: coarse) {
+  .App__lounge-window:hover .App__lounge-track { animation-play-state: running; }
+}
+@media (max-width: 768px) {
+  .App__lounge-track { animation-duration: 40s; will-change: transform; }
+}

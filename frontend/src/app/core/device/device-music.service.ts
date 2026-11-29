@@ -8,6 +8,9 @@ import { DeviceError, getTransport, mediaUrl } from './http';
 import { InnerTube } from './innertube';
 import { DeviceLyricsProvider } from './lyrics';
 import { AudioResolver } from './player';
+import { RemoteRecipe } from './remote-recipe';
+import { setAppVersion } from './health';
+import { environment } from '../../../environments/environment';
 
 /** DeviceError / network failure -> the app's ApiError (AbortError passes through, like fetch). */
 function toApiError(e: any): any {
@@ -30,6 +33,13 @@ export class DeviceMusic {
   readonly catalog = new Catalog(this.innertube);
   readonly audio = new AudioResolver(this.innertube);
   private readonly lyricsProvider = new DeviceLyricsProvider(this.innertube, this.audio);
+  /** marrow-recipe.json from GitHub (client versions / order, minAppVersion, kill switch): launch + every 6 h. */
+  readonly remote = new RemoteRecipe(environment.recipeUrl);
+
+  constructor() {
+    setAppVersion(environment.appVersion);
+    this.remote.start().catch(() => {}); // never throws; errors are in the device's diagnostics
+  }
 
   /** 'native' | 'browser' | 'node' */
   get transport(): string {
@@ -56,8 +66,9 @@ export class DeviceMusic {
   audioUrl = (videoId: string, quality: Quality = 'normal'): Promise<string> =>
     wrap(async () => mediaUrl((await this.audio.resolve(videoId, quality)).url));
 
-  /** Forget the cached URL (call when playback fails, e.g. 403 after the URL expired or the network changed). */
-  invalidateAudio = (videoId: string): void => this.audio.invalidate(videoId);
+  /** Playback of the resolved URL failed (e.g. googlevideo 403): forget it and blame its player client, so the retry
+   * uses the next client (circuit breaker in health.ts). */
+  invalidateAudio = (videoId: string): void => this.audio.reportPlaybackFailure(videoId);
 
   /** YouTube's own lyrics: captions (LINE_SYNCED) or the YouTube Music Lyrics tab (UNSYNCED); null if none. */
   lyrics = (videoId: string): Promise<LyricsData | null> =>

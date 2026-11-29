@@ -139,8 +139,8 @@ export class InnerTube {
     return this.post('music/get_search_suggestions', { input: text }, {}, undefined, signal);
   }
 
-  /** /player with the player client (VISIONOS): direct audio URLs, captions. */
-  player(videoId: string) {
-    return this.post('player', { videoId, contentCheckOk: true, racyCheckOk: true }, {}, recipe().player);
+  /** /player with a player client (default: the recipe's primary, VISIONOS): direct audio URLs, captions. */
+  player(videoId: string, client: ClientRecipe = recipe().player) {
+    return this.post('player', { videoId, contentCheckOk: true, racyCheckOk: true }, {}, client);
   }
 }

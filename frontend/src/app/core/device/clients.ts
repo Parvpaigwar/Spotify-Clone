@@ -1,5 +1,6 @@
 // InnerTube client identities for the on-device engine (port of backend/providers/youtube/clients.py).
-// One JSON-serializable "recipe" so the server can override versions later (setRecipe) without an app release.
+// One JSON-serializable "recipe" that marrow-recipe.json (remote-recipe.ts, fetched from GitHub) overrides via
+// setRecipe without an app release.
 // Versions go stale: when requests start failing, refresh them first.
 
 export interface ClientRecipe {
@@ -19,8 +20,13 @@ export interface ClientRecipe {
 export interface Recipe {
   /** WEB_REMIX: search, browse, next, suggestions */
   catalog: ClientRecipe;
-  /** VISIONOS: /player (direct audio URLs, no JS player needed) */
+  /** VISIONOS: the primary /player client (direct audio URLs, no JS player needed); captions use it too */
   player: ClientRecipe;
+  /** /player clients tried in this order (AudioResolver, with a per-client circuit breaker in health.ts). Only
+   * clients whose audio URLs need no signature / n solving belong here. Empty → [player]. */
+  playerClients: ClientRecipe[];
+  /** Remote kill switch (marrow-recipe.json "killSwitch"): when set, no audio is resolved and this is the message. */
+  playbackDisabled: string | null;
   hl: string;
   gl: string;
   /** sw.js_data: where the anonymous visitorData id comes from */
@@ -34,6 +40,45 @@ export const CHROME_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 const VISIONOS_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+const IOS_PRODUCER_UA = 'com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+
+const VISIONOS: ClientRecipe = {
+  context: {
+    clientName: 'VISIONOS',
+    clientVersion: '1.02',
+    deviceMake: 'Apple',
+    deviceModel: 'RealityDevice17,1',
+    userAgent: VISIONOS_UA,
+    osName: 'visionOS',
+    osVersion: '26.5.23O471',
+  },
+  xClientName: 101,
+  userAgent: VISIONOS_UA,
+  base: 'https://www.youtube.com/youtubei/v1/',
+  origin: null,
+  referer: null,
+  withGl: false,
+};
+
+// Second choice (verified 2026-11-29 from a home connection: direct URLs, full-range 206 at start / middle / end;
+// AAC only). ANDROID / IOS gave no direct URLs, ANDROID_VR URLs 403 after the first bytes: not included.
+const IOS_PRODUCER: ClientRecipe = {
+  context: {
+    clientName: 'IOS_PRODUCER',
+    clientVersion: '0.147.945',
+    deviceMake: 'Apple',
+    deviceModel: 'iPhone16,2',
+    userAgent: IOS_PRODUCER_UA,
+    osName: 'iPhone',
+    osVersion: '18.3.2.22D82',
+  },
+  xClientName: 92,
+  userAgent: IOS_PRODUCER_UA,
+  base: 'https://www.youtube.com/youtubei/v1/',
+  origin: null,
+  referer: null,
+  withGl: false,
+};
 
 export const DEFAULT_RECIPE: Recipe = {
   catalog: {
@@ -45,23 +90,9 @@ export const DEFAULT_RECIPE: Recipe = {
     referer: 'https://music.youtube.com/',
     withGl: true,
   },
-  player: {
-    context: {
-      clientName: 'VISIONOS',
-      clientVersion: '1.02',
-      deviceMake: 'Apple',
-      deviceModel: 'RealityDevice17,1',
-      userAgent: VISIONOS_UA,
-      osName: 'visionOS',
-      osVersion: '26.5.23O471',
-    },
-    xClientName: 101,
-    userAgent: VISIONOS_UA,
-    base: 'https://www.youtube.com/youtubei/v1/',
-    origin: null,
-    referer: null,
-    withGl: false,
-  },
+  player: VISIONOS,
+  playerClients: [VISIONOS, IOS_PRODUCER],
+  playbackDisabled: null,
   hl: 'en',
   gl: 'IN',
   visitorUrl: 'https://music.youtube.com/sw.js_data',

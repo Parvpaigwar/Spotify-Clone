@@ -34,12 +34,12 @@ for (const mode of MODES) {
   await page.evaluate(`localStorage.clear(); localStorage.setItem('marrowModeLS', '${mode}')`);
   await page.goto(APP);
 
-  // Mode switch in the settings menu shows the active mode
-  await waitFor(`document.querySelector('#settingsButton')`);
-  await page.evaluate(`document.querySelector('#settingsButton').click()`);
-  const active = await waitFor(`document.querySelector('.ytm-modes button.is-active')?.textContent.trim()`, 5000);
+  // Mode switch on the Profile page (avatar, top right) shows the active mode
+  await waitFor(`document.querySelector('.App__user')`);
+  await page.evaluate(`document.querySelector('.App__user').click()`);
+  const active = await waitFor(`document.querySelector('#modeSetting .ytm-modes button.is-active')?.textContent.trim()`, 5000);
   check(`${mode}: Mode switch shows it`, active?.toLowerCase() === mode, active);
-  await page.evaluate(`document.querySelector('#settingsButton').click()`);
+  await page.evaluate(`document.querySelector('#logoHome').click()`); // the skull logo = Home
 
   const rows = await waitFor(`(() => { const n = document.querySelectorAll('#onlineRows section:not([hidden]) [data-song-id]').length; return n >= 10 && n; })()`, 40000);
   check(`${mode}: home online rows have songs`, !!rows, `${rows} cards`);

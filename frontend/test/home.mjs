@@ -98,13 +98,9 @@ for (const mode of MODES) {
              tasteFirst: !!(taste && (taste.compareDocumentPosition(document.querySelector('#onlineRows')) & Node.DOCUMENT_POSITION_FOLLOWING)) };
   })()`);
   check(`${mode}: online rows come before Marrow's own rows`, onlineCards && order.onlineFirst && order.tasteFirst, JSON.stringify(order));
-  const orders = new Set([await localOrder()]);
-  for (let i = 0; i < 3 && orders.size < 2; i++) {
-    await page.goto(APP);
-    await waitFor(`document.querySelector('.mw-local-row')`);
-    orders.add(await localOrder());
-  }
-  check(`${mode}: local rows come in a random order`, orders.size >= 2, [...orders][0]);
+  // (2026-11-29 v4: Marrow's 5 own rows are merged into one song cloud "Your top bones", home-viz.service.ts)
+  await waitFor(`document.querySelectorAll('.mw-local-row .hv-orb').length >= 20`, 15000);
+  check(`${mode}: Marrow's own rows are one song cloud`, (await localOrder()) === "Your top bones" && (await page.evaluate(`document.querySelectorAll('.mw-local-row').length`)) === 1, await localOrder());
   await waitFor(`document.querySelectorAll('#onlineRows section:not([hidden]) [data-song-id]').length >= 5`, 45000);
   await sleep(1500);
   await snap(`${mode}-home-desktop`);
@@ -218,8 +214,8 @@ for (const mode of MODES) {
   // ---------- style ----------
   await goHome();
   const playLocal = async (i) => {
-    await waitFor(`document.querySelectorAll('.mw-local-row').length === 5`, 15000);
-    await page.evaluate(`document.querySelectorAll('.mw-local-row')[${i % 5}].querySelector('[data-song-id]').click()`);
+    await waitFor(`document.querySelectorAll('.mw-local-row .hv-orb').length >= 20`, 15000);
+    await page.evaluate(`document.querySelectorAll('.mw-local-row .hv-orb')[${(i * 5) % 20}].click()`);
     await sleep(700);
     return page.evaluate(`({ mood: document.body.dataset.mood, vehicle: document.querySelector('#rideCar')?.dataset.vehicle, pill: document.querySelector('#nowVibe')?.textContent.trim() })`);
   };
@@ -227,8 +223,7 @@ for (const mode of MODES) {
   for (let i = 0; i < 5; i++) autoMoods.add((await playLocal(i)).mood);
   check(`${mode}: Automatic: the vibe changes with the song`, autoMoods.size >= 2, [...autoMoods].join(", "));
 
-  await page.evaluate(`document.querySelector('#settingsButton').click()`);
-  await page.evaluate(`document.querySelector('#styleMenuRow').click()`);
+  await page.evaluate(`document.querySelector('.App__user').click()`); // Profile page → Your style (2026-11-29)
   const picker = await waitFor(`!!document.querySelector('#styleSetting [data-style="auto"][aria-checked="true"]')`, 10000);
   await page.evaluate(`document.querySelector('#styleSetting [data-vehicle="party"]').click()`);
   await page.evaluate(`document.querySelector('#styleSetting [data-mood="rain"]').click()`);
@@ -242,8 +237,7 @@ for (const mode of MODES) {
   // (2026-11-29: with a style set, Now Playing hides the ride pill: the listener chose it in Settings)
   check(`${mode}: the ride pill is hidden while a style is set`, !fixed[0].pill, fixed[0].pill || "hidden");
   // back to Automatic
-  await page.evaluate(`document.querySelector('#settingsButton').click()`);
-  await page.evaluate(`document.querySelector('#styleMenuRow').click()`);
+  await page.evaluate(`document.querySelector('.App__user').click()`);
   await waitFor(`!!document.querySelector('#styleSetting [data-style="auto"]')`, 5000);
   await page.evaluate(`document.querySelector('#styleSetting [data-style="auto"]').click()`);
   await goHome();
@@ -272,19 +266,23 @@ for (const mode of MODES) {
   await waitFor(`document.querySelectorAll('#podcastRows section:not([hidden]) [app-episode-card]').length`, 30000);
   await sleep(800);
   await snap(`${mode}-podcasts-phone`);
-  // on phones the top bar has no room for the bell / friends / browse buttons: the gear menu has them
+  // on phones What's new and Friends are rows on the Profile page; Browse is the folder inside the search bar
   const reach = [];
   for (const [label, name, marker] of [["What's new", "whatsnew", "[app-whats-new-page]"], ["Friend activity", "friends", "[app-friends-page]"], ["Browse", "browse", "[app-browse-page]"]]) {
-    await page.evaluate(`document.querySelector('#settingsButton').click()`);
-    await sleep(300);
-    await page.evaluate(`[...document.querySelectorAll('#settingsMenu .App__settings-row')].find(b => b.offsetParent && b.textContent.includes(${js(label)}))?.click()`);
+    if (name === "browse") await page.evaluate(`document.querySelector('.App__search-form #searchNavButton').click()`);
+    else {
+      await page.evaluate(`document.querySelector('.App__user').click()`);
+      await waitFor(`!!document.querySelector('#profileMore')`, 8000);
+      await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row')].find(b => b.textContent.includes(${js(label)}))?.click()`);
+    }
     if (await waitFor(`!!document.querySelector('${marker}')`, 8000)) reach.push(name);
     await sleep(name === "browse" ? 4000 : 2500);
     await snap(`${mode}-${name}-phone`);
   }
-  check(`${mode}: phone: What's new, friends and Browse are in the gear menu`, reach.length === 3, reach.join(", "));
-  await page.evaluate(`document.querySelector('#settingsButton').click()`);
-  await page.evaluate(`document.querySelector('#styleMenuRow').click()`);
+  check(`${mode}: phone: What's new, friends (Profile) and Browse (search bar) reachable`, reach.length === 3, reach.join(", "));
+  await page.evaluate(`document.querySelector('.App__user').click()`);
+  await waitFor(`!!document.querySelector('#styleSetting')`, 8000);
+  await page.evaluate(`document.querySelector('#styleSetting').scrollIntoView({ block: 'start' })`);
   await sleep(1500);
   await snap(`${mode}-style-phone`);
   // unfollow for the next mode (follow is tested again)

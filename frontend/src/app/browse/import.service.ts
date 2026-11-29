@@ -110,7 +110,7 @@ export class ImportService {
         result: created.map((c, i) => ({ title: c.title, count: c.count, missing: lists[i]?.missing || 0 })),
       });
     } catch (e) {
-      this.set({ finished: true, error: e.code === 'AUTH_REQUIRED' ? 'Log in first (Settings → Your Marrow account).' : e.message || 'Import failed.' });
+      this.set({ finished: true, error: e.code === 'AUTH_REQUIRED' ? 'Log in first (tap your picture, top right).' : e.message || 'Import failed.' });
     } finally {
       this.running = false;
     }

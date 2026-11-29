@@ -1,0 +1,7 @@
+{
+  "_comment": "test/youtube-watch.mjs --fixture: a made-up InnerTube answer after a layout change (renderers renamed). Every catalog check must classify as a structural break.",
+  "responseContext": { "visitorData": "CgtGSVhUVVJFXzEyMzQ1Ng%3D%3D" },
+  "contents": {
+    "tabbedSearchResultsRendererV2": { "tabs": [{ "tabRendererV2": { "content": { "sectionListRendererV2": { "contents": [] } } } }] }
+  }
+}

@@ -1,8 +1,12 @@
-// Audio URL resolution on the device: POST www.youtube.com/youtubei/v1/player with the VISIONOS client, whose
-// adaptiveFormats carry direct googlevideo URLs (no signature / n-challenge to solve). Replaces the backend's
+// Audio URL resolution on the device: POST www.youtube.com/youtubei/v1/player with the recipe's player clients in
+// order (VISIONOS, then IOS_PRODUCER, ...: see clients.ts / marrow-recipe.json), whose adaptiveFormats carry direct
+// googlevideo URLs (no signature / n-challenge to solve). A client that answers LOGIN_REQUIRED / no direct URL /
+// an HTTP error, or whose URL googlevideo refuses while playing (reportPlaybackFailure), counts as failed in
+// health.ts (circuit breaker) and the next client is tried. Replaces the backend's
 // yt-dlp tiers (backend/providers/youtube/streams.py). googlevideo URLs are bound to the IP *and address family*
 // of the /player request, so the <audio> element must fetch them over the same network path.
-import { recipe } from './clients';
+import { ClientRecipe, recipe } from './clients';
+import { recordFailure, recordSuccess, logEvent, orderClients, now } from './health';
 import { DeviceError } from './http';
 import { InnerTube } from './innertube';
 
@@ -77,9 +81,22 @@ export function playabilityError(data: any): DeviceError | null {
   return new DeviceError('UNAVAILABLE', reason || `This video is unavailable (${status})`, 404); // UNPLAYABLE / ERROR
 }
 
+const clientName = (c: ClientRecipe): string => c.context['clientName'] || 'UNKNOWN';
+/** After googlevideo refused a client's URL for a video, that client is skipped for the video this long. */
+const SKIP_FOR_VIDEO_MS = 30 * 60 * 1000;
+
+/** The recipe's player clients, healthiest first (health.ts). */
+export function playerClients(): ClientRecipe[] {
+  const r = recipe();
+  const list = r.playerClients?.length ? r.playerClients : [r.player];
+  return orderClients(list, clientName);
+}
+
 export class AudioResolver {
-  private responses = new Map<string, { until: number; data: any }>();
+  private responses = new Map<string, { until: number; data: any; client: string }>();
   private pending = new Map<string, Promise<any>>();
+  /** videoId -> client name -> skip until (the client's URL failed to play for this video) */
+  private skip = new Map<string, Map<string, number>>();
 
   constructor(readonly it: InnerTube) {}
 
@@ -89,17 +106,73 @@ export class AudioResolver {
     if (hit && hit.until > Date.now()) return Promise.resolve(hit.data);
     let p = this.pending.get(videoId);
     if (!p) {
-      p = this.it.player(videoId).then((data) => {
-        const err = playabilityError(data);
-        if (err) throw err;
+      p = this.fetchPlayable(videoId).then(({ data, client }) => {
         const first = (data?.streamingData?.adaptiveFormats || []).find((f: any) => f.url);
-        this.responses.set(videoId, { until: first ? expiresAt(first.url) : Date.now() + 60_000, data });
-        if (this.responses.size > 200) this.responses.delete(this.responses.keys().next().value);
+        this.responses.set(videoId, { until: first ? expiresAt(first.url) : Date.now() + 60_000, data, client });
+        if (this.responses.size > 200) this.responses.delete(this.responses.keys().next().value!);
         return data;
       }).finally(() => this.pending.delete(videoId));
       this.pending.set(videoId, p);
     }
     return p;
+  }
+
+  /** Which client produced the cached answer for a video (null when nothing is cached). */
+  clientFor(videoId: string): string | null {
+    return this.responses.get(videoId)?.client ?? null;
+  }
+
+  /**
+   * Try the player clients in order until one gives a playable answer with direct audio URLs.
+   * Client problems (LOGIN_REQUIRED / bot check, no direct URL, HTTP 4xx/5xx, timeout) → next client.
+   * Video problems (live, private) → stop at once. When every client says UNAVAILABLE the video itself is the
+   * problem, so no client is blamed for it. OFFLINE / aborted → stop, nobody is blamed.
+   */
+  private async fetchPlayable(videoId: string): Promise<{ data: any; client: string }> {
+    const disabled = recipe().playbackDisabled;
+    if (disabled) throw new DeviceError('DISABLED', disabled, 503);
+    const skipped = this.skip.get(videoId);
+    let clients = playerClients().filter((c) => !((skipped?.get(clientName(c)) ?? 0) > now()));
+    if (!clients.length) {
+      this.skip.delete(videoId); // every client failed for this video: start over
+      clients = playerClients();
+    }
+    const failures: { name: string; err: DeviceError; videoProblem: boolean }[] = [];
+    for (const c of clients) {
+      const name = clientName(c);
+      let data: any;
+      try {
+        data = await this.it.player(videoId, c);
+      } catch (e: any) {
+        if (e?.name === 'AbortError' || e?.code === 'OFFLINE') throw e;
+        const err = e instanceof DeviceError ? e : new DeviceError('UPSTREAM', e?.message || String(e), 502);
+        failures.push({ name, err, videoProblem: false });
+        continue;
+      }
+      const err = playabilityError(data);
+      if (err?.code === 'LIVE') throw err;
+      if (err && /private/i.test(err.message) && err.code === 'UNAVAILABLE') throw err;
+      if (err) {
+        // LOGIN_REQUIRED (bot check) is the client's problem; UNPLAYABLE may be either ("not available with this client")
+        failures.push({ name, err, videoProblem: err.code === 'UNAVAILABLE' });
+        continue;
+      }
+      if (!pickFormat(data?.streamingData?.adaptiveFormats || [], preference('normal'))) {
+        failures.push({ name, err: new DeviceError('UNAVAILABLE', 'no direct audio URL', 502), videoProblem: false });
+        continue;
+      }
+      for (const f of failures) recordFailure(f.name, f.err.code, 'resolve', f.err.message);
+      recordSuccess(name);
+      return { data, client: name };
+    }
+    // nothing worked
+    if (failures.length && failures.every((f) => f.videoProblem)) {
+      logEvent({ kind: 'resolve', code: 'VIDEO_UNAVAILABLE', note: `${failures.length} clients said unavailable` });
+      throw failures[0].err;
+    }
+    for (const f of failures) if (!f.videoProblem) recordFailure(f.name, f.err.code, 'resolve', f.err.message);
+    const last = failures.find((f) => !f.videoProblem) ?? failures[failures.length - 1];
+    throw last?.err ?? new DeviceError('UNAVAILABLE', `No playable audio for ${videoId}`, 502);
   }
 
   async resolve(videoId: string, quality: string = 'normal'): Promise<AudioStream> {
@@ -121,12 +194,27 @@ export class AudioResolver {
       approxDurationMs: f.approxDurationMs ? Number(f.approxDurationMs) : null,
       url: f.url,
       expiresAt: expiresAt(f.url),
-      source: `device:${recipe().player.context['clientName']}`,
+      source: `device:${this.clientFor(videoId) ?? clientName(recipe().player)}`,
     };
   }
 
-  /** Forget a video's URLs (call when playback fails, e.g. googlevideo answered 403). */
+  /** Forget a video's URLs (they will be resolved again on the next call). */
   invalidate(videoId: string): void {
     this.responses.delete(videoId);
+  }
+
+  /**
+   * The <audio> element could not play the URL (googlevideo 403 etc.): blame the client that made it, skip that
+   * client for this video, and forget the URL, so the retry goes to the next client.
+   */
+  reportPlaybackFailure(videoId: string, code = 'PLAY_FAILED'): void {
+    const client = this.clientFor(videoId);
+    this.invalidate(videoId);
+    if (!client) return;
+    recordFailure(client, code, 'play');
+    const m = this.skip.get(videoId) ?? new Map<string, number>();
+    m.set(client, now() + SKIP_FOR_VIDEO_MS);
+    this.skip.set(videoId, m);
+    if (this.skip.size > 200) this.skip.delete(this.skip.keys().next().value!);
   }
 }

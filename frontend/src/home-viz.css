@@ -347,29 +347,19 @@ body.is-playing .hv-chart.is-live.is-seen .hv-bar.is-now .hv-bar-fill { animatio
     0 0 calc(6px + var(--w) * 26px) rgba(164, 91, 255, calc(0.15 + var(--w) * 0.45));
   transition: box-shadow 0.25s;
 }
-.hv-orb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hv-orb img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.hv-orb { -webkit-touch-callout: none; user-select: none; }
 .hv-orb.is-pick,
 .hv-orb:focus-visible { box-shadow: 0 0 0 2.5px var(--hv-bone), 0 0 24px rgba(164, 91, 255, 0.7); }
 .App__section-grid-item.hv-orb:hover { background-color: #1c1027; }
-.hv-cloud-note {
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  color: rgba(203, 182, 255, 0.7);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  pointer-events: none;
-}
 .hv-orb.is-now { box-shadow: 0 0 0 2.5px var(--hv-violet), 0 0 30px rgba(164, 91, 255, 0.85); }
 /* each soul drifts on its own slow loop (3 paths, different lengths and starts), only on screen */
 .hv-cloud.is-live .hv-orb { animation: hv-drift-a calc(7s + var(--i) * 0.41s) ease-in-out calc(var(--i) * -1.7s) infinite alternate; }
 .hv-cloud.is-live .hv-orb:nth-child(3n + 2) { animation-name: hv-drift-b; }
 .hv-cloud.is-live .hv-orb:nth-child(3n) { animation-name: hv-drift-c; }
-@keyframes hv-drift-a { to { transform: translate3d(5px, -8px, 0); } }
-@keyframes hv-drift-b { to { transform: translate3d(-7px, 5px, 0); } }
-@keyframes hv-drift-c { to { transform: translate3d(4px, 8px, 0); } }
+@keyframes hv-drift-a { to { transform: translate3d(3px, -4px, 0); } }
+@keyframes hv-drift-b { to { transform: translate3d(-4px, 3px, 0); } }
+@keyframes hv-drift-c { to { transform: translate3d(2px, 4px, 0); } }
 .hv-cloud .hv-caption { margin-top: 8px; }
 
 /* ==========================================================================================================
@@ -401,164 +391,471 @@ body.is-playing .hv-chart.is-live.is-seen .hv-bar.is-now .hv-bar-fill { animatio
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+/* "Back from the grave" header: Play all on the right */
+.hv-grave-head .hv-grave-titles { flex: 1; }
+.hv-grave-playall {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(203, 182, 255, 0.16);
+}
+.hv-grave-playall i { font-size: 10px; color: var(--hv-lilac); }
+.hv-grave-playall:hover { background: rgba(255, 255, 255, 0.12); }
+.hv-grave-note {
+  margin: 8px 2px 0;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+/* ---------- the scene: sky → far trees → back fog → fence → yard (stones, grass, earth) → front fog ---------- */
+.hv-grave {
+  --g-h: 330px;          /* scene height */
+  --g-pad: 22px;         /* yard side padding */
+  --g-fw: 108px;         /* front stone width */
+  --g-bw: 84px;          /* back stone width */
+  --g-gap: 16px;
+  --g-step: calc(var(--g-fw) + var(--g-bw) + var(--g-gap) * 2);
+  --g-front: 22px;       /* front stones stand on this line (from the bottom) */
+  --g-back: 112px;       /* back stones stand on this line */
+  --g-stone: #6d6779;
+  --g-stone-hi: #8b8597;
+  --g-stone-lo: #3d3847;
+}
 .hv-grave-scene {
   position: relative;
-  height: 268px;
+  height: var(--g-h);
   border-radius: 18px;
   overflow: hidden;
   isolation: isolate;
+  contain: layout paint;
   background:
-    radial-gradient(1.5px 1.5px at 8% 14%, rgba(243, 236, 223, 0.7), transparent),
-    radial-gradient(1px 1px at 30% 46%, rgba(243, 236, 223, 0.5), transparent),
-    radial-gradient(1.5px 1.5px at 46% 10%, rgba(243, 236, 223, 0.55), transparent),
-    radial-gradient(1px 1px at 64% 24%, rgba(243, 236, 223, 0.45), transparent),
-    radial-gradient(1px 1px at 92% 36%, rgba(243, 236, 223, 0.5), transparent),
-    linear-gradient(180deg, #07040d 0%, #150b26 48%, #24133d 74%, #170c27 100%);
-  border: 1px solid rgba(203, 182, 255, 0.08);
+    radial-gradient(1.5px 1.5px at 8% 12%, rgba(243, 236, 223, 0.75), transparent),
+    radial-gradient(1px 1px at 22% 30%, rgba(243, 236, 223, 0.5), transparent),
+    radial-gradient(1.5px 1.5px at 41% 8%, rgba(243, 236, 223, 0.6), transparent),
+    radial-gradient(1px 1px at 57% 22%, rgba(243, 236, 223, 0.45), transparent),
+    radial-gradient(1px 1px at 66% 6%, rgba(243, 236, 223, 0.55), transparent),
+    radial-gradient(1px 1px at 93% 40%, rgba(243, 236, 223, 0.4), transparent),
+    radial-gradient(80% 60% at 82% 6%, rgba(126, 92, 196, 0.32), transparent 60%),
+    linear-gradient(180deg, #06030c 0%, #110920 38%, #23153a 62%, #1a0f2b 100%);
+  box-shadow: inset 0 0 0 1px rgba(203, 182, 255, 0.07);
 }
-.hv-grave-moon {
+/* the moon, with a soft halo (static) */
+.hv-g-moon {
   position: absolute;
-  top: 18px;
-  right: 26px;
-  width: 44px;
-  height: 44px;
+  top: 22px;
+  right: 9%;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 38%, #fffaf0 0%, #efe4cc 55%, #d6c7e9 100%);
-  box-shadow: 0 0 36px 6px rgba(239, 228, 204, 0.22), 0 0 110px 34px rgba(164, 91, 255, 0.2);
-}
-.hv-grave-note {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  right: 90px;
-  color: rgba(203, 182, 255, 0.75);
-  font-size: 12px;
-  font-weight: 500;
-}
-.hv-grave-mist {
-  position: absolute;
-  left: -40%;
-  width: 180%;
-  pointer-events: none;
   background:
-    radial-gradient(22% 55% at 18% 55%, rgba(203, 182, 255, 0.16), transparent 70%),
-    radial-gradient(26% 50% at 52% 45%, rgba(203, 182, 255, 0.12), transparent 70%),
-    radial-gradient(20% 60% at 84% 55%, rgba(203, 182, 255, 0.15), transparent 70%);
+    radial-gradient(circle at 34% 40%, rgba(160, 146, 170, 0.35) 0 5px, transparent 6px),
+    radial-gradient(circle at 62% 64%, rgba(160, 146, 170, 0.3) 0 4px, transparent 5px),
+    radial-gradient(circle at 58% 30%, rgba(160, 146, 170, 0.22) 0 3px, transparent 4px),
+    radial-gradient(circle at 40% 36%, #fffbf2 0%, #f1e8d4 55%, #d9cbe6 100%);
+  box-shadow:
+    0 0 18px 4px rgba(250, 240, 220, 0.35),
+    0 0 70px 26px rgba(214, 196, 255, 0.16),
+    0 0 160px 70px rgba(150, 100, 240, 0.12);
 }
-.hv-grave-mist--back { bottom: 92px; height: 90px; opacity: 0.8; }
-.hv-grave-mist--front { bottom: -14px; height: 80px; z-index: 2; }
-.hv-grave.is-live .hv-grave-mist--back { animation: hv-mist 36s ease-in-out infinite alternate; }
-.hv-grave.is-live .hv-grave-mist--front { animation: hv-mist 28s ease-in-out -9s infinite alternate-reverse; }
-@keyframes hv-mist {
-  from { transform: translate3d(-8%, 0, 0); }
-  to { transform: translate3d(8%, 0, 0); }
-}
-.hv-grave-ground {
+/* scenery layers: absolutely placed from the left, made wide enough for the trip by graveyard.component.ts */
+.hv-g-layer {
   position: absolute;
-  left: -10%;
-  right: -10%;
-  bottom: 0;
-  height: 40px;
-  border-radius: 50% 50% 0 0 / 22px 22px 0 0;
-  background: linear-gradient(180deg, #1d1130, #0b0613);
-  box-shadow: 0 -1px 0 rgba(203, 182, 255, 0.12);
+  left: 0;
+  width: 100%;
+  pointer-events: none;
 }
-.hv-grave-row {
+.hv-grave.is-live .hv-g-layer { will-change: transform; } /* own layers only while the graveyard is on screen */
+.hv-g-trees {
+  bottom: calc(var(--g-back) - 8px);
+  height: 220px;
+  background: url(/theme/graveyard/trees.svg) 0 100% / auto 100% repeat-x;
+  opacity: 0.95;
+}
+.hv-g-fence {
+  bottom: calc(var(--g-back) - 6px);
+  height: 46px;
+  background: url(/theme/graveyard/fence.svg) 0 100% / auto 100% repeat-x;
+  opacity: 0.92;
+}
+/* fog: wide soft bands; the inner band drifts (only on screen), the outer one follows the scroll (parallax) */
+.hv-g-fogwrap { overflow: visible; }
+.hv-g-fog {
+  position: absolute;
+  inset: 0 -30%;
+  background:
+    radial-gradient(18% 60% at 10% 60%, rgba(214, 200, 240, 0.2), transparent 70%),
+    radial-gradient(22% 55% at 34% 50%, rgba(214, 200, 240, 0.15), transparent 70%),
+    radial-gradient(16% 65% at 58% 62%, rgba(214, 200, 240, 0.19), transparent 70%),
+    radial-gradient(24% 50% at 84% 52%, rgba(214, 200, 240, 0.15), transparent 70%);
+  background-size: 900px 100%;
+  background-repeat: repeat-x;
+}
+.hv-g-fogwrap--back { bottom: calc(var(--g-back) - 30px); height: 90px; z-index: 0; }
+.hv-g-fogwrap--front { bottom: -18px; height: 72px; z-index: 3; opacity: 0.75; }
+.hv-grave.is-live .hv-g-fogwrap--back .hv-g-fog { animation: hv-fog 34s ease-in-out infinite alternate; }
+.hv-grave.is-live .hv-g-fogwrap--front .hv-g-fog { animation: hv-fog 26s ease-in-out -11s infinite alternate-reverse; }
+@keyframes hv-fog {
+  from { transform: translate3d(-90px, 0, 0); }
+  to { transform: translate3d(90px, 0, 0); }
+}
+/* two crows crossing the sky now and then (only on screen) */
+.hv-g-crows {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  width: 100%;
+  height: 40px;
+  pointer-events: none;
+  transform: translate3d(-12%, 0, 0);
+}
+.hv-g-crows img { position: absolute; width: 22px; opacity: 0.9; }
+.hv-g-crows img:nth-child(2) { left: 34px; top: 14px; width: 16px; }
+.hv-grave.is-live .hv-g-crows { animation: hv-crows 38s linear infinite; }
+.hv-grave.is-live .hv-g-crows img { animation: hv-flap 0.7s ease-in-out infinite alternate; }
+.hv-grave.is-live .hv-g-crows img:nth-child(2) { animation-delay: -0.35s; }
+@keyframes hv-crows {
+  0% { transform: translate3d(-12%, 10px, 0); }
+  45% { transform: translate3d(112%, -12px, 0); }
+  100% { transform: translate3d(112%, -12px, 0); }
+}
+@keyframes hv-flap { to { transform: scaleY(0.45); } }
+
+/* ---------- the yard: a native sideways scroller; ground + stones scroll with it ---------- */
+.hv-g-yard {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  outline: none;
+}
+.hv-g-yard::-webkit-scrollbar { display: none; }
+.hv-g-plot {
+  position: relative;
+  height: 100%;
+  width: calc(var(--g-pad) * 2 + var(--cols) * var(--g-step));
+  min-width: 100%;
+}
+/* earth: a darker, farther ground line for the back row; the near one for the front row */
+.hv-g-earth {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 22px;
-  z-index: 1;
-  display: flex;
-  align-items: flex-end;
-  gap: 14px;
-  padding: 0 16px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x proximity;
-  scroll-padding: 0 16px;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
+  bottom: 0;
+  pointer-events: none;
 }
-.hv-grave-row::-webkit-scrollbar { display: none; }
+.hv-g-earth--back {
+  height: calc(var(--g-back) + 4px);
+  background:
+    radial-gradient(60% 30% at 50% 0%, rgba(40, 52, 46, 0.55), transparent 80%),
+    linear-gradient(180deg, #121a18 0, #0f1213 22px, #120c1a 100%);
+  border-radius: 40% 60% 0 0 / 10px 14px 0 0;
+}
+.hv-g-earth--front {
+  z-index: 3;
+  height: calc(var(--g-front) + 6px);
+  background: linear-gradient(180deg, #19221e 0, #120f17 12px, #0b0711 100%);
+}
+.hv-g-grass {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  background-repeat: repeat-x;
+}
+.hv-g-grass--back {
+  z-index: 2;
+  bottom: calc(var(--g-back) - 6px);
+  height: 18px;
+  background-image: url(/theme/graveyard/grass-back.svg);
+  background-size: 240px 18px;
+}
+.hv-g-grass--front {
+  z-index: 5;
+  bottom: calc(var(--g-front) - 8px);
+  height: 26px;
+  background-image: url(/theme/graveyard/grass-front.svg);
+  background-size: 240px 26px;
+}
+/* low mist between the two rows (drifts only on screen) */
+.hv-g-mist {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  bottom: calc(var(--g-back) - 36px);
+  height: 64px;
+  pointer-events: none;
+  background:
+    radial-gradient(14% 50% at 20% 60%, rgba(214, 200, 240, 0.14), transparent 70%),
+    radial-gradient(18% 45% at 60% 55%, rgba(214, 200, 240, 0.12), transparent 70%);
+  background-size: 700px 100%;
+}
+.hv-grave.is-live .hv-g-mist { animation: hv-fog 40s ease-in-out -6s infinite alternate; }
+
+/* ---------- headstones ---------- */
 .hv-stone {
-  position: relative;
-  flex: 0 0 106px;
-  height: 152px;
-  scroll-snap-align: start;
+  --w: var(--g-fw);
+  --h: 168px;
+  --medal: calc(var(--w) * 0.5);
+  --top: 0.3;            /* where the medal's centre sits, share of the height */
+  position: absolute;
+  z-index: 4;
+  left: calc(var(--g-pad) + var(--col) * var(--g-step));
+  bottom: calc(var(--g-front) - 4px);
+  width: var(--w);
+  height: var(--h);
+  -webkit-touch-callout: none;
+  user-select: none;
 }
-/* a slightly uneven row, like a real old graveyard */
-.hv-stone:nth-child(3n + 2) { height: 142px; }
-.hv-stone:nth-child(3n) { height: 158px; }
+.App__section-grid-item.hv-stone { position: absolute; padding: 0; border-radius: 0; background: none; }
+.App__section-grid-item.hv-stone:hover { background: none; }
+.hv-stone.is-back {
+  --w: var(--g-bw);
+  --h: 128px;
+  z-index: 1;
+  left: calc(var(--g-pad) + var(--col) * var(--g-step) + var(--g-fw) + var(--g-gap));
+  bottom: calc(var(--g-back) - 3px);
+  /* farther = darker: the stone's own colours (no filter: 15 filtered stones were 15 extra render surfaces) */
+  --g-stone: #4c4857;
+  --g-stone-hi: #5f5a6b;
+  --g-stone-lo: #2e2a36;
+}
+.hv-stone.is-back .hv-stone-medal { background: linear-gradient(150deg, #6c6778, #34303d 60%, #26222d); }
+.hv-stone.is-back .hv-stone-medal img { filter: grayscale(0.75) sepia(0.2) brightness(0.6) contrast(1.05); }
+.hv-stone.is-back .hv-stone-face { padding-bottom: 16px; color: rgba(18, 13, 24, 0.95); }
+.hv-stone--round { --h: 166px; }
+.hv-stone--arch { --h: 178px; --top: 0.32; }
+.hv-stone--slab { --h: 156px; --top: 0.25; }
+.hv-stone--broken { --h: 150px; --top: 0.33; }
+.hv-stone--cross { --h: 204px; --top: 0.23; }
+.hv-stone--obelisk { --h: 212px; --top: 0.3; --medal: calc(var(--w) * 0.4); }
+.hv-stone.is-back.hv-stone--round { --h: 126px; }
+.hv-stone.is-back.hv-stone--arch { --h: 136px; }
+.hv-stone.is-back.hv-stone--slab { --h: 118px; }
+.hv-stone.is-back.hv-stone--broken { --h: 114px; }
+.hv-stone.is-back.hv-stone--cross { --h: 156px; }
+.hv-stone.is-back.hv-stone--obelisk { --h: 164px; }
+
 .hv-stone-face {
-  width: 100%;
-  height: 100%;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 16px 8px 10px;
-  border-radius: 53px 53px 6px 6px / 46px 46px 6px 6px;
-  color: #ddd2ea;
+  width: 100%;
+  height: 100%;
+  padding: 0 7px 22px; /* the last line clears the grass at the stone's foot */
+  color: rgba(26, 20, 34, 0.86);
   text-align: center;
-  background: linear-gradient(160deg, #4b3f60 0%, #2d243c 55%, #1f182b 100%);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.09),
-    inset 0 -14px 20px rgba(0, 0, 0, 0.35),
-    0 10px 16px -6px rgba(0, 0, 0, 0.7);
   transition: transform 0.25s ease;
 }
-.hv-stone-face:hover,
-.hv-stone-face:focus-visible { transform: translateY(-5px); outline: none; }
-.hv-stone-face:active { transform: translateY(-2px) scale(0.98); }
-.hv-stone-photo {
-  flex: 0 0 auto;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  overflow: hidden;
-  box-shadow: 0 0 0 2px rgba(203, 182, 255, 0.22), 0 2px 6px rgba(0, 0, 0, 0.6);
+.hv-stone-face:focus-visible { outline: none; }
+.hv-stone-face:focus-visible .hv-stone-rock { outline: 2px solid var(--hv-lilac); outline-offset: 3px; }
+@media (hover: hover) {
+  .hv-stone-face:hover { transform: translate3d(0, -4px, 0); }
 }
-.hv-stone-photo img {
+.hv-stone-face:active { transform: translate3d(0, -2px, 0) scale(0.985); }
+/* the weathered stone: moonlit from the right, grain + stains (stone-grain.svg), lichen, moss at the foot */
+.hv-stone-rock {
+  position: absolute;
+  inset: 0;
+  border-radius: 50% 50% 6px 6px / 32% 32% 6px 6px;
+  background:
+    radial-gradient(60% 18% at 40% 100%, rgba(58, 84, 60, 0.6), transparent 80%),
+    radial-gradient(14% 7% at 72% 34%, rgba(176, 170, 120, 0.2), transparent 70%),
+    radial-gradient(10% 6% at 22% 58%, rgba(176, 170, 120, 0.16), transparent 70%),
+    radial-gradient(9% 5% at 80% 74%, rgba(120, 150, 110, 0.18), transparent 70%),
+    url(/theme/graveyard/stone-grain.svg) 0 0 / 180px 180px,
+    linear-gradient(98deg, var(--g-stone-lo) 0%, var(--g-stone) 38%, var(--g-stone-hi) 72%, var(--g-stone) 100%);
+  box-shadow:
+    inset 2px 0 3px rgba(255, 255, 255, 0.07),
+    inset -3px 0 6px rgba(0, 0, 0, 0.32),
+    inset 0 -26px 26px -10px rgba(10, 8, 16, 0.6);
+}
+/* shapes */
+.hv-stone--arch .hv-stone-rock {
+  border-radius: 4px;
+  clip-path: polygon(0 100%, 0 28%, 6% 17%, 18% 8%, 34% 2.5%, 50% 0, 66% 2.5%, 82% 8%, 94% 17%, 100% 28%, 100% 100%);
+}
+.hv-stone--slab .hv-stone-rock {
+  border-radius: 3px;
+  clip-path: polygon(0 100%, 0 9%, 5% 5%, 5% 0, 95% 0, 95% 5%, 100% 9%, 100% 100%);
+}
+/* a slab with a moulded top edge */
+.hv-stone--slab .hv-stone-rock::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8%;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.hv-stone--broken .hv-stone-rock {
+  clip-path: polygon(0 100%, 0 22%, 6% 11%, 16% 4%, 30% 0.5%, 44% 0, 50% 9%, 56% 5%, 62% 17%, 70% 13%, 77% 26%, 86% 22%, 93% 33%, 100% 38%, 100% 100%);
+}
+/* …a crack running down from the break, and the broken-off piece lying in the grass */
+.hv-stone--broken .hv-stone-rock::after {
+  content: '';
+  position: absolute;
+  left: 58%;
+  top: 9%;
+  width: 2px;
+  height: 30%;
+  background: linear-gradient(180deg, rgba(10, 6, 16, 0.7), transparent);
+  transform: rotate(14deg);
+  transform-origin: top;
+}
+.hv-stone--broken::after {
+  content: '';
+  position: absolute;
+  right: -18px;
+  bottom: -2px;
+  width: 30px;
+  height: 14px;
+  background: linear-gradient(98deg, var(--g-stone-lo), var(--g-stone));
+  clip-path: polygon(0 100%, 12% 20%, 40% 0, 62% 30%, 86% 12%, 100% 100%);
+  transform: rotate(-8deg);
+}
+.hv-stone--cross .hv-stone-rock {
+  border-radius: 0;
+  clip-path: polygon(38% 0, 62% 0, 62% 14%, 88% 14%, 88% 32%, 62% 32%, 62% 56%, 94% 56%, 100% 60%, 100% 100%, 0 100%, 0 60%, 6% 56%, 38% 56%, 38% 32%, 12% 32%, 12% 14%, 38% 14%);
+}
+.hv-stone--obelisk .hv-stone-rock {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 63% 7%, 69% 60%, 92% 60%, 100% 64%, 100% 100%, 0 100%, 0 64%, 8% 60%, 31% 60%, 37% 7%);
+}
+/* the cover: a medallion set into the stone (a stone ring, slightly sunk), faded until it plays */
+.hv-stone-medal {
+  flex: 0 0 auto;
+  position: relative;
+  width: var(--medal);
+  height: var(--medal);
+  margin-top: calc(var(--h) * var(--top) - var(--medal) / 2);
+  padding: 3px;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #9a94a6, #4a4555 60%, #36313f);
+  box-shadow: 0 0 0 1px rgba(10, 6, 16, 0.45), 0 2px 3px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+.hv-stone-medal img {
   display: block;
   width: 100%;
   height: 100%;
+  border-radius: 50%;
   object-fit: cover;
-  filter: grayscale(0.9) brightness(0.85) contrast(1.05);
+  filter: grayscale(0.7) sepia(0.25) brightness(0.82) contrast(1.05);
+  transition: filter 0.3s;
 }
+/* carved letters: dark cut with a light lower edge */
+.hv-stone-text {
+  position: relative; /* above the rock */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  margin-top: 7px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.2), 0 -1px 0 rgba(0, 0, 0, 0.18);
+}
+.hv-stone--cross .hv-stone-text,
+.hv-stone--obelisk .hv-stone-text { margin-top: auto; }
 .hv-stone-title {
-  margin-top: 4px;
-  font-size: 12px;
+  max-width: 100%;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11.5px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+  overflow-wrap: anywhere;
 }
 .hv-stone-sub {
   max-width: 100%;
+  font-family: Georgia, 'Times New Roman', serif;
   font-size: 10.5px;
-  opacity: 0.62;
+  font-style: italic;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: rgba(26, 20, 34, 0.74);
 }
+.hv-stone-epitaph {
+  margin-top: 2px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(26, 20, 34, 0.55);
+  white-space: nowrap;
+}
+.hv-stone.is-back .hv-stone-title { font-size: 10px; }
+.hv-stone.is-back .hv-stone-sub { font-size: 9px; }
+.hv-stone.is-back .hv-stone-epitaph { display: none; }
+/* ⋮: only on hover / keyboard focus (touch: long-press opens the menu) */
 .hv-stone-more {
   position: absolute;
-  top: 0;
-  left: 50%;
-  margin-left: -16px;
-  width: 32px;
-  height: 18px;
+  top: calc(var(--h) * var(--top) - var(--medal) / 2 - 4px);
+  right: 0;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
-  color: rgba(221, 210, 234, 0.55);
-  font-size: 13px;
+  border-radius: 50%;
+  color: var(--hv-bone);
+  font-size: 12px;
+  background: rgba(13, 7, 20, 0.72);
+  opacity: 0;
+  transition: opacity 0.15s;
 }
-.hv-stone.is-now .hv-stone-face { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.09), 0 0 0 1.5px rgba(164, 91, 255, 0.8), 0 0 26px rgba(164, 91, 255, 0.5); }
-.hv-stone.is-now .hv-stone-photo img { filter: none; }
+.hv-stone:hover .hv-stone-more,
+.hv-stone:focus-within .hv-stone-more { opacity: 1; }
+@media (hover: none) {
+  .hv-stone-more { display: none; }
+}
+/* the playing song: its medallion in colour and a candle-light glow around the stone */
+.hv-stone.is-now { filter: drop-shadow(0 0 12px rgba(190, 140, 255, 0.55)); }
+.hv-stone.is-now .hv-stone-medal img,
+.hv-stone-face:hover .hv-stone-medal img,
+.hv-stone-face:focus-visible .hv-stone-medal img { filter: none; }
+.hv-marker { display: none !important; }
+
+/* ‹ › along the yard (mouse; hidden on touch screens and at the ends) */
+.hv-g-nav {
+  position: absolute;
+  z-index: 6;
+  top: 42%;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--hv-bone);
+  background: rgba(13, 7, 20, 0.72);
+  box-shadow: 0 0 0 1px rgba(203, 182, 255, 0.18);
+  transition: opacity 0.2s;
+}
+.hv-g-nav--prev { left: 10px; }
+.hv-g-nav--next { right: 10px; }
+.hv-grave-scene.is-at-start .hv-g-nav--prev,
+.hv-grave-scene.is-at-end .hv-g-nav--next { opacity: 0; pointer-events: none; }
+@media (hover: none) {
+  .hv-g-nav { display: none; }
+}
 
 /* ==========================================================================================================
    Dig through time (time-dial.component.ts): one canvas + a DOM centre disc
@@ -692,16 +989,26 @@ body.is-playing .hv-chart.is-live.is-seen .hv-bar.is-now .hv-bar-fill { animatio
   .hv-flow-caption { margin-top: -10px; }
   .hv-chart { --stage: 170px; --cap: 52px; --fill: 18px; padding: 18px 20px 8px; }
   .hv-chart-bars { gap: 14px; }
-  .hv-cloud-sky { height: 330px; }
-  .hv-grave { margin-top: 8px; }
+  .hv-cloud-sky { height: 400px; }
+  .hv-grave { margin-top: 8px; --g-h: 372px; --g-pad: 56px; --g-fw: 128px; --g-bw: 100px; --g-gap: 22px; --g-front: 26px; --g-back: 128px; }
   .hv-grave-head h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
-  .hv-grave-scene { height: 290px; }
-  .hv-stone { flex-basis: 124px; height: 170px; }
-  .hv-stone:nth-child(3n + 2) { height: 160px; }
-  .hv-stone:nth-child(3n) { height: 178px; }
-  .hv-stone-photo { width: 62px; height: 62px; }
-  .hv-stone-title { font-size: 13px; }
-  .hv-grave-row { gap: 22px; padding: 0 28px; justify-content: safe center; }
+  .hv-stone { --h: 186px; }
+  .hv-stone--round { --h: 184px; }
+  .hv-stone--arch { --h: 196px; }
+  .hv-stone--slab { --h: 172px; }
+  .hv-stone--broken { --h: 166px; }
+  .hv-stone--cross { --h: 226px; }
+  .hv-stone--obelisk { --h: 234px; }
+  .hv-stone.is-back.hv-stone--round { --h: 140px; }
+  .hv-stone.is-back.hv-stone--arch { --h: 150px; }
+  .hv-stone.is-back.hv-stone--slab { --h: 132px; }
+  .hv-stone.is-back.hv-stone--broken { --h: 128px; }
+  .hv-stone.is-back.hv-stone--cross { --h: 172px; }
+  .hv-stone.is-back.hv-stone--obelisk { --h: 180px; }
+  .hv-stone-title { font-size: 12.5px; }
+  .hv-stone.is-back .hv-stone-title { font-size: 11px; }
+  .hv-g-trees { height: 250px; }
+  .hv-g-moon { width: 54px; height: 54px; top: 26px; }
 }
 @media (max-width: 768px) {
   .hv-flow { --fw: 168px; margin: 0 -14px; }
@@ -709,12 +1016,30 @@ body.is-playing .hv-chart.is-live.is-seen .hv-bar.is-now .hv-bar-fill { animatio
   .hv-chart { --stage: 128px; --cap: 30px; --fill: 10px; padding: 12px 10px 4px; }
   .hv-chart-bars { gap: 4px; }
   .hv-chart .hv-caption { padding: 0 4px; }
-  .hv-cloud-sky { height: 270px; }
+  .hv-cloud-sky { height: 400px; }
   .hv-grave-head { margin-bottom: 8px; }
   .hv-grave-avatar { width: 30px; height: 30px; box-shadow: 0 0 0 1.5px rgba(164, 91, 255, 0.55), 0 0 10px rgba(140, 30, 255, 0.35); }
   .hv-overline { font-size: 10.5px; }
   .hv-grave-head h2 { font-size: 19px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
-  .hv-grave-row { margin: 0; }
+  .hv-grave-playall { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
+  .hv-grave { --g-h: 320px; --g-pad: 16px; --g-fw: 98px; --g-bw: 76px; --g-gap: 12px; --g-front: 20px; --g-back: 104px; }
+  .hv-stone--round { --h: 150px; }
+  .hv-stone--arch { --h: 160px; }
+  .hv-stone--slab { --h: 142px; }
+  .hv-stone--broken { --h: 136px; }
+  .hv-stone--cross { --h: 180px; }
+  .hv-stone--obelisk { --h: 188px; }
+  .hv-stone.is-back.hv-stone--round { --h: 112px; }
+  .hv-stone.is-back.hv-stone--arch { --h: 120px; }
+  .hv-stone.is-back.hv-stone--slab { --h: 106px; }
+  .hv-stone.is-back.hv-stone--broken { --h: 102px; }
+  .hv-stone.is-back.hv-stone--cross { --h: 136px; }
+  .hv-stone.is-back.hv-stone--obelisk { --h: 144px; }
+  .hv-stone-title { font-size: 10.5px; }
+  .hv-stone-sub { font-size: 9.5px; }
+  .hv-stone.is-back .hv-stone-title { font-size: 9px; }
+  .hv-stone.is-back .hv-stone-sub { font-size: 8.5px; }
+  .hv-g-trees { height: 196px; }
 }
 
 /* ---------- long home sections: let the browser skip the ones far off screen ----------
@@ -733,9 +1058,13 @@ body.is-playing .hv-chart.is-live.is-seen .hv-bar.is-now .hv-bar-fill { animatio
   .hv-flow-item.is-focus { animation: none !important; transform: none; opacity: 1; transition: none; }
   .hv-flow.is-live .hv-flow-item.is-focus .hv-flow-card,
   .hv-cloud.is-live .hv-orb,
-  .hv-grave.is-live .hv-grave-mist,
+  .hv-grave.is-live .hv-g-fog,
+  .hv-grave.is-live .hv-g-mist,
+  .hv-grave.is-live .hv-g-crows,
+  .hv-grave.is-live .hv-g-crows img,
   body.is-playing .hv-chart.is-live .hv-bar.is-now .hv-bar-fill { animation: none; }
   .hv-bar-fill,
   .hv-bar-cap,
-  .hv-stone-face { transition: none; }
+  .hv-stone-face,
+  .hv-stone-medal img { transition: none; }
 }

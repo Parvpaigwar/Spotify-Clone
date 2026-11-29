@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "_readme": "Marrow remote client recipe (frontend/src/app/core/device/remote-recipe.ts). Phones fetch it from the main branch at launch and every 6 h. Edit client versions / order here when playback breaks; validate with: cd frontend && node test/resilience.mjs",
+  "updated": "2026-11-29",
+  "minAppVersion": "0.0.0",
+  "killSwitch": false,
+  "message": "",
+  "catalog": {
+    "context": {
+      "clientName": "WEB_REMIX",
+      "clientVersion": "1.20260304.03.00"
+    },
+    "xClientName": 67,
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+    "base": "https://music.youtube.com/youtubei/v1/",
+    "origin": "https://music.youtube.com",
+    "referer": "https://music.youtube.com/",
+    "withGl": true
+  },
+  "playerClients": [
+    {
+      "context": {
+        "clientName": "VISIONOS",
+        "clientVersion": "1.02",
+        "deviceMake": "Apple",
+        "deviceModel": "RealityDevice17,1",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+        "osName": "visionOS",
+        "osVersion": "26.5.23O471"
+      },
+      "xClientName": 101,
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+      "base": "https://www.youtube.com/youtubei/v1/",
+      "origin": null,
+      "referer": null,
+      "withGl": false
+    },
+    {
+      "context": {
+        "clientName": "IOS_PRODUCER",
+        "clientVersion": "0.147.945",
+        "deviceMake": "Apple",
+        "deviceModel": "iPhone16,2",
+        "userAgent": "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        "osName": "iPhone",
+        "osVersion": "18.3.2.22D82"
+      },
+      "xClientName": 92,
+      "userAgent": "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+      "base": "https://www.youtube.com/youtubei/v1/",
+      "origin": null,
+      "referer": null,
+      "withGl": false
+    }
+  ],
+  "hl": "en",
+  "gl": "IN",
+  "visitorUrl": "https://music.youtube.com/sw.js_data",
+  "visitorTtlS": 21600,
+  "requestTimeoutMs": 15000
+}

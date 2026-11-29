@@ -1,12 +1,13 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import { SongData } from '../../core/models';
 import { StorageService } from '../../core/storage.service';
 import { TasteService } from '../../core/taste.service';
 import { LibraryActionsService } from '../library-actions.service';
+import type { CloudEntry } from './home-viz.service';
 import { VizBase } from './viz-base';
 
-/** Cap on floating covers (each one is a composited layer while it drifts). */
-const MAX_ORBS = 24;
+/** Covers drawn in the cloud (each one is a composited layer while it drifts); the rest stay hidden markers. */
+const MAX_ORBS = 28;
 
 interface Orb {
   song: SongData;
@@ -16,26 +17,30 @@ interface Orb {
   y: number;
 }
 
-// Song cloud (home, one of Marrow's own rows; phone + desktop): the row's covers float as round "souls", bigger =
-// more yours (taste score of the artist + genre, played before, liked). Laid out once per width (a golden-angle
-// spiral from the middle, biggest first, no overlaps) and then only drift a few pixels on their own slow loops
-// (transform only, ≤ 24 covers, paused off screen, still with reduced motion). Tap = play and pick for the
-// caption (▶ + ⋮); the biggest is picked first. Each soul is a song card for autoplay.
+// Song cloud "Your top bones" (home; phone + desktop): Marrow's five own rows merged into one cloud
+// (home-viz.service.ts cloudSongs). The top MAX_ORBS by how much each song is "yours" (taste score of the artist +
+// genre, how recently it was played, liked, its rank in its row) float as round covers, bigger = more yours.
+// Laid out once per size (biggest in the middle, along a golden-angle spiral over the whole box, no overlaps), then
+// they only drift a few pixels on slow transform loops (paused off screen / with reduced motion).
+// Tap = play (and show it in the caption); long-press, right-click or the caption's ⋮ = song menu.
+// Every merged song is an autoplay marker (.App__section-grid-item[data-song-id]): the covers in score order, then
+// the ones without a cover as hidden markers, so "next song" still reaches all of Marrow's own songs.
 @Component({
   selector: 'div[app-song-cloud]',
   host: { class: 'songRow hv-cloud' },
   template: `
     <div class="hv-cloud-sky">
-      <span class="hv-cloud-note" aria-hidden="true">Bigger = more yours</span>
       @for (o of orbs(); track o.song.id; let i = $index) {
         <div class="App__section-grid-item hv-orb" [attr.data-song-id]="o.song.id" [class.is-pick]="pick() === o.song.id" [class.is-now]="nowId() === '' + o.song.id"
+          [class.is-big]="o.weight > 0.72"
           [style.left.px]="o.x" [style.top.px]="o.y" [style.width.px]="o.size" [style.height.px]="o.size" [style.--i]="i" [style.--w]="o.weight"
           role="button" tabindex="0" [attr.aria-label]="'Play ' + o.song.name + ' by ' + o.song.singer" [title]="o.song.name + ' · ' + o.song.singer"
-          (click)="tap(o.song)" (keydown.enter)="tap(o.song)" (contextmenu)="openMenu($event, o.song)">
-          <img [src]="img(o.song.image)" alt="" loading="lazy" decoding="async" [width]="o.size" [height]="o.size" />
+          (click)="tap(o.song, $event)" (keydown.enter)="tap(o.song)" (contextmenu)="openMenu($event, o.song)" (pointerdown)="pressStart($event, o.song)">
+          <img [src]="img(o.song.image)" alt="" loading="lazy" decoding="async" [width]="o.size" [height]="o.size" draggable="false" />
         </div>
       }
     </div>
+    @for (s of rest(); track s.id) {<span class="App__section-grid-item hv-marker" [attr.data-song-id]="s.id" aria-hidden="true"></span>}
     @if (current(); as c) {
       <div class="hv-caption">
         <button type="button" class="hv-caption-play" [attr.aria-label]="'Play ' + c.name" (click)="play(c)"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
@@ -50,21 +55,19 @@ export class SongCloudComponent extends VizBase {
   private readonly store = inject(StorageService);
   private readonly actions = inject(LibraryActionsService);
 
-  readonly songs = input.required<SongData[]>();
+  readonly songs = input.required<CloudEntry[]>();
   private readonly box = signal({ w: 0, h: 0 });
   protected readonly pick = signal<SongData['id'] | null>(null);
 
-  /** How much each song is "yours": taste (artist + genre), how recently it was played, liked. Scaled to 0..1. */
-  private readonly weighted = computed(() => {
+  /** Every merged song with how much it is "yours" (0..1), most yours first. */
+  readonly ranked = computed(() => {
     const history = this.store.getPlaysongData().map(String);
-    const raw = this.songs()
-      .slice(0, MAX_ORBS)
-      .map((song) => {
-        const at = history.lastIndexOf(String(song.id));
-        const recency = at < 0 ? 0 : 1 + at / Math.max(1, history.length); // 1..2, newer = more
-        const liked = this.actions.isLiked(song.id) ? 2 : 0;
-        return { song, raw: this.taste.tasteScore({ songSinger: song.singer, genre: song.genre }) + recency * 1.5 + liked };
-      });
+    const raw = this.songs().map(({ song, rank }) => {
+      const at = history.lastIndexOf(String(song.id));
+      const recency = at < 0 ? 0 : 1 + at / Math.max(1, history.length); // 1..2, newer = more
+      const liked = this.actions.isLiked(song.id) ? 2 : 0;
+      return { song, raw: this.taste.tasteScore({ songSinger: song.singer, genre: song.genre }) + recency * 1.5 + liked + rank * 0.6 };
+    });
     const max = Math.max(...raw.map((r) => r.raw), 0);
     const min = Math.min(...raw.map((r) => r.raw), 0);
     return raw
@@ -72,11 +75,16 @@ export class SongCloudComponent extends VizBase {
       .sort((a, b) => b.weight - a.weight);
   });
 
-  /** Not measured yet (e.g. a row the browser skips while far off screen, content-visibility): lay out for a
-   *  phone-sized box, so the songs (autoplay markers) are there from the start; the real size re-lays it out. */
+  /** Not measured yet (e.g. a section the browser skips while far off screen): lay out for a phone-sized box, so
+   *  the songs (autoplay markers) are there from the start; the real size re-lays it out. */
   protected readonly orbs = computed<Orb[]>(() => {
     const box = this.box();
-    return layout(this.weighted(), box.w && box.h ? box : { w: 360, h: 270 });
+    return layout(this.ranked().slice(0, MAX_ORBS), box.w && box.h ? box : { w: 360, h: 380 });
+  });
+  /** Merged songs without a cover in the cloud: hidden markers (autoplay). */
+  protected readonly rest = computed(() => {
+    const shown = new Set(this.orbs().map((o) => String(o.song.id)));
+    return this.ranked().filter((r) => !shown.has(String(r.song.id))).map((r) => r.song);
   });
   protected readonly current = computed(() => {
     const id = this.pick();
@@ -101,43 +109,56 @@ export class SongCloudComponent extends VizBase {
     });
   }
 
-  protected tap(song: SongData): void {
+  protected tap(song: SongData, event?: Event): void {
+    if (this.wasLongPress(event)) return;
     this.pick.set(song.id);
     this.play(song);
   }
 }
 
-/** Biggest first from the middle outwards along a golden-angle spiral; each cover takes the first free spot. */
+/** Covers sized by weight so together they fill about half of the box, biggest first from the middle outwards
+ *  along a golden-angle spiral that covers the whole (elliptical) box; each takes the first free spot. Too tight
+ *  → everything a bit smaller and again. */
 function layout(items: { song: SongData; weight: number }[], { w, h }: { w: number; h: number }): Orb[] {
   if (!w || !h || !items.length) return [];
-  const maxSize = Math.max(84, Math.min(150, w * 0.27, h * 0.5));
-  const minSize = maxSize * 0.46;
-  const gap = 8;
-  for (let shrink = 1; shrink > 0.5; shrink -= 0.08) {
+  const gap = w < 500 ? 10 : 14; // > twice the drift, so drifting covers never touch
+  const f = items.map(({ weight }) => 0.42 + 0.58 * Math.pow(weight, 0.9));
+  const sumSq = f.reduce((a, v) => a + v * v, 0);
+  let big = Math.min(w < 500 ? 120 : 170, h * 0.46, Math.sqrt((0.5 * w * h) / ((Math.PI / 4) * sumSq)));
+  const SPOTS = 2400;
+  for (let tries = 0; tries < 14; tries++, big *= 0.94) {
     const placed: Orb[] = [];
     let ok = true;
-    for (const { song, weight } of items) {
-      const size = Math.round((minSize + (maxSize - minSize) * Math.pow(weight, 0.8)) * shrink);
+    for (let n = 0; n < items.length; n++) {
+      const size = Math.round(big * f[n]);
       const r = size / 2;
       let spot: { x: number; y: number } | null = null;
-      for (let k = 0; k < 900 && !spot; k++) {
-        const angle = k * 2.39996; // golden angle
-        const dist = 3.2 * Math.sqrt(k) * 6;
-        const cx = w / 2 + Math.cos(angle) * dist * (w / h > 1.4 ? 1.6 : 1.1);
-        const cy = h / 2 + Math.sin(angle) * dist * 0.8;
+      for (let k = 0; k < SPOTS && !spot; k++) {
+        const a = k * 2.39996; // golden angle
+        const d = Math.sqrt(k / SPOTS);
+        const cx = w / 2 + Math.cos(a) * d * (w / 2 - r);
+        const cy = h / 2 + Math.sin(a) * d * (h / 2 - r);
         if (cx - r < 0 || cx + r > w || cy - r < 0 || cy + r > h) continue;
-        if (placed.every((p) => Math.hypot(p.x + p.size / 2 - cx, p.y + p.size / 2 - cy) >= p.size / 2 + r + gap)) spot = { x: cx - r, y: cy - r };
+        let free = true;
+        for (const p of placed) {
+          const pr = p.size / 2;
+          if (Math.hypot(p.x + pr - cx, p.y + pr - cy) < pr + r + gap) {
+            free = false;
+            break;
+          }
+        }
+        if (free) spot = { x: cx - r, y: cy - r };
       }
       if (!spot) {
         ok = false;
         break;
       }
-      placed.push({ song, weight, size, x: Math.round(spot.x), y: Math.round(spot.y) });
+      placed.push({ song: items[n].song, weight: items[n].weight, size, x: Math.round(spot.x), y: Math.round(spot.y) });
     }
     if (ok) return placed;
   }
   // never fits (a very small box): a plain grid of small covers, so every song is still there
-  const size = Math.round(minSize * 0.6);
+  const size = Math.round(Math.max(28, big * 0.5));
   const cols = Math.max(1, Math.floor(w / (size + gap)));
   return items.map(({ song, weight }, i) => ({ song, weight, size, x: (i % cols) * (size + gap), y: Math.floor(i / cols) * (size + gap) }));
 }

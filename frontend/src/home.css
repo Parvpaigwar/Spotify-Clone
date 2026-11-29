@@ -17,8 +17,6 @@
 @keyframes mw-pulse { 50% { transform: scale(.75); opacity: .7; } }
 .mw-menu-value { display: inline-flex; align-items: center; gap: 8px; color: var(--text-sub); font-size: 12px; max-width: 55%; text-align: right; }
 
-#settingsButton { position: relative; }
-.mw-dot--gear, .mw-phone-only { display: none; }
 .mw-dot--row { position: static; flex: none; }
 
 /* ---------- home ---------- */
@@ -158,11 +156,6 @@
   box-shadow: 0 0 14px color-mix(in srgb, var(--mw-accent) 60%, transparent);
 }
 
-/* same breakpoint as styles.css, where the top bar's bell / friends / browse buttons are hidden */
-@media (max-width: 768px) {
-  .mw-dot--gear { display: block; top: 4px; right: 4px; }
-  .App__settings-row.mw-phone-only { display: flex; }
-}
 @media (max-width: 600px) {
   .mw-page-head { gap: 14px; }
   .mw-page-art { width: 76px; height: 76px; }

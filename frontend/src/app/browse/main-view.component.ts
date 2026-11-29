@@ -202,6 +202,12 @@ export class MainViewComponent {
     this.actions.playAll(songs, 0, `Playlist · ${pl.title}`);
   }
 
+  /** "Play all" on the song cloud: every merged song, most "yours" first. */
+  playCloud(cloud: SongCloudComponent): void {
+    const list = cloud.ranked().map((r) => r.song);
+    if (list.length) this.actions.playAll(list, 0, 'Your top bones');
+  }
+
   /** "Play all" on a visual's header: the row's songs as a queue (episodes never join). */
   playRow(songs: SongData[], title: string): void {
     const list = this.viz.listSongs(songs);

@@ -318,11 +318,9 @@ export class YtMusicApi {
   addToPlaylist = (id: number, tracks: YtTrack[]) => this.send<LocalPlaylist>('POST', `library/playlists/${id}/items`, { tracks });
   removeFromPlaylist = (id: number, videoId: string) => this.send<LocalPlaylist>('DELETE', `library/playlists/${id}/items/${encodeURIComponent(videoId)}`);
 
-  // analytics / research / account
+  // analytics / account (the backend's trace endpoints are not used by the app's UI)
   playbackEvent = (body: unknown) => this.send('POST', 'events/playback', body);
   analytics = (days: number) => this.get<any>('analytics/summary', { days, tz: new Date().getTimezoneOffset() });
-  research = (limit = 200) => this.get<any>('research/traces', { limit });
-  researchCsvUrl = () => `${API}/research/traces?format=csv`;
   config = () => this.get<{ youtubePipeline: boolean; allowGuest: boolean; features?: Record<string, boolean> }>('config');
   account = () => this.get<{ signedIn: boolean; name: string | null }>('accounts/youtube');
   signIn = (cookie: string) => this.send<{ signedIn: boolean; name: string }>('POST', 'accounts/youtube', { cookie });

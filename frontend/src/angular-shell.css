@@ -1,5 +1,5 @@
 
-/* Pages added with the YouTube Music research pipeline (styles.css stays the verbatim copy of style.css) */
+/* Pages added with the YouTube Music pipeline (styles.css stays the verbatim copy of style.css) */
 @import "./research.css";
 /* Home order + chips, podcasts, What's new, friends, browse, "Your style" (browse/*, top bar) */
 @import "./home.css";
@@ -19,6 +19,8 @@
 @import "./home-viz.css";
 /* Bone Beats: the rhythm game page + its Home tile + the Now Playing button (games/bone-beats/*) */
 @import "./bone-beats.css";
+/* Profile page (avatar → account, Your style, settings), logo = Home, phone search bar, chips blend (shell/, browse/ytm-view) */
+@import "./profile.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
 app-root,

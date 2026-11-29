@@ -31,6 +31,8 @@ import type { MainViewComponent, QuickLink } from '../main-view.component';
 
 // Phones (≤768px) only: the dense, "zoomed-out" home (2026-11-29, user: "on a phone I see only two songs per row").
 // YouTube Music / Spotify phone layouts in Marrow's bone look (styles: src/mobile-home.css):
+//  - (v4: three online rows are merged into the graveyard and Marrow's five own rows into the song cloud, see
+//    home-viz.service.ts; those rows are not drawn as rows any more)
 //  - Speed dial: Liked Songs + own playlists (+ the latest plays to fill the grid) as a 3×3 grid of square covers,
 //    paged sideways (dots) when there are more than 9;
 //  - song rows (taste, catalog shelves with songs, genre rows, Marrow's own rows): a list carousel, columns of
@@ -168,7 +170,7 @@ export class MHomeComponent {
     return row.note || '';
   }
 
-  protected readonly visibleOnline = computed(() => this.online.rows().filter((r) => !r.hidden() && this.host().shows(r.kind())));
+  protected readonly visibleOnline = computed(() => this.viz.pageRows().filter((r) => !r.hidden() && this.host().shows(r.kind())));
   /** The community card and the Browse banner sit between the online rows (after the 2nd and the 5th one). */
   protected readonly communityAfter = computed(() => this.visibleOnline()[1] || this.visibleOnline()[0] || null);
   protected readonly bannerAfter = computed(() => this.visibleOnline()[4] || null);

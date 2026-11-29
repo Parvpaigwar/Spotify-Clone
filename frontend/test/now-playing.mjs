@@ -1,4 +1,5 @@
-// Now Playing checks: side panel / full view (toggle + persistence), lyrics in both, no "via"/"YouTube" text,
+// Now Playing checks: side panel / full view (toggle + persistence), lyrics in both, the equalizer-bars menu
+// (Lyrics / Song / Queue / Visualizer; no tab row; new song / reopen → lyrics), no "via"/"YouTube" text,
 // shuffle / repeat (one replays, all loops, shuffle changes the order), queue view (jump, reorder, remove),
 // device picker, the web-mode video player staying ≥200×200 in both sizes; phone sheet with MOBILE=1.
 // Needs the Angular dev server (APP, default :4280) + Django on :8000.
@@ -32,6 +33,13 @@ const js = (fn) => page.evaluate(`(${fn})()`);
 const current = () => js(() => { const h = JSON.parse(localStorage.getItem("playSongDataLS") || "[]"); return String(h[h.length - 1]); });
 const visible = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 40 && r.height > 40 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && r; })()`;
 const click = (sel) => page.evaluate(`document.querySelector(${JSON.stringify(sel)}).click()`);
+// The panel has no tab row: Lyrics / Song / Queue / Visualizer come from the player bar's equalizer-bars menu
+const pick = async (tab) => {
+  await click(".App__now-menu-toggle");
+  await sleep(150);
+  await click(`.App__now-menu-item[data-tab="${tab}"]`);
+  await sleep(150);
+};
 const queueIds = (section = "context") => page.evaluate(`[...document.querySelectorAll('.App__queue-list[data-section="${section}"] > .App__queue-row')].map((r) => r.dataset.songId)`);
 // Make the playing <audio> song end now (2 s before its end; waits until it plays)
 const endSong = async () => {
@@ -132,6 +140,38 @@ if (!MOBILE) {
   await click(".App__lyrics-button");
   await sleep(300);
   check("microphone again goes back to the side panel", !(await page.evaluate(`document.getElementById('youtubeBox').classList.contains('is-full')`)));
+
+  // ---------- the equalizer-bars menu (no tab row) ----------
+  check("no Song | Lyrics | Queue | Visualizer row in the panel", !(await page.evaluate(`!!document.querySelector('#youtubeBox .App__now-tabs, #youtubeBox .App__now-tab')`)));
+  check("the panel shows the lyrics by default", (await page.evaluate(`document.getElementById('youtubeBox').dataset.tab`)) === "lyrics");
+  await click(".App__now-menu-toggle");
+  await sleep(250);
+  const items = await page.evaluate(`[...document.querySelectorAll('.App__now-menu-item')].map((b) => b.dataset.tab).join()`);
+  check("the bars open the menu: Lyrics / Song / Queue / Visualizer", items === "lyrics,song,queue,viz", items);
+  await snap("now-menu");
+  await page.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await sleep(200);
+  check("Escape closes the menu", !(await page.evaluate(`!!document.querySelector('.App__now-menu')`)));
+  await click(".App__now-menu-toggle");
+  await sleep(150);
+  await click(".App__now-menu-toggle");
+  await sleep(150);
+  check("the bars again close the menu", !(await page.evaluate(`!!document.querySelector('.App__now-menu')`)));
+  await click("#youtubeClose");
+  await sleep(300);
+  await pick("viz");
+  await sleep(300);
+  check("picking Visualizer opens the closed panel on it", await page.evaluate(`(() => { const b = document.getElementById('youtubeBox'); return !b.hidden && b.dataset.tab === 'viz'; })()`));
+  await click("#youtubeClose");
+  await sleep(300);
+  await click("#nowPanelToggle");
+  await sleep(300);
+  check("reopening the panel goes back to the lyrics", (await page.evaluate(`document.getElementById('youtubeBox').dataset.tab`)) === "lyrics");
+  await pick("song");
+  await sleep(300);
+  check("menu Song opens the song page", await page.evaluate(`document.getElementById('youtubeBox').classList.contains('is-full')`));
+  await click('.App__now-size[data-size="half"]');
+  await sleep(200);
 }
 
 // ---------- context queue: Liked Songs ----------
@@ -145,23 +185,43 @@ if (MOBILE) {
   await page.evaluate(`document.querySelector('.function .music').click()`);
   check("phone: tapping the song opens the sheet", !!(await waitFor(`document.getElementById('youtubeBox').classList.contains('is-expanded')`)));
   check("phone: size buttons hidden", !(await page.evaluate(visible(".App__now-sizes"))));
-  check("phone: the sheet opens on the song details", (await page.evaluate(`document.getElementById('youtubeBox').dataset.tab`)) === "song");
-  const phoneDetails = await waitFor(`(() => { const n = document.querySelectorAll('#youtubeBox .App__song-track').length; const m = document.querySelector('#youtubeBox .App__song-more'); return n >= 3 && m.getBoundingClientRect().height > 200 && n; })()`, 30000);
+  check("phone: the sheet opens on the lyrics", (await page.evaluate(`document.getElementById('youtubeBox').dataset.tab`)) === "lyrics");
+  check("phone: no tab row in the sheet", !(await page.evaluate(`!!document.querySelector('#youtubeBox .App__now-tabs, #youtubeBox .App__now-tab')`)));
+  // ONE scrolling sheet (user decision 2026-11-29): header → lyrics → more songs → artist → queue, no tabs
+  const phoneDetails = await waitFor(`(() => { const n = document.querySelectorAll('#youtubeBox .App__song-track').length; return n >= 3 && document.querySelector('#youtubeBox .App__song-section[aria-label="Recommended"]') && n; })()`, 30000);
   check("phone: song details (recommended / popular) in the sheet", !!phoneDetails, `${phoneDetails} tracks`);
-  await page.evaluate(`document.querySelector('#youtubeBox .App__song-more').scrollIntoView()`);
-  await sleep(500);
-  await snap("sheet-song");
-  await click('.App__now-tab[data-tab="lyrics"]');
-  await page.evaluate(`document.getElementById('youtubeBox').scrollTop = 0`);
-  await sleep(300);
-  check("phone: Lyrics | Queue switch shown", !!(await page.evaluate(`getComputedStyle(document.querySelector('.App__now-tabs')).display !== 'none'`)));
-  await sleep(800); // the sheet slides up
+  await sleep(800);
+  const order = await page.evaluate(`(() => {
+    const box = document.getElementById('youtubeBox');
+    const top = (sel) => { const e = box.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return r.height > 20 && getComputedStyle(e).display !== 'none' ? Math.round(r.top + box.scrollTop) : null; };
+    const artist = [...box.querySelectorAll('.App__song-section')].find((s) => s.getAttribute('aria-label') !== 'Recommended');
+    return { header: top('.App__now-panel-info'), lyrics: top('.App__lyrics'), recommended: top('.App__song-section[aria-label="Recommended"]'), artist: artist ? Math.round(artist.getBoundingClientRect().top + box.scrollTop) : null, queue: top('.App__queue') };
+  })()`);
+  const seq = [order.header, order.lyrics, order.recommended, order.artist, order.queue];
+  check("phone: one page: header, lyrics, more songs, artist, queue (in that order)", seq.every((v, i) => v != null && (!i || v > seq[i - 1])), JSON.stringify(order));
+  await sleep(600);
   await snap("sheet-top");
+  await page.evaluate(`(() => { const b = document.getElementById('youtubeBox'); b.scrollTop = b.scrollHeight * 0.42; })()`);
+  await sleep(600);
+  await snap("sheet-middle");
   await page.evaluate(`document.getElementById('youtubeBox').scrollTop = 99999`);
   await sleep(600);
-  check("phone: lyrics visible in the sheet", !!(await page.evaluate(visible("#youtubeBox .App__lyrics"))));
-  await snap("sheet-lyrics");
-  await click('.App__now-tab[data-tab="queue"]');
+  await snap("sheet-bottom");
+  check("phone: lyrics visible in the sheet", !!(await page.evaluate(`(() => { const e = document.querySelector('#youtubeBox .App__lyrics'); return e.getBoundingClientRect().height > 200; })()`)));
+  // the header's visualizer button: a hero at the top of the sheet
+  await click(".App__now-viz-btn");
+  await sleep(700);
+  const hero = await page.evaluate(`(() => { const v = document.querySelector('#youtubeBox .App__viz').getBoundingClientRect(); const s = document.querySelector('#youtubeBox .App__now-stage').getBoundingClientRect(); return { h: Math.round(v.height), above: v.top < s.top }; })()`);
+  check("phone: the header's visualizer button shows the visualizer at the top", hero.h > 250 && hero.above, JSON.stringify(hero));
+  await snap("sheet-viz");
+  await click(".App__now-viz-btn");
+  // the equalizer bars: open the sheet at the top (no menu on phones)
+  await click("#youtubeClose");
+  await sleep(400);
+  await click(".App__now-menu-toggle");
+  await sleep(500);
+  check("phone: the bars open the sheet (no menu)", await page.evaluate(`document.getElementById('youtubeBox').classList.contains('is-expanded') && !document.querySelector('.App__now-menu')`));
+  await page.evaluate(`document.querySelector('#youtubeBox .App__queue').scrollIntoView()`);
   await sleep(400);
 } else {
   await click(".App__queue-button");
@@ -206,6 +266,7 @@ check("remove takes it out of the queue", !(await queueIds()).includes("9"), (aw
 await page.evaluate(`document.querySelector('.App__queue-list[data-section="context"] .App__queue-row[data-song-id="6"] .App__queue-play').click()`);
 check("click a queued song plays it", !!(await waitFor(`(() => { const h = JSON.parse(localStorage.getItem('playSongDataLS')); return String(h[h.length - 1]) === '6'; })()`)));
 check("…and the queue continues after it", (await queueIds()).join() === "8,10", (await queueIds()).join());
+check("a new song brings the panel back to the lyrics", (await page.evaluate(`document.getElementById('youtubeBox').dataset.tab`)) === "lyrics");
 
 // Repeat: off → all → one
 await page.evaluate(`document.querySelector('.repeatButton').click()`);
@@ -241,7 +302,7 @@ if (!MOBILE) {
   await page.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await sleep(200);
   check("device picker closes on Escape", !(await page.evaluate(`!!document.querySelector('.App__devices')`)));
-  await click('.App__now-tab[data-tab="lyrics"]');
+  await pick("lyrics");
 }
 
 // No "via <provider>" / "YouTube" text on screen

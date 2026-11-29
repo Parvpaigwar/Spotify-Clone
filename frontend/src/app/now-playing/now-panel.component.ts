@@ -1,5 +1,4 @@
 import { Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { UiStateService } from '../core/ui-state.service';
 import { PreferencesService } from '../core/preferences.service';
 import { PlayerService } from '../playback/player.service';
@@ -25,7 +24,8 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 // Now Playing panel: the video (web mode) or cover + spinning record, song info (artist / album link to their pages), where it plays from,
 // the ride pill, Up next (radio / album / playlist queue) and the lyrics.
 // Open/close and .is-expanded are written by PlayerService into UiStateService.
-// Two sizes (NowViewService): the side panel (with a Lyrics | Queue switch), and .is-full = the song details page
+// Two sizes (NowViewService): the side panel (lyrics by default; Song / Queue / Visualizer picked from the player
+// bar's equalizer-bars menu), and .is-full = the song details page
 // over the main view (desktop): header (cover / video, "Song", title, meta line), actions (play, save, like, ⋯),
 // the lyrics as a collapsible section, then artist / recommended / popular tracks / releases / albums
 // (song-details.component.ts). A sticky compact bar shows once the header scrolled away. The stage and the lyrics
@@ -34,7 +34,7 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 // Phones: the expanded sheet is the full view.
 @Component({
   selector: 'aside[app-now-panel]',
-  imports: [QueueComponent, SongDetailsComponent, NgTemplateOutlet, VisualizerComponent],
+  imports: [QueueComponent, SongDetailsComponent, VisualizerComponent],
   encapsulation: ViewEncapsulation.None,
   host: {
     id: 'youtubeBox',
@@ -67,6 +67,8 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
     <div class="App__now-head-tools">
       <!-- Bone Beats: the rhythm game to this song (games/bone-beats) -->
       <button type="button" class="App__now-game" aria-label="Play Bone Beats to this song" title="Bone Beats: play to this song" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i></button>
+      <!-- Phones: the visualizer as a hero at the top of the sheet (no tabs on the phone sheet) -->
+      <button type="button" class="App__now-viz-btn" [class.is-on]="ui.vizHero()" [attr.aria-pressed]="ui.vizHero()" aria-label="Visualizer" title="Visualizer" (click)="toggleViz()"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
       <!-- Size: side panel | song page (NowViewService, saved in preferences) -->
       <div class="App__now-sizes" role="group" aria-label="Now Playing size">
         <button type="button" class="App__now-size" data-size="half" [class.is-active]="!full()" [attr.aria-pressed]="!full()" aria-label="Side panel" title="Side panel" (click)="view.setSize('half')">
@@ -156,17 +158,9 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
     </section>
   }
 
-  <!-- Side panel: Lyrics | Queue switch above the lyrics. Phones: lyrics first, the switch below them (user decision) -->
-  <ng-template #nowTabs>
-  <div class="App__now-tabs" role="tablist" aria-label="Lyrics, queue or song details">
-    <button type="button" role="tab" class="App__now-tab" data-tab="song" [class.is-active]="ui.nowTab() === 'song'" [attr.aria-selected]="ui.nowTab() === 'song'" (click)="view.showTab('song')"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Song</button>
-    <button type="button" role="tab" class="App__now-tab" data-tab="lyrics" [class.is-active]="ui.nowTab() === 'lyrics'" [attr.aria-selected]="ui.nowTab() === 'lyrics'" (click)="view.showTab('lyrics')"><i class="fa-solid fa-microphone" aria-hidden="true"></i> Lyrics</button>
-    <button type="button" role="tab" class="App__now-tab" data-tab="queue" [class.is-active]="ui.nowTab() === 'queue'" [attr.aria-selected]="ui.nowTab() === 'queue'" (click)="view.showTab('queue')"><i class="fa-solid fa-list" aria-hidden="true"></i> Queue @if (queueCount()) {<small>{{ queueCount() }}</small>}</button>
-    <button type="button" role="tab" class="App__now-tab" data-tab="viz" [class.is-active]="ui.nowTab() === 'viz'" [attr.aria-selected]="ui.nowTab() === 'viz'" (click)="view.showTab('viz')"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i> Visualizer</button>
-  </div>
-
-  </ng-template>
-  @if (!phone()) {<ng-container [ngTemplateOutlet]="nowTabs" />}
+  <!-- No Song | Lyrics | Queue | Visualizer row any more (user decision 2026-11-29). Desktop side panel: lyrics by
+       default, the other panes from the player bar's equalizer-bars menu. Phone sheet: ONE scrolling page, header →
+       lyrics → more songs → artist → queue (src/now-playing.css), visualizer = the header's button. -->
 
   <!-- Lyrics (SimpMusic chain: SimpMusic → LRCLIB → BetterLyrics on the backend, YouTube Music on the device), synced when timed -->
   <section class="App__lyrics" aria-label="Lyrics">
@@ -216,8 +210,6 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
   <!-- Visualizer: the "Visualizer" tab (side panel / phone sheet) and the song page's hero; one element, CSS places it -->
   <section app-visualizer></section>
 
-  @if (phone()) {<ng-container [ngTemplateOutlet]="nowTabs" />}
-
   <!-- Song page: artist, recommended, popular tracks, releases, albums -->
   <div app-song-details></div>
 
@@ -229,9 +221,6 @@ export class NowPanelComponent {
   protected readonly player = inject(PlayerService);
   protected readonly moods = inject(MoodsService);
   protected readonly prefs = inject(PreferencesService);
-  /** Phones (≤768px): the Song | Lyrics | Queue switch goes below the lyrics. */
-  private readonly phoneQuery = window.matchMedia('(max-width: 768px)');
-  protected readonly phone = signal(this.phoneQuery.matches);
   private readonly lyrics = inject(LyricsService);
   protected readonly radio = inject(RadioService);
   protected readonly views = inject(ViewService);
@@ -383,7 +372,6 @@ export class NowPanelComponent {
     });
 
     // Ride pill (moods.js show())
-    this.phoneQuery.addEventListener('change', (e) => this.phone.set(e.matches));
     afterRenderEffect(() => {
       const pill = this.moods.pill();
       this.prefs.value(); // the pill comes back when the style is set to Automatic again
@@ -412,6 +400,13 @@ export class NowPanelComponent {
       this.moved.set(box.scrollTop > 16); // also: a playing video floats as soon as it would slide under the header
     }
     this.ui.panelAtLyrics.set(box.scrollTop >= box.scrollHeight - box.clientHeight - 8);
+  }
+
+  /** Phone sheet header: visualizer hero on / off (shown at the top of the sheet). */
+  protected toggleViz(): void {
+    const on = !this.ui.vizHero();
+    this.ui.vizHero.set(on);
+    if (on) this.host.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   // Phones: tapping the panel title opens / closes the full Now Playing view

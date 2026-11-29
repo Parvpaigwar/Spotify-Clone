@@ -76,10 +76,10 @@ export class SongDetailsService {
   readonly ytLists = new Map<string, { recommended: YtTrack[]; popular: YtTrack[] }>();
 
   private readonly wanted = computed(() => {
-    // Desktop only: phones show the expanded sheet, not the song page (no extra catalog requests there)
+    // Desktop: the song page; phones: the expanded sheet (one scrolling page with the same sections)
     const phone = window.matchMedia('(max-width: 768px)').matches;
     const full = phone
-      ? this.ui.panelExpanded() && !this.ui.panelHidden() && this.ui.nowTab() === 'song' // the phone sheet's Song pane
+      ? this.ui.panelExpanded() && !this.ui.panelHidden() // the phone sheet shows the details below the lyrics
       : this.ui.nowPlayingSize() === 'full' && !this.ui.panelHidden();
     return full ? this.ui.nowSong() : null;
   });

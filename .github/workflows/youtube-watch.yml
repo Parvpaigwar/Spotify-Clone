@@ -1,0 +1,50 @@
+# YouTube watch: a free daily check that YouTube Music still works the way Marrow's on-device engine expects.
+# Runs frontend/test/youtube-watch.mjs on GitHub's runner (never on the Fly backend):
+#  - structural break (catalog parsers fail / empty shapes) → this job FAILS (GitHub emails the owner) + one open
+#    "YouTube watch: …" issue (updated, not duplicated);
+#  - client drift vs yt-dlp's INNERTUBE_CLIENTS → marrow-recipe.json updated, re-validated live, and committed to main
+#    by github-actions[bot] (at most once a day; phones pick it up within 6 h); if it can't be validated → issue, job green;
+#  - player calls bot-blocked from the runner's datacenter IP → noted in the job summary only.
+# Uses only the built-in GITHUB_TOKEN; no secrets, nothing paid. Runbook: "When YouTube breaks playback" in Claude.md.
+name: YouTube watch
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # 03:17 UTC daily
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report only: print the would-be recipe commit instead of pushing it"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # auto-commit marrow-recipe.json
+  issues: write # open / update / close the "YouTube watch: …" issue
+
+concurrency:
+  group: youtube-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 50 # the once-a-day auto-commit guard reads the last day of history
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies (esbuild + @capacitor/core for the engine bundle)
+        working-directory: frontend
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Watch
+        working-directory: frontend
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node test/youtube-watch.mjs --apply ${{ inputs.dry_run && '--dry-run' || '' }}

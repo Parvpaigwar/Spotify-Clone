@@ -50,6 +50,19 @@ for (const size of sizes) {
     const snap = async (name) => writeFileSync(`${OUT}${tag}-${name}.png`, Buffer.from(await page.screenshot(), "base64"));
     const viz = (expr) => page.evaluate(`(() => { const s = document.querySelector('.App__viz').__viz; return ${expr}; })()`);
     const audio = (expr) => page.evaluate(`(() => { const a = document.getElementById('audioPlayer'); return ${expr}; })()`);
+    // the panel has no tab row: panes come from the player bar's equalizer-bars menu
+    const pickTab = async (tab) => {
+      if (phone) {
+        // phones: no panes, the sheet header's visualizer button toggles the hero at the top of the sheet
+        await page.evaluate(`(() => { const b = document.querySelector('.App__now-viz-btn'); if (b.classList.contains('is-on') !== ${tab === "viz"}) b.click(); })()`);
+        await sleep(120);
+        return;
+      }
+      await page.evaluate(`document.querySelector('.App__now-menu-toggle').click()`);
+      await sleep(120);
+      await page.evaluate(`document.querySelector('.App__now-menu-item[data-tab="${tab}"]').click()`);
+      await sleep(120);
+    };
     const vizRect = () => page.evaluate(`(() => { const r = document.querySelector('.App__viz').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), y: Math.round(r.top) }; })()`);
 
     await page.goto(APP);
@@ -88,7 +101,7 @@ for (const size of sizes) {
     } else {
       await waitFor(`!document.getElementById('youtubeBox').hidden`);
     }
-    await page.evaluate(`document.querySelector('.App__now-tab[data-tab="viz"]').click()`);
+    await pickTab("viz");
     if (phone) await page.evaluate(`document.querySelector('.App__viz').scrollIntoView({ block: 'start' })`);
     await sleep(600);
     const r = await vizRect();
@@ -183,7 +196,7 @@ for (const size of sizes) {
       await page.evaluate(`document.querySelector('.App__now-size[data-size="half"]').click()`);
       await sleep(400);
       // off screen (Lyrics tab): nothing draws
-      await page.evaluate(`document.querySelector('.App__now-tab[data-tab="lyrics"]').click()`);
+      await pickTab("lyrics");
       await sleep(600);
       const o0 = await viz("s.frames");
       await sleep(1000);
@@ -192,7 +205,7 @@ for (const size of sizes) {
 
     // ---------- prefers-reduced-motion: static rings + a gentle pulse at a low frame rate ----------
     if (mode === "web" && !phone) {
-      await page.evaluate(`document.querySelector('.App__now-tab[data-tab="viz"]').click()`);
+      await pickTab("viz");
       await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
       await sleep(1200);
       const m0 = await viz("s.frames");
@@ -205,8 +218,9 @@ for (const size of sizes) {
 
     // ---------- web mode: a video song → synthetic ----------
     if (mode === "web" && !phone && process.env.VIDEO !== "0") {
-      await page.evaluate(`document.querySelector('.App__now-tab[data-tab="viz"]').click()`);
+      await pickTab("viz");
       const card = await waitFor(`(() => { const c = document.querySelector('#onlineRows [data-song-id^="itunes:"]'); if (!c) return null; c.click(); return c.dataset.songId; })()`, 30000);
+      if (card) { await sleep(800); await pickTab("viz"); } // a new song brings the panel back to the lyrics
       const engine = card && (await waitFor(`(() => { const s = document.querySelector('.App__viz').__viz; return s.source === 'synthetic' && document.getElementById('youtubeBox').dataset.mode === 'youtube' && s.source; })()`, 25000));
       if (engine) {
         check(`${tag}: a video song reacts with the synthetic source`, true, card);

@@ -1259,3 +1259,192 @@
 /* A hidden Now Playing panel is hidden in every size: `.is-full { display: block }` used to beat [hidden], so the
    › chevron on the song page left the page on screen while the grid dropped its column (layout broke). */
 .App__now-panel[hidden] { display: none !important; }
+
+/* ===================== Equalizer bars = the Now Playing menu (2026-11-29) =====================
+   The panel has no Song | Lyrics | Queue | Visualizer row any more: it always opens on the lyrics, and the bars next
+   to the song in the player bar open this menu (player-bar.component.ts → NowViewService.pick). */
+.function .boneBars.App__now-menu-toggle {
+  display: flex;
+  box-sizing: content-box;
+  height: 16px;
+  margin: -8px -4px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.function .boneBars.App__now-menu-toggle:hover,
+.function .boneBars.App__now-menu-toggle.is-open { background: rgba(164, 91, 255, 0.16); }
+.function .boneBars.App__now-menu-toggle:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+/* paused: the bars rest at different heights (still a button) */
+body:not(.is-playing) .boneBars i { animation: none; opacity: 0.8; }
+body:not(.is-playing) .boneBars i:nth-child(1) { transform: scaleY(0.45); }
+body:not(.is-playing) .boneBars i:nth-child(2) { transform: scaleY(0.8); }
+body:not(.is-playing) .boneBars i:nth-child(3) { transform: scaleY(0.6); }
+body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
+
+.App__now-menu {
+  position: fixed;
+  z-index: 90;
+  width: 208px;
+  padding: 6px;
+  border-radius: 14px;
+  background: #1c1027;
+  box-shadow: 0 0 0 1px rgba(164, 91, 255, 0.28), 0 18px 40px rgba(0, 0, 0, 0.6);
+  transform-origin: 50% 100%;
+  animation: nowMenuIn 0.16s ease-out;
+}
+@keyframes nowMenuIn {
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.97); }
+}
+.App__now-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.App__now-menu-item i { width: 16px; color: var(--text-sub); text-align: center; }
+.App__now-menu-item span { flex: 1; }
+.App__now-menu-item small {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  text-align: center;
+}
+.App__now-menu-item:hover { background: rgba(255, 255, 255, 0.07); }
+.App__now-menu-item.is-active { color: var(--mood-accent, #c6ff3d); }
+.App__now-menu-item.is-active i { color: var(--mood-accent, #c6ff3d); }
+@media (prefers-reduced-motion: reduce) {
+  .App__now-menu { animation: none; }
+}
+
+/* ===================== Phones: the sheet is ONE scrolling page, no tabs (user decision 2026-11-29) =====================
+   Top to bottom: header (cover, title, artists, Save / like / ⋯) → LYRICS → MORE SONGS (Recommended) → ARTIST
+   (artist card, popular tracks, releases / albums) → QUEUE. The visualizer is a hero at the top, toggled by the
+   header's button (.App__now-viz-btn). The panes' data-tab rules no longer apply: nowTab stays 'lyrics' on phones. */
+.App__now-viz-btn { display: none; }
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__now-viz-btn {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: var(--text-sub);
+    font-size: 15px;
+  }
+  .App__now-panel.is-expanded .App__now-viz-btn.is-on { color: #0d0714; background: var(--mood-accent, #c6ff3d); }
+  /* the song page's play / save / like / ⋯ row under the title */
+  .App__now-panel.is-expanded .App__song-actions {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 0 2px;
+  }
+  .App__now-panel.is-expanded .App__song-viz { display: none; } /* the header button does that here */
+  /* lyrics: a card about two thirds of the screen (scrolls inside), so the sections below show up while scrolling */
+  .App__now-panel.is-expanded .App__lyrics,
+  .App__now-panel.is-expanded[data-tab] .App__lyrics {
+    display: flex;
+    height: min(62dvh, 560px);
+    min-height: 320px;
+  }
+  .App__now-panel.is-expanded .App__lyrics-more { display: none; }
+  /* more songs + artist: the desktop song page's sections, Recommended first */
+  .App__now-panel.is-expanded .App__song-more,
+  .App__now-panel.is-expanded[data-tab] .App__song-more {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding: 0 2px 4px;
+    background: none;
+    box-shadow: none;
+  }
+  .App__now-panel.is-expanded .App__song-more .App__song-section[aria-label="Recommended"] { order: -1; margin-top: 8px; }
+  .App__now-panel.is-expanded .App__song-more:empty { display: none; }
+  /* queue: natural height, last on the page */
+  .App__now-panel.is-expanded .App__queue,
+  .App__now-panel.is-expanded[data-tab] .App__queue {
+    display: flex;
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 0;
+    margin-bottom: 18px;
+  }
+  .App__now-panel.is-expanded[data-tab] .App__viz { display: none; }
+  /* visualizer hero: right under the header, above the cover */
+  .App__now-panel.is-expanded .App__now-panel-header { order: -2; }
+  .App__now-panel.is-expanded.is-viz-hero .App__viz {
+    display: block;
+    order: -1;
+    flex: 0 0 auto;
+    height: min(56dvh, 440px);
+    min-height: 300px;
+  }
+  .App__now-panel.is-expanded .App__viz-toggle,
+  .App__now-panel.is-expanded .App__viz-close { display: none; }
+}
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__now-pills .ytm-save { display: none; } /* the actions row has + */
+  .App__now-panel.is-expanded .App__song-play {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    color: #0d0714;
+    font-size: 19px;
+    background: var(--mood-accent, #c6ff3d);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 22px var(--mood-glow, transparent);
+  }
+  .App__now-panel.is-expanded .App__song-play .fa-play { margin-left: 3px; }
+  .App__now-panel.is-expanded .App__song-action {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    color: var(--text-sub);
+    font-size: 21px;
+  }
+  .App__now-panel.is-expanded .App__song-action.is-liked { color: var(--mood-accent, #c6ff3d); }
+  .App__now-panel.is-expanded .App__song-action.App__song-save {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+    border: 2px solid currentColor;
+  }
+  .App__now-panel.is-expanded .App__song-menu-wrap { position: relative; }
+  .App__now-panel.is-expanded .App__song-menu {
+    position: absolute;
+    top: 46px;
+    right: -60px;
+    z-index: 7;
+    min-width: 220px;
+    padding: 6px;
+    border-radius: 10px;
+    background: #22123a;
+    border: 1px solid #3a2156;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  }
+  .App__now-panel.is-expanded .App__song-menu button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    text-align: left;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .App__now-panel.is-expanded .App__song-menu i { width: 16px; color: var(--text-sub); text-align: center; }
+}
