@@ -73,7 +73,7 @@ for (const mode of MODES) {
     }
     check(`${mode} ${w}: many items per screen`, Math.max(...perScreen) >= 8, `items per screen: ${perScreen.join(", ")}`);
     // the community card + the Browse banner
-    const comm = await page.evaluate(`(() => { const c = document.querySelector('.m-community'); if (!c) return null; const m = document.querySelector('main.App__main-view'); m.scrollTo(0, c.offsetTop - 60); return c.querySelectorAll('.m-comm-list li').length; })()`);
+    const comm = await page.evaluate(`(() => { const c = document.querySelector('.m-community'); if (!c) return null; const m = document.querySelector('main.App__main-view'); m.scrollTo(0, c.offsetTop - 60); return c.querySelectorAll('.m-ritual-list li').length; })()`);
     await sleep(900);
     await snap(`${mode}-${w}-community`);
     check(`${mode} ${w}: community card with its first songs`, comm >= 1, `${comm} songs listed`);

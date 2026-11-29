@@ -7,7 +7,7 @@ import { StorageService } from '../../core/storage.service';
 import { UiStateService } from '../../core/ui-state.service';
 import { PlayQueueService } from '../../core/play-queue.service';
 import { AccountService } from '../../core/account.service';
-import { YtMusicApi, bestThumb, trackToSong } from '../../core/ytmusic';
+import { YtCollection, YtMusicApi, bestThumb, trackToSong } from '../../core/ytmusic';
 import { PlaySongService } from '../../playback/play-song.service';
 import { ToastService } from '../../ui/toast.service';
 import { OnlineRow, OnlineRowsService } from '../online-rows.service';
@@ -146,6 +146,9 @@ export class MHomeComponent {
   /** Song rows show as the list carousel; episodes stay cards (they never autoplay into songs). */
   protected readonly listSongs = (songs: SongData[]) => songs.filter((s) => !s.episode);
   protected readonly episodes = (songs: SongData[]) => songs.filter((s) => s.episode);
+  protected readonly allArtists = (items: YtCollection[]) => items.length > 0 && items.every((c) => c.kind === 'artist');
+  /** The ribcage shows this many songs; "Dig deeper" opens the rest (they stay on the page for autoplay). */
+  protected readonly RIB_SHOWN = 6;
   /** Small line above a row title, like the reference's "SIMILAR TO" / user name. */
   protected overline(row: OnlineRow, taste = false): string {
     if (taste) return this.userName() ? `Made for ${this.userName()}` : 'Made from your plays';

@@ -152,6 +152,13 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   climbing over the card edge; art in `public/theme/browse/` = public-domain / CC0 / CC BY 4.0 prints (Posada
   calaveras, Wellcome Collection etchings, recoloured bone-white on purple; sources + licences in
   `public/theme/browse/CREDITS.md` — keep it updated when adding art; only reuse-licensed images).
+- Phone home (≤768px only; desktop unchanged) (`browse/m-home/*`, `src/mobile-home.css`, `test/mobile-home.mjs`):
+  user-approved top = → chip (opens the library drawer) left of All / Music / Podcasts + mood chips, compact greeting,
+  "YOUR BONES · Speed dial" 3×3 grid, Bone Lounge strip. Below it, Marrow-only row styles (user: "must not look like
+  YouTube Music"): Ribcage tracklist (vertebra-numbered song list, "Dig deeper"), Tape shelf (cassettes, reels spin
+  for the playing song), Vinyl crate (albums / playlists / podcasts, record slides out), Grave row (headstone
+  artists), "Tonight's ritual" featured card (candles, record, top 3 songs), bone-shaped Play all, ⋮ on every song.
+  Each song still appears once per page (autoplay order).
 - Back button (`.ytm-back`) sits above page heroes (z-index): the playlist hero used to swallow its clicks.
 - Covers: `core/image-fallback.ts` (one capture listener for every <img>): a failing cover is retried once at another
   size, then shows the skeleton record (`img.is-cover-fallback`). Image servers sometimes refuse bursts (big playlists).
@@ -189,6 +196,22 @@ playlist-link + Spotify import, per-user isolation, log out; leaves an `e2e_*` u
 (device engine: parser parity with the Python parsers on every fixture + live checks), backend
 `venv/bin/python manage.py test` (80). Results 2026-11-28 (both with and without the proxy): modes 15/15, ytmusic 25/25, accounts-import 8/8,
 device 30/30, backend 80/80.
+
+## Theme art workflow (any feature that needs images: follow this)
+Marrow's art = skeletons / skulls WITH MUSIC (headphones, records, cassettes, instruments, dancing), cut out (no
+background) and in the bone duotone (bone-white on deep purple) or the pins' own colours. Full how-to + tools in
+`scripts/theme-art/README.md`:
+1. Find only reusable images: public domain / CC0 / CC BY(-SA). Wikimedia Commons (`scripts/theme-art/commons-search.sh
+   "posada calavera music"` lists only reusable files), The Met open access (`met-search.sh`), Wellcome Collection,
+   Rijksmuseum, openclipart. Great fits: José Guadalupe Posada calaveras, danse macabre / Holbein, Wellcome skeleton
+   etchings. Never Pinterest/stock scraping or unknown licences (`public/theme/pins/` is the one exception: the user
+   had the artists' permission). Download into the scratchpad, not the repo.
+2. Remove the background + recolour with macOS Vision: `swiftc -O scripts/theme-art/bone.swift -o <scratch>/bone`, then
+   `bone cut in.jpg out.png --mode duo --maxw 360` (`--crop`, `--inst largest`, `--mode ink|keep`, `bone sheet` for
+   contact sheets). No installs needed (Swift + Vision ship with macOS).
+3. `cwebp -q 82` → ~360 px, < ~80 KB, into `public/theme/<feature>/`.
+4. Credit every file in that folder's `CREDITS.md` (source URL, author, licence, changes).
+Agents briefed on UI work must be told to use this flow for any new image.
 
 # Project overview
 
