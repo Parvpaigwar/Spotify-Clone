@@ -21,6 +21,8 @@
 @import "./bone-beats.css";
 /* Profile page (avatar → account, Your style, settings), logo = Home, phone search bar, chips blend (shell/, browse/ytm-view) */
 @import "./profile.css";
+/* Log in / Sign up screen (shell/auth-screen.component.ts) */
+@import "./auth.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
 app-root,

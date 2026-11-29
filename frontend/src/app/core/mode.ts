@@ -7,8 +7,11 @@
 //              The Django server (Fly.io) only keeps accounts, likes, playlists, stats and non-YouTube lyrics.
 // (Until 2026-11-28 there was a third, 'server': Django fetched YouTube Music. Removed from the app at the user's
 // request; the backend code is still there for research, off on Fly with YOUTUBE_PIPELINE=false.)
-// Chosen once at startup: native app → 'app', browser → 'web'. Local development can override it with the
-// Mode switch (Settings menu / Settings page), stored in localStorage marrowModeLS; switching reloads the page.
+// Chosen once at startup: native app → 'app', browser → 'web'. The Mode switch (gear menu / Settings page) can
+// override it, stored in localStorage marrowModeLS; switching reloads the page. The switch is shown on a local dev
+// server and, on the live site, only to Marrow ADMINS (server `isAdmin` = Django is_staff; remembered in
+// marrowAdminLS so the right mode applies at startup). An admin's App mode on the live website needs the Marrow
+// bridge running on their own computer (frontend/bridge): YouTube is never called from Marrow's server.
 import { isDevMode } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 
@@ -19,13 +22,37 @@ export const MODES: { id: MarrowMode; label: string; hint: string }[] = [
 ];
 
 const KEY = 'marrowModeLS';
+const ADMIN_KEY = 'marrowAdminLS';
+const readAdmin = (): boolean => {
+  try {
+    return localStorage.getItem(ADMIN_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 const isLocalHost = () => ['localhost', '127.0.0.1'].includes(location.hostname) && location.port !== '';
 
 /** The mode chosen by platform alone. */
 export const detectedMode = (): MarrowMode => (Capacitor.isNativePlatform() ? 'app' : 'web');
 
-/** The Mode switch is a development tool: shown in dev builds and on a local dev server, never on the live site. */
-export const MODE_SWITCH = isDevMode() || isLocalHost();
+const DEV = isDevMode() || isLocalHost();
+
+/** The Mode switch: shown in dev builds / on a local dev server, and to admins on the live site. */
+export const MODE_SWITCH = DEV || readAdmin();
+
+/** Called with the server's answer (login, signup, /auth/me, logout). A change reloads the page on the live site,
+ *  so the switch appears / disappears and a non-admin never keeps an admin's mode override. */
+export const setAdmin = (admin: boolean): void => {
+  if (admin === readAdmin()) return;
+  try {
+    if (admin) localStorage.setItem(ADMIN_KEY, '1');
+    else {
+      localStorage.removeItem(ADMIN_KEY);
+      if (!DEV) localStorage.removeItem(KEY);
+    }
+  } catch {}
+  if (!DEV) location.reload();
+};
 
 const read = (): MarrowMode => {
   if (!MODE_SWITCH) return detectedMode();

@@ -1,6 +1,6 @@
 
 # Optional local JS runtime for yt-dlp (deno / node>=22)
-.tools/
+.tools
 
 # Django collectstatic output (Docker build)
 staticfiles/
@@ -8,3 +8,6 @@ staticfiles/
 # SQLite WAL side files (live data)
 db.sqlite3-wal
 db.sqlite3-shm
+
+# links to the main checkout (worktrees)
+venv

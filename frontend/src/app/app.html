@@ -15,6 +15,8 @@
     <!-- ===== Bottom: player bar ===== -->
     <footer app-player-bar></footer>
   </div>
+  <!-- No account, no music: the Log in / Sign up screen covers the app (AccountService.locked) -->
+  @if (account.locked()) {<section app-auth-screen></section>}
   <!-- "Save to playlist" pop-over (library-actions.service.ts) -->
   <div app-playlist-picker></div>
   <!-- Native app: "A new Marrow is out" / "Please update" popup (core/update-check.ts, marrow-recipe.json minAppVersion) -->

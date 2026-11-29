@@ -29,7 +29,9 @@ class EmailVerificationTests(TestCase):
         return r.json()["token"], get_user_model().objects.get(username=username)
 
     def token_from_last_mail(self) -> str:
-        return TOKEN_RE.search(mail.outbox[-1].body).group(1)
+        # the newest VERIFICATION email (a welcome email may have arrived after it)
+        m = next(m for m in reversed(mail.outbox) if TOKEN_RE.search(m.body))
+        return TOKEN_RE.search(m.body).group(1)
 
     def me(self, token):
         return get(self.client, "/api/v1/auth/me", token).json()["user"]
@@ -53,6 +55,16 @@ class EmailVerificationTests(TestCase):
         self.assertTrue(r.json()["user"]["emailVerified"])
         self.assertEqual([p["title"] for p in r.json()["starterPlaylists"]], ["Graveyard Shift", "Bone Lounge", "Skeleton Party"])
         self.assertTrue(self.me(token)["emailVerified"])
+
+        # the themed emails: verification HTML has the Marrow art, and a welcome email follows the first verification
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertIn("/email/logo.png", html)
+        self.assertIn("/email/hero-skeleton.png", html)
+        for title in ("Graveyard Shift", "Bone Lounge", "Skeleton Party"):
+            self.assertIn(title, html)
+        welcome = [m for m in mail.outbox if m.subject.startswith("Welcome to the crypt")]
+        self.assertEqual(len(welcome), 1)
+        self.assertIn("http://front.test", welcome[0].body)
 
         lists = get(self.client, "/api/v1/library/playlists", token).json()
         lists = lists.get("playlists", lists) if isinstance(lists, dict) else lists
@@ -173,3 +185,21 @@ class EmailVerificationTests(TestCase):
         self.assertFalse(self.me(token)["emailVerified"])
         r = post(self.client, "/api/v1/auth/verify/resend", token=token)
         self.assertEqual((r.status_code, r.json()["error"]["code"]), (502, "EMAIL_FAILED"))
+
+
+@override_settings(ALLOW_GUEST=False, FRONTEND_URL="https://marrow.fly.dev/listen", EMAIL_ASSET_BASE="https://marrow.fly.dev")
+class HostedLinkTests(TestCase):
+    """Production layout: "/" is the landing page, the app lives at /listen, email images stay at /email/…"""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_verify_link_opens_the_app_and_images_come_from_the_site_root(self):
+        r = post(self.client, "/api/v1/auth/signup", {"username": "lander", "password": PASSWORD, "email": "lander@example.com"})
+        self.assertEqual(r.status_code, 201)
+        m = mail.outbox[-1]
+        self.assertIn("https://marrow.fly.dev/listen/?verify=", m.body)
+        html = m.alternatives[0][0]
+        self.assertIn("https://marrow.fly.dev/listen/?verify=", html)
+        self.assertIn("https://marrow.fly.dev/email/logo.png", html)
+        self.assertNotIn("/listen/email/", html)
