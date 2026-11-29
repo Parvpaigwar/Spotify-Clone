@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: superfly/flyctl-actions/setup-flyctl@1.6
-      - name: Deploy (remote build on Fly, exactly one machine: SQLite on the volume)
+      - name: "Deploy (remote build on Fly; one machine, SQLite on the volume)"
         run: flyctl deploy --remote-only --ha=false
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
