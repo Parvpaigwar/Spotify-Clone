@@ -127,7 +127,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # CORS: the Vite / Angular / Ionic dev servers, the Netlify sites, and the Capacitor app origins
 # (iOS = capacitor://localhost, Android = https://localhost or http://localhost). The app origins are always
 # allowed, also when CORS_ALLOWED_ORIGINS is set in the environment.
-APP_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost", "https://parvspotify.netlify.app"]
+APP_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost", "https://parvspotify.netlify.app",
+               "https://marrow-web.fly.dev"]  # the Angular website on Fly (app marrow-web)
 CORS_ALLOWED_ORIGINS = list(dict.fromkeys(env_list(
     "CORS_ALLOWED_ORIGINS",
     "http://localhost:5180,http://localhost:4280,http://localhost:8100,capacitor://localhost,http://localhost,https://parvspotify.netlify.app,https://marrow-7.netlify.app",

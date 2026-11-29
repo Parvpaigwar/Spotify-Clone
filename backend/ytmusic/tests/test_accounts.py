@@ -288,3 +288,17 @@ class PublicReadsTests(TestCase):
 
     def test_private_data_still_needs_login(self):
         self.assertEqual(self.client.get("/api/v1/library/liked").status_code, 401)
+
+
+@override_settings(ALLOW_GUEST=False)
+class AdminFlagTests(TestCase):
+    """user JSON says isAdmin for staff users only (the frontend shows the Web | App switch to admins)."""
+
+    def test_is_admin_flag(self):
+        from accounts.models import User
+        from services.auth_service import user_json
+        u = User.objects.create_user(username="adm1", email="adm1@example.com", password="x-long-pass-123")
+        self.assertFalse(user_json(u)["isAdmin"])
+        u.is_staff = True
+        u.save()
+        self.assertTrue(user_json(u)["isAdmin"])

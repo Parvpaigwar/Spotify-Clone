@@ -45,7 +45,7 @@ class EmailVerificationTests(TestCase):
         self.assertIn("Dig up your bones", m.body)
         self.assertIn("http://front.test/?verify=", m.body)
         self.assertEqual(m.alternatives[0][1], "text/html")
-        self.assertEqual(self.me(token), {"id": user.id, "username": "bones", "email": "bones@example.com", "emailVerified": False})
+        self.assertEqual(self.me(token), {"id": user.id, "username": "bones", "email": "bones@example.com", "emailVerified": False, "isAdmin": False})
         self.assertFalse(LocalPlaylist.objects.filter(user=user).exists())
 
         r = self.verify(self.token_from_last_mail())
@@ -132,7 +132,7 @@ class EmailVerificationTests(TestCase):
         r = post(self.client, "/api/v1/auth/signup", {"username": "quiet", "password": PASSWORD})
         token = r.json()["token"]
         self.assertEqual(len(mail.outbox), 0)
-        self.assertEqual(self.me(token), {**self.me(token), "email": "", "emailVerified": False})
+        self.assertEqual(self.me(token), {**self.me(token), "email": "", "emailVerified": False, "isAdmin": False})
         r = post(self.client, "/api/v1/auth/verify/resend", token=token)
         self.assertEqual(r.json()["error"]["code"], "NO_EMAIL")
         r = post(self.client, "/api/v1/auth/email", {"email": "nope"}, token)
@@ -153,7 +153,7 @@ class EmailVerificationTests(TestCase):
         self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "EMAIL_TAKEN"))
         r = post(self.client, "/api/v1/auth/email", {"email": "new@example.com"}, token)
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["user"], {**r.json()["user"], "email": "new@example.com", "emailVerified": False})
+        self.assertEqual(r.json()["user"], {**r.json()["user"], "email": "new@example.com", "emailVerified": False, "isAdmin": False})
         self.assertEqual(mail.outbox[-1].to, ["new@example.com"])
         # the link for the old address no longer verifies anything
         r = self.verify(old_link)
