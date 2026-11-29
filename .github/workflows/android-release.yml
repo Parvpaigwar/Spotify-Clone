@@ -1,0 +1,86 @@
+# Builds the signed Marrow Android app (APK) on GitHub's machines and publishes it as a GitHub Release.
+#  - Push a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) → build → Release "Marrow v1.0.0" with
+#    marrow.apk attached. The landing page's Android button downloads the latest release's marrow.apk.
+#  - "Run workflow" (Actions tab) → test build only: the APK is attached to the run as an artifact, no release.
+# Secrets (repo Settings → Secrets → Actions): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS.
+# The keystore lives outside the repo (../marrow-signing); every version MUST be signed with it or updates fail.
+name: Android app release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the release
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - run: npm ci
+
+      - name: Build the web app for the phone (App mode, Fly API, songs from Cloudinary)
+        run: npm run build
+        env:
+          MARROW_API_URL: https://marrow-bones-api.fly.dev/api/v1
+          VITE_CLOUDINARY_CLOUD_NAME: yw5hugio
+
+      - run: npx cap sync android
+
+      - name: Signing key from secrets
+        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/marrow-release.p12"
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+
+      - name: Build the signed APK
+        working-directory: frontend/android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/marrow-release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MARROW_VERSION_CODE: ${{ github.run_number }}
+          MARROW_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('0.0.{0}-test', github.run_number) }}
+
+      - name: Name and check it
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/marrow.apk"
+          rm -f "$RUNNER_TEMP/marrow-release.p12"
+          ls -l "$RUNNER_TEMP/marrow.apk"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/marrow.apk" | head -3
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: marrow-apk
+          path: ${{ runner.temp }}/marrow.apk
+
+      - name: Publish the release (tags only)
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v3.0.4
+        with:
+          name: Marrow ${{ github.ref_name }}
+          files: ${{ runner.temp }}/marrow.apk
+          body: |
+            Marrow for Android. Download **marrow.apk**, open it, and allow installs from your browser if asked.
+            Android 6.0 or newer. Music is fetched on your phone; your account, playlists and likes sync with Marrow's server.

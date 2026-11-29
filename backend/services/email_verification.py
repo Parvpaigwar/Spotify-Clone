@@ -16,15 +16,13 @@ from django.contrib.auth import get_user_model
 from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.core.mail import EmailMultiAlternatives
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from django.utils.html import escape
 
 from domain.interfaces import UpstreamError
 
-from . import auth_service, starter_playlists
+from . import auth_service, emails, starter_playlists
 
 log = logging.getLogger("perf")
 
@@ -55,30 +53,23 @@ def _claim_send_slot(user) -> None:
 
 
 def _send(user) -> None:
-    url = link(make_token(user))
-    name = escape(user.username)
-    text = (
-        f"Hey {user.username},\n\n"
-        "Dig up your bones: confirm this email for your Marrow account and three starter playlists "
-        "(Graveyard Shift, Bone Lounge, Skeleton Party) rise from the grave in your library.\n\n"
-        f"{url}\n\n"
-        "The link stays alive for 3 days. Didn't sign up for Marrow? Ignore this and nothing happens.\n\n"
-        "Marrow: music you feel in your bones"
+    emails.send(
+        user.email,
+        "Dig up your bones: verify your Marrow email",
+        "verify",
+        preheader="One tap and three starter playlists rise from the grave in your library.",
+        name=user.username,
+        url=link(make_token(user)),
     )
-    html = (
-        '<div style="font-family:system-ui,sans-serif;background:#121212;color:#eee;padding:24px;border-radius:12px;max-width:520px">'
-        f'<h2 style="margin:0 0 12px;color:#b98cff">Dig up your bones, {name}</h2>'
-        "<p>Confirm this email for your Marrow account and three starter playlists "
-        "(<b>Graveyard Shift</b>, <b>Bone Lounge</b>, <b>Skeleton Party</b>) rise from the grave in your library.</p>"
-        f'<p style="margin:24px 0"><a href="{escape(url)}" style="background:#b98cff;color:#121212;padding:12px 22px;'
-        'border-radius:999px;text-decoration:none;font-weight:700">Verify my email</a></p>'
-        "<p style=\"color:#aaa;font-size:13px\">The link stays alive for 3 days. Didn't sign up for Marrow? "
-        "Ignore this and nothing happens.</p>"
-        '<p style="color:#777;font-size:12px">Marrow: music you feel in your bones</p></div>'
-    )
-    msg = EmailMultiAlternatives("Dig up your bones: verify your Marrow email", text, settings.DEFAULT_FROM_EMAIL, [user.email])
-    msg.attach_alternative(html, "text/html")
-    msg.send()
+
+
+def send_welcome(user) -> None:
+    """After the first verification (quiet: a failed welcome email never breaks verifying)."""
+    try:
+        emails.send(user.email, "Welcome to the crypt: your Marrow playlists are ready", "welcome",
+                    preheader="Graveyard Shift, Bone Lounge and Skeleton Party are in your library.", name=user.username)
+    except Exception as e:
+        log.warning("welcome email to user %s failed: %s", user.pk, type(e).__name__)
 
 
 def _deliver(user) -> None:
@@ -157,4 +148,6 @@ def verify(token: str) -> tuple:
             user.email_verified_at = timezone.now()
             user.save(update_fields=["email_verified_at"])
         created = starter_playlists.give_once(user)
+    if created:  # first verification: the welcome email (after the transaction, so it never rolls it back)
+        send_welcome(user)
     return user, created

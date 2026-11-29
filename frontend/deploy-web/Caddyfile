@@ -1,0 +1,43 @@
+# marrow.fly.dev: the landing page at "/", the Angular app (Web mode) at /listen and every other path.
+#   /                      → landing page (/srv/landing/index.html; its files live under /landing/…)
+#   /?verify=<token>       → the app (old verification emails linked to "/?verify="; new ones use /listen/?verify=)
+#   /download/marrow.apk   → 302 to the newest GitHub release asset (GitHub Actions builds + signs the APK on
+#                            every version tag); the landing page asks GitHub's API whether a release exists
+#   anything else          → a real file if it exists, else the app's index.html (SPA fallback; its bundles are
+#                            absolute /main-*.js etc., so serving index.html at /listen works)
+# Hashed bundles are cached for a year; HTML is always revalidated.
+:8080 {
+	root * /srv
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	@hashed path_regexp \-[A-Z0-9]{8}\.(js|css)$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	header /index.html Cache-Control "no-cache"
+	header /landing/assets/* Cache-Control "public, max-age=604800"
+	header /landing/landing.* Cache-Control "public, max-age=600"
+
+	# the nice URL stays on our domain; the file itself lives on GitHub Releases
+	redir /download/marrow.apk https://github.com/Parvpaigwar/Spotify-Clone/releases/latest/download/marrow.apk 302
+
+	@landing {
+		path /
+		not query verify=*
+	}
+	handle @landing {
+		header Cache-Control "no-cache"
+		rewrite * /landing/index.html
+		file_server
+	}
+
+	handle {
+		@page not file
+		header @page Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

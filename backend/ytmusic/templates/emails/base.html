@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>{{ subject }}</title>
+<style>
+  /* Only for clients that read <style>; everything important is inline (email clients strip a lot). */
+  @media (max-width: 620px) {
+    .m-outer { padding: 0 !important; }
+    .m-card { width: 100% !important; max-width: 100% !important; border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
+    .m-pad { padding-left: 22px !important; padding-right: 22px !important; }
+    .m-h1 { font-size: 30px !important; line-height: 34px !important; }
+    .m-hero-img { width: 230px !important; }
+    .m-col { display: block !important; width: 100% !important; }
+  }
+  a { color: #c9a6ff; }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#07040c;-webkit-text-size-adjust:100%;">
+<!-- preheader: the grey line inbox previews show -->
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#07040c;font-size:1px;line-height:1px;">{{ preheader }}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#07040c;">
+  <tr><td class="m-outer" align="center" style="padding:28px 12px;">
+    <table role="presentation" class="m-card" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;background:#140a26;border-radius:24px;overflow:hidden;border:1px solid #2a1a45;">
+
+      <!-- header: logo + wordmark -->
+      <tr><td class="m-pad" style="padding:26px 36px 0 36px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td style="vertical-align:middle;"><img src="{{ assets }}/email/logo.png" width="40" height="40" alt="" style="display:block;border:0;"></td>
+          <td style="vertical-align:middle;padding-left:10px;font-family:Arial,Helvetica,sans-serif;font-size:22px;font-weight:800;color:#f4eefb;letter-spacing:-0.3px;">Marrow</td>
+        </tr></table>
+      </td></tr>
+
+      {% block content %}{% endblock %}
+
+      <!-- footer -->
+      <tr><td class="m-pad" style="padding:26px 36px 30px 36px;border-top:1px solid #2a1a45;">
+        <p style="margin:0 0 6px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#8f84a3;">
+          &#9760; Marrow &middot; music you feel in your bones
+        </p>
+        <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#6f6582;">
+          {% block footnote %}You got this email because someone used this address on Marrow. Didn't sign up? Ignore it and nothing happens.{% endblock %}<br>
+          Marrow is a research project &middot; <a href="{{ site }}" style="color:#a98cd6;text-decoration:underline;">{{ site_label }}</a>
+        </p>
+      </td></tr>
+
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>

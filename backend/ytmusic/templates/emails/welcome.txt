@@ -1,0 +1,8 @@
+Welcome to the crypt, {{ name }}.
+
+Your email is verified. Three starter playlists are already in your library:
+{% for p in starters %}  - {{ p.title }}: {{ p.vibe }}
+{% endfor %}
+Open Marrow: {{ site }}
+
+-- Marrow, music you feel in your bones (a research project)

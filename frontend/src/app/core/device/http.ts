@@ -98,14 +98,21 @@ export const nodeTransport: Transport = {
   mediaUrl: (url) => url,
 };
 
-/** Real YouTube URL -> dev-proxy path (null when the host isn't proxied). */
+/** Where the browser transport sends /__yt/… requests: '' = the dev server itself (proxy.conf.mjs), or the
+ *  Marrow bridge on this computer ('http://127.0.0.1:47171', frontend/bridge). Set by YtMusicApi's probe. */
+let proxyBase = '';
+export const setProxyBase = (base: string): void => {
+  proxyBase = base;
+};
+
+/** Real YouTube URL -> proxy path (null when the host isn't proxied). */
 export function proxyPath(url: string): string | null {
   const m = /^https:\/\/([^/]+)(\/.*)?$/.exec(url);
   if (!m) return null;
   const [, host, rest = '/'] = m;
-  if (host === 'music.youtube.com') return `/__yt/music${rest}`;
-  if (host === 'www.youtube.com') return `/__yt/www${rest}`;
-  if (/^[a-z0-9.-]+\.googlevideo\.com$/i.test(host)) return `/__yt/gv/${host}${rest}`;
+  if (host === 'music.youtube.com') return `${proxyBase}/__yt/music${rest}`;
+  if (host === 'www.youtube.com') return `${proxyBase}/__yt/www${rest}`;
+  if (/^[a-z0-9.-]+\.googlevideo\.com$/i.test(host)) return `${proxyBase}/__yt/gv/${host}${rest}`;
   return null;
 }
 

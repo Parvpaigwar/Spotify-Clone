@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Marrow · music you feel in your bones</title>
+  <meta name="description" content="Marrow is a music player with a purple skeleton soul: full songs, synced karaoke lyrics, endless radio and skull-covered playlists. Open the web player or sideload the Android app." />
+  <meta name="theme-color" content="#08050d" />
+  <meta property="og:title" content="Marrow · music you feel in your bones" />
+  <meta property="og:description" content="Music you feel in your bones: synced lyrics, endless radio, skull playlists. Web player + Android app." />
+  <meta property="og:image" content="/landing/assets/shot-home-desktop.webp" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/nocturne-32.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/icons/nocturne-64.png" />
+  <link rel="apple-touch-icon" href="/icons/nocturne-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@600;700;800;900&display=swap" />
+  <link rel="preload" as="image" href="/landing/assets/skull.webp" />
+  <link rel="stylesheet" href="/landing/landing.css" />
+  <script type="module" src="/landing/landing.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="nav">
+    <a class="nav__brand" href="/" aria-label="Marrow home">
+      <img src="/landing/assets/logo.webp" alt="" width="36" height="36" />
+      <span>Marrow</span>
+    </a>
+    <nav class="nav__links" aria-label="Sections">
+      <a href="#tour">Tour</a>
+      <a href="#features">Features</a>
+      <a href="#get">Get it</a>
+      <a href="#playlists">Playlists</a>
+    </nav>
+    <a class="btn btn--small btn--primary" href="/listen">Open the web player</a>
+  </header>
+
+  <main id="main">
+    <!-- ============ HERO ============ -->
+    <section class="hero" aria-labelledby="hero-title">
+      <canvas class="hero__dust" aria-hidden="true"></canvas>
+      <div class="hero__glow" aria-hidden="true"></div>
+
+      <div class="hero__copy">
+        <h1 id="hero-title" class="hero__title">
+          <span class="line"><span>Music you</span></span>
+          <span class="line"><span>feel in your</span></span>
+          <span class="line"><span class="grad">bones.</span></span>
+        </h1>
+        <p class="hero__sub hero__sub--long">Marrow digs up full songs, karaoke lyrics and radio that never runs dry, all wrapped in a purple crypt of headphone-wearing skeletons.</p>
+        <p class="hero__sub hero__sub--short">Full songs · karaoke lyrics · endless radio.<br />All wrapped in a purple crypt.</p>
+        <div class="hero__ctas">
+          <a class="btn btn--primary btn--big" href="/listen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+            Open the web player
+          </a>
+          <a class="btn btn--ghost btn--big" href="#get" data-apk-hero>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18a.4.4 0 00-.7-.4l-1.86 3.22A11.4 11.4 0 0012 8.1c-1.74 0-3.4.37-4.88 1.02L5.26 5.9a.4.4 0 00-.7.4L6.4 9.48A10.8 10.8 0 001 18h22a10.8 10.8 0 00-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z" fill="currentColor"/></svg>
+            Get the Android app
+          </a>
+        </div>
+        <p class="hero__note">Free account · no ads · dark mode only, because skeletons only come out at night.</p>
+      </div>
+
+      <div class="hero__stage" aria-hidden="true">
+        <div class="stage" data-tilt-hero>
+          <canvas class="stage__eq"></canvas>
+          <div class="vinyl">
+            <div class="vinyl__shadow"></div>
+            <div class="vinyl__edge"></div>
+            <div class="vinyl__disc">
+              <div class="vinyl__grooves"></div>
+              <div class="vinyl__label">
+                <img src="/landing/assets/skull.webp" alt="" width="210" height="210" />
+                <span class="vinyl__label-text">MARROW · SIDE B · BONES · </span>
+              </div>
+              <div class="vinyl__hole"></div>
+            </div>
+            <div class="vinyl__sheen"></div>
+          </div>
+          <svg class="tonearm" viewBox="0 0 120 260">
+            <defs>
+              <linearGradient id="armG" x1="0" x2="1"><stop offset="0" stop-color="#d9cdea"/><stop offset="1" stop-color="#8a7aa6"/></linearGradient>
+            </defs>
+            <circle cx="88" cy="30" r="22" fill="#1d1230" stroke="#3b2a5c" stroke-width="3"/>
+            <circle cx="88" cy="30" r="9" fill="url(#armG)"/>
+            <path d="M88 30 L74 170 Q72 190 58 206" stroke="url(#armG)" stroke-width="7" fill="none" stroke-linecap="round"/>
+            <rect x="38" y="200" width="30" height="20" rx="4" transform="rotate(35 53 210)" fill="#b07cff"/>
+          </svg>
+        </div>
+        <img class="float f1" data-depth="0.9" src="/theme/pins/red-headphones.webp" alt="" width="180" height="180" />
+        <img class="float f2" data-depth="0.5" src="/theme/pins/vinyl-hands.webp" alt="" width="180" height="180" />
+        <img class="float f3" data-depth="1.2" src="/theme/pins/sunglasses-headphones.webp" alt="" width="180" height="180" />
+        <img class="float f4" data-depth="0.7" src="/theme/pins/dancing.webp" alt="" width="180" height="180" />
+        <img class="float f5" data-depth="1.0" src="/theme/pins/flower-headphones.webp" alt="" width="180" height="180" />
+      </div>
+
+      <a class="scroll-cue" href="#tour" aria-label="Scroll to the tour"><span></span></a>
+    </section>
+
+    <!-- ============ MARQUEE ============ -->
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker__track">
+        <span>Synced karaoke lyrics</span><i>✦</i><span>Endless radio</span><i>✦</i><span>Skull covers</span><i>✦</i><span>Playlist import</span><i>✦</i><span>Screen-off playback</span><i>✦</i><span>Graveyard shift</span><i>✦</i><span>Your style</span><i>✦</i><span>Starter playlists</span><i>✦</i>
+        <span>Synced karaoke lyrics</span><i>✦</i><span>Endless radio</span><i>✦</i><span>Skull covers</span><i>✦</i><span>Playlist import</span><i>✦</i><span>Screen-off playback</span><i>✦</i><span>Graveyard shift</span><i>✦</i><span>Your style</span><i>✦</i><span>Starter playlists</span><i>✦</i>
+      </div>
+    </div>
+
+    <!-- ============ SHOWCASE ============ -->
+    <section class="section showcase" id="tour" aria-labelledby="tour-title">
+      <header class="section__head reveal">
+        <p class="kicker">The tour</p>
+        <h2 id="tour-title">Step inside the crypt.</h2>
+        <p class="lede">Real screens from the real app. No mock-ups, no makeup: just bones.</p>
+      </header>
+
+      <div class="tabs reveal" role="tablist" aria-label="Screens">
+        <button role="tab" aria-selected="true" aria-controls="screen-panel" data-shot="home">Home</button>
+        <button role="tab" aria-selected="false" aria-controls="screen-panel" data-shot="song">Song page</button>
+        <button role="tab" aria-selected="false" aria-controls="screen-panel" data-shot="playlist">Playlist</button>
+        <button role="tab" aria-selected="false" aria-controls="screen-panel" data-shot="browse">Browse</button>
+      </div>
+
+      <div class="devices" data-scroll-tilt>
+        <div class="devices__inner" data-tilt>
+          <figure class="browser">
+            <div class="browser__bar" aria-hidden="true">
+              <i></i><i></i><i></i>
+              <span class="browser__url"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 00-5 5v3H6a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2v-8a2 2 0 00-2-2h-1V7a5 5 0 00-5-5zm-3 8V7a3 3 0 016 0v3z" fill="currentColor"/></svg>marrow.fly.dev/listen</span>
+            </div>
+            <div class="browser__screen" id="screen-panel" role="tabpanel" aria-live="polite">
+              <img class="shot is-on" data-shot="home" src="/landing/assets/shot-home-desktop.webp" width="1800" height="1125" loading="lazy" alt="Marrow on a desktop: the Home page with skull playlists, the Bone Lounge strip of skeleton art, song mixes and the Now playing panel with lyrics." />
+              <img class="shot" data-shot="song" src="/landing/assets/shot-song-desktop.webp" width="1800" height="1125" loading="lazy" alt="The song page: big title, album cover on a vinyl, mood pills and synced lyrics." />
+              <img class="shot" data-shot="playlist" src="/landing/assets/shot-playlist-desktop.webp" width="1800" height="1125" loading="lazy" alt="A playlist page called Graveyard Shift with a pink skull cover and a track list." />
+              <img class="shot" data-shot="browse" src="/landing/assets/shot-browse-desktop.webp" width="1800" height="1125" loading="lazy" alt="The Browse page: Dig by mood and genre, with tiles illustrated by old skeleton etchings." />
+            </div>
+            <figcaption class="sr-only">Marrow in a desktop browser</figcaption>
+          </figure>
+          <figure class="phone phone--left">
+            <div class="phone__screen"><img src="/landing/assets/shot-home-phone.webp" width="786" height="1704" loading="lazy" alt="Marrow on a phone: Speed dial with skull playlist tiles and song mixes." /></div>
+            <figcaption class="sr-only">Phone home screen</figcaption>
+          </figure>
+          <figure class="phone phone--right">
+            <div class="phone__screen"><img src="/landing/assets/shot-lyrics-phone.webp" width="786" height="1704" loading="lazy" alt="The phone Now playing sheet with karaoke lyrics lighting up word by word." /></div>
+            <figcaption class="sr-only">Phone lyrics sheet</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <!-- phones: a swipeable set of phone screens instead of the laptop frame -->
+      <div class="pcar" aria-roledescription="carousel" aria-label="Marrow on a phone">
+        <ul class="pcar__track snap-track" data-carousel>
+          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-home-phone.webp" width="786" height="1704" loading="lazy" alt="Phone home screen: Speed dial with skull playlist tiles and song mixes." /></div></figure><p class="pslide__cap"><b>Home</b> Your skulls on speed dial</p></li>
+          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-song-phone.webp" width="786" height="1704" loading="lazy" alt="The Now playing sheet: album cover on a vinyl, mood pills and recommendations." /></div></figure><p class="pslide__cap"><b>Now playing</b> The song, on a spinning record</p></li>
+          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-lyrics-phone.webp" width="786" height="1704" loading="lazy" alt="Karaoke lyrics lighting up word by word, with a hanging skeleton." /></div></figure><p class="pslide__cap"><b>Lyrics</b> Lighting up as they're sung</p></li>
+          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-playlist-phone.webp" width="786" height="1704" loading="lazy" alt="The Graveyard Shift playlist with a pink skull cover." /></div></figure><p class="pslide__cap"><b>Playlists</b> Every one gets a skull</p></li>
+        </ul>
+        <div class="dots" data-dots></div>
+      </div>
+    </section>
+
+    <!-- ============ VIDEOS ============ -->
+    <section class="section motion" aria-labelledby="motion-title">
+      <header class="section__head reveal">
+        <p class="kicker">In motion</p>
+        <h2 id="motion-title">It moves like it means it.</h2>
+        <p class="lede">Two short recordings of Marrow doing its thing. Muted, looping, no tricks.</p>
+      </header>
+      <div class="motion__grid">
+        <figure class="clip clip--wide reveal">
+          <div class="browser browser--flat">
+            <div class="browser__bar" aria-hidden="true"><i></i><i></i><i></i></div>
+            <video class="lazy-video" muted loop playsinline preload="none" width="1280" height="800" poster="/landing/assets/demo-desktop-poster.jpg" aria-label="Screen recording: scrolling the Home page, then opening the song page with lyrics.">
+              <source data-src="/landing/assets/demo-desktop.webm" type="video/webm" />
+              <source data-src="/landing/assets/demo-desktop.mp4" type="video/mp4" />
+            </video>
+          </div>
+          <figcaption><strong>Dig, then dive.</strong> Scroll the rows, press play, and the song page rises from the grave.</figcaption>
+        </figure>
+        <figure class="clip clip--tall reveal">
+          <div class="phone phone--solo">
+            <div class="phone__screen">
+              <video class="lazy-video" muted loop playsinline preload="none" width="392" height="852" poster="/landing/assets/demo-phone-poster.jpg" aria-label="Screen recording: lyrics scrolling with the song on a phone.">
+                <source data-src="/landing/assets/demo-phone.webm" type="video/webm" />
+                <source data-src="/landing/assets/demo-phone.mp4" type="video/mp4" />
+              </video>
+            </div>
+          </div>
+          <figcaption><strong>Sing along.</strong> Lyrics follow the song line by line while the skeleton hangs on.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============ BENTO ============ -->
+    <section class="section features" id="features" aria-labelledby="features-title">
+      <header class="section__head reveal">
+        <p class="kicker">Features</p>
+        <h2 id="features-title">Everything rattles.</h2>
+        <p class="lede">The small things that make a music player feel alive, or at least undead.</p>
+      </header>
+
+      <div class="bento snap-track" data-carousel>
+        <article class="tile tile--lyrics reveal" data-glow>
+          <div class="tile__text">
+            <h3>Karaoke lyrics</h3>
+            <p>Synced lines that scroll with the song, and word-by-word glow when the song has it. Nudge the timing if a singer rushes.</p>
+          </div>
+          <div class="karaoke" aria-hidden="true">
+            <p class="k-line">We dance where the moonlight is thin</p>
+            <p class="k-line is-now"><span>Bones in the bass, the beat under skin</span></p>
+            <p class="k-line">The graveyard's awake and it hums along</p>
+            <p class="k-line">Every skeleton here knows this song</p>
+          </div>
+        </article>
+
+        <article class="tile tile--ride reveal" data-glow>
+          <div class="tile__text">
+            <h3>Ride with the song</h3>
+            <p>A skeleton drives along the bottom of the screen as the song plays. Every vibe gets its own ride. Drag it to jump in the track.</p>
+          </div>
+          <div class="ride" aria-hidden="true">
+            <div class="ride__road"><span class="ride__lit"></span></div>
+            <div class="ride__car">
+              <svg viewBox="0 0 64 40" overflow="visible"><defs><linearGradient id="rideBeam" x1="0" x2="1"><stop offset="0" stop-color="#fff6c8" stop-opacity=".75"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></linearGradient></defs>
+                <polygon points="61,24 92,17 92,33 61,26" fill="url(#rideBeam)"/>
+                <path d="M27 20 L28 12" stroke="#0d0714" stroke-width="3.8" stroke-linecap="round"/><path d="M27 20 L28 12" stroke="#ebe5f2" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M3 29 Q3 23 10 22 L22 21 Q26 21 28 19 L38 19 L44 13 L46 13 L42 20 Q52 21 58 23 Q62 24 62 28 L62 30 Q62 32 60 32 L56.5 32 A6.5 6.5 0 0 0 43.5 32 L21.5 32 A6.5 6.5 0 0 0 8.5 32 L5 32 Q3 32 3 30 Z" fill="#ff4fa3" stroke="#0d0714" stroke-width="1.3" stroke-linejoin="round"/>
+                <path d="M8 26.5 L58 27.5" stroke="#fff" stroke-width=".9" opacity=".65"/>
+                <path d="M21 21 L22 14 Q23 12 25 13 L26 20" fill="#2b1840" stroke="#0d0714"/>
+                <path d="M38.5 19 L44 13" stroke="#9feaff" stroke-width="1.6"/>
+                <path d="M28 15 L33 18 L38 17" stroke="#0d0714" stroke-width="3.8" fill="none" stroke-linecap="round"/><path d="M28 15 L33 18 L38 17" stroke="#ebe5f2" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+                <rect x="3" y="24" width="2" height="3" rx=".6" fill="#ff3b3b"/>
+                <g class="wheel" style="transform-origin:15px 31px"><circle cx="15" cy="31" r="6" fill="#0d0714" stroke="#3a3346" stroke-width="1.2"/><circle cx="15" cy="31" r="3.7" fill="#cfc9dc"/><path d="M10.2 31 L19.8 31 M15 26.2 L15 35.8" stroke="#6d6480"/></g>
+                <g class="wheel" style="transform-origin:50px 31px"><circle cx="50" cy="31" r="6" fill="#0d0714" stroke="#3a3346" stroke-width="1.2"/><circle cx="50" cy="31" r="3.7" fill="#cfc9dc"/><path d="M45.2 31 L54.8 31 M50 26.2 L50 35.8" stroke="#6d6480"/></g>
+              </svg>
+              <img class="ride__rider" src="/theme/pins/sunglasses-headphones.webp" alt="" width="60" height="60" loading="lazy" />
+            </div>
+            <div class="ride__moods"><span>Convertible · Night Drive</span><span>Party Van · Bone Party</span><span>Scooter · Moonlit</span><span>Bicycle · Lo-fi Rain</span><span>Chopper · Hellfire</span></div>
+          </div>
+        </article>
+
+        <article class="tile tile--covers reveal" data-glow>
+          <div class="covers" aria-hidden="true">
+            <img src="/landing/assets/pinkskull.webp" alt="" width="200" height="200" loading="lazy" />
+            <img src="/theme/pins/vinyl-skull.webp" alt="" width="200" height="200" loading="lazy" />
+            <img src="/landing/assets/boombox.webp" alt="" width="200" height="200" loading="lazy" />
+            <img src="/landing/assets/walkman.webp" alt="" width="200" height="200" loading="lazy" />
+          </div>
+          <div class="tile__text">
+            <h3>Skull covers</h3>
+            <p>Every playlist gets a skull. Pick one of 25, or upload your own picture.</p>
+          </div>
+        </article>
+
+        <article class="tile tile--import reveal" data-glow>
+          <div class="import" aria-hidden="true">
+            <div class="import__file"><b>{ }</b> Playlist1.json</div>
+            <div class="import__rows">
+              <span style="--i:0">Graveyard Shift</span>
+              <span style="--i:1">Bone Lounge</span>
+              <span style="--i:2">Skeleton Party</span>
+            </div>
+          </div>
+          <div class="tile__text">
+            <h3>Bring your bones</h3>
+            <p>Paste a public Spotify playlist link or drop your Spotify data export. Each song is matched and saved.</p>
+          </div>
+        </article>
+
+        <article class="tile tile--radio reveal" data-glow>
+          <div class="radio" aria-hidden="true">
+            <div class="radio__belt">
+              <img src="/theme/browse/jazz.webp" alt="" loading="lazy" /><img src="/theme/browse/party.webp" alt="" loading="lazy" /><img src="/theme/browse/edm.webp" alt="" loading="lazy" /><img src="/theme/browse/chill.webp" alt="" loading="lazy" /><img src="/theme/browse/hip-hop.webp" alt="" loading="lazy" /><img src="/theme/browse/romance.webp" alt="" loading="lazy" />
+              <img src="/theme/browse/jazz.webp" alt="" loading="lazy" /><img src="/theme/browse/party.webp" alt="" loading="lazy" /><img src="/theme/browse/edm.webp" alt="" loading="lazy" /><img src="/theme/browse/chill.webp" alt="" loading="lazy" /><img src="/theme/browse/hip-hop.webp" alt="" loading="lazy" /><img src="/theme/browse/romance.webp" alt="" loading="lazy" />
+            </div>
+            <span class="radio__inf">∞</span>
+          </div>
+          <div class="tile__text">
+            <h3>Endless radio</h3>
+            <p>Start from one song and Marrow keeps digging. Up next never runs dry.</p>
+          </div>
+        </article>
+
+        <article class="tile tile--pocket reveal" data-glow>
+          <div class="pocket" aria-hidden="true">
+            <div class="pocket__phone">
+              <span class="pocket__lock">12:00</span>
+              <div class="pocket__eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <span class="pocket__now">Still playing</span>
+            </div>
+          </div>
+          <div class="tile__text">
+            <span class="tag">Android app</span>
+            <h3>Plays with the screen off</h3>
+            <p>Lock the phone, pocket it, walk home through the cemetery. The music keeps going.</p>
+          </div>
+        </article>
+
+        <article class="tile tile--style reveal" data-glow>
+          <div class="tile__text">
+            <span class="tag">Make it yours</span>
+            <h3>Your style</h3>
+            <p>Pick your ride and your colours, or let every song choose its own mood. The whole crypt changes with you.</p>
+          </div>
+          <div class="styles" aria-hidden="true">
+            <span style="--c:#b07cff">Moonlit</span>
+            <span style="--c:#ff5caa">Night drive</span>
+            <span style="--c:#53e0c3">Rain</span>
+            <span style="--c:#ffb84d">Party</span>
+            <span style="--c:#7aa2ff">Drive</span>
+          </div>
+        </article>
+      </div>
+      <div class="dots dots--phone" data-dots></div>
+    </section>
+
+    <!-- ============ GET IT ============ -->
+    <section class="section get" id="get" aria-labelledby="get-title">
+      <header class="section__head reveal">
+        <p class="kicker">Get it</p>
+        <h2 id="get-title">Two ways to listen.</h2>
+        <p class="lede">Same crypt, same account, same playlists. Pick your door.</p>
+      </header>
+      <div class="ways">
+        <article class="way reveal" data-glow>
+          <img class="way__art" src="/landing/assets/walkman.webp" alt="" width="200" height="250" loading="lazy" />
+          <p class="way__kicker">In your browser</p>
+          <h3>The web player</h3>
+          <ul>
+            <li>Nothing to install, works on desktop and phone browsers</li>
+            <li>Songs, synced lyrics, playlists, likes and your listening stats</li>
+            <li>Free Marrow account: your library follows you everywhere</li>
+          </ul>
+          <a class="btn btn--primary btn--big" href="/listen">Open the web player</a>
+        </article>
+        <article class="way way--app reveal" data-glow>
+          <img class="way__art" src="/landing/assets/boombox.webp" alt="" width="200" height="250" loading="lazy" />
+          <p class="way__kicker">On your phone</p>
+          <h3>The Android app</h3>
+          <ul>
+            <li>The full catalog: albums, artists, endless radio, playlist import</li>
+            <li>Keeps playing with the screen off</li>
+            <li>The app fetches music on the phone itself, over your own connection</li>
+          </ul>
+          <a class="btn btn--pink btn--big apk is-soon" role="button" aria-disabled="true" tabindex="0" data-apk>
+            <span class="apk__ready"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> <span data-apk-label>Download the APK</span></span>
+            <span class="apk__soon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h11l-2 3H6zM9 13v3M6 19h9M14 10l6-3v6l-6-3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Coming soon · the APK is being forged</span>
+          </a>
+          <p class="fine">Android 6.0 or newer. Sideload only: not on the Play Store yet. Your phone may ask you to allow installs from your browser.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============ STARTER PLAYLISTS ============ -->
+    <section class="section starters" id="playlists" aria-labelledby="starters-title">
+      <header class="section__head reveal">
+        <p class="kicker">Your first night</p>
+        <h2 id="starters-title">Three playlists rise from the grave.</h2>
+        <p class="lede">Make an account, verify your email, and these are waiting in your library. Rename them, reorder them, fill them with your own songs.</p>
+      </header>
+      <div class="starters__grid snap-track" data-carousel>
+        <article class="starter reveal" data-glow style="--c:#ff5caa">
+          <img src="/theme/pinkskull.png" alt="" width="200" height="200" loading="lazy" />
+          <h3>Graveyard Shift</h3>
+          <p>Late-night and dark. For when the lights are off and you're not.</p>
+        </article>
+        <article class="starter reveal" data-glow style="--c:#b07cff">
+          <img src="/theme/walkman.png" alt="" width="200" height="200" loading="lazy" />
+          <h3>Bone Lounge</h3>
+          <p>Lo-fi and chill. Slow beats for slower bones.</p>
+        </article>
+        <article class="starter reveal" data-glow style="--c:#c6ff4d">
+          <img src="/theme/boombox.png" alt="" width="200" height="200" loading="lazy" />
+          <h3>Skeleton Party</h3>
+          <p>Loud and upbeat. Rattle until sunrise.</p>
+        </article>
+      </div>
+      <div class="dots dots--phone" data-dots></div>
+    </section>
+
+    <!-- ============ FINAL CTA ============ -->
+    <section class="final" aria-labelledby="final-title">
+      <img class="final__art final__art--l" src="/landing/assets/skeleton.webp" alt="" width="400" height="495" loading="lazy" />
+      <img class="final__art final__art--r" src="/theme/pins/headphones-rock.webp" alt="" width="300" height="300" loading="lazy" />
+      <div class="final__copy reveal">
+        <h2 id="final-title">The crypt is open.</h2>
+        <p>Grab your headphones. The graveyard shift starts now.</p>
+        <div class="hero__ctas">
+          <a class="btn btn--primary btn--big" href="/listen">Open the web player</a>
+          <a class="btn btn--ghost btn--big" href="#get">Get the Android app</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer__brand">
+      <img src="/landing/assets/logo.webp" alt="" width="40" height="40" loading="lazy" />
+      <div><strong>Marrow</strong><span>Music you feel in your bones.</span></div>
+    </div>
+    <nav class="footer__links" aria-label="Footer">
+      <a href="/listen">Web player</a>
+      <a href="#get">Android app</a>
+      <a href="#playlists">Playlists</a>
+    </nav>
+    <details class="credits">
+      <summary>Credits</summary>
+      <p>Skeleton artwork: Marrow's own purple skeleton logo; headphone skeleton illustrations used with their artists' permission; Browse-page calaveras and etchings from Wikimedia Commons (José Guadalupe Posada, Wellcome Collection, The Met and others; public domain, CC0 and CC BY 4.0), recoloured to Marrow's bone duotone. Full list: <a href="/landing/CREDITS.md">credits</a>.</p>
+      <p>Screenshots show music catalog artwork belonging to its owners, shown as it appears inside the app.</p>
+    </details>
+  </footer>
+
+  <!-- phones: a sticky "open the player" bar once the hero has scrolled away -->
+  <div class="dock" id="dock">
+    <img src="/landing/assets/logo.webp" alt="" width="34" height="34" loading="lazy" />
+    <span class="dock__text"><b>Marrow</b> Music you feel in your bones</span>
+    <a class="btn btn--primary" href="/listen" tabindex="-1">Open the web player</a>
+  </div>
+</body>
+</html>

@@ -19,6 +19,7 @@
 @import "./home-viz.css";
 /* Bone Beats: the rhythm game page + its Home tile + the Now Playing button (games/bone-beats/*) */
 @import "./bone-beats.css";
+@import "./auth.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
 app-root,

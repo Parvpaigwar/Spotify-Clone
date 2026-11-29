@@ -14,6 +14,8 @@ primary_region = "sin"   # Singapore: closest to India (Mumbai "bom" no longer o
   YOUTUBE_PIPELINE = "false"   # YouTube blocks cloud IPs: the app talks to YouTube Music itself
   ALLOW_GUEST = "false"        # every request needs `Authorization: Token <token>`
   SQLITE_PATH = "/data/db.sqlite3"
+  FRONTEND_URL = "https://marrow.fly.dev/listen"   # the app: verification links = <FRONTEND_URL>/?verify=… ("/" is the landing page)
+  EMAIL_ASSET_BASE = "https://marrow.fly.dev"       # email images stay at https://marrow.fly.dev/email/…
   ALLOWED_HOSTS = "marrow-bones-api.fly.dev"
   CSRF_TRUSTED_ORIGINS = "https://marrow-bones-api.fly.dev"
   # CORS_ALLOWED_ORIGINS: defaults in settings.py (Netlify + local dev); the Capacitor origins are always allowed.

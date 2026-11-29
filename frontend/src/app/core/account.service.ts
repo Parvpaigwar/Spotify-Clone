@@ -1,8 +1,9 @@
 // Marrow accounts (sign up / log in on Marrow's Django server). Each account has its own likes, playlists,
 // history and stats on the server. Without one, the server either uses a shared "guest" (local development,
 // ALLOW_GUEST) or answers AUTH_REQUIRED (hosted server).
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, isDevMode, signal } from '@angular/core';
 import { ApiError, MarrowUser, YtMusicApi, authToken } from './ytmusic';
+import { setAdmin } from './mode';
 
 @Injectable({ providedIn: 'root' })
 export class AccountService {
@@ -20,15 +21,33 @@ export class AccountService {
   readonly avatar = computed(() => (this.user() ? this.user()!.avatar || null : this.restoring() ? null : this.localAvatar()));
   /** A saved token whose user hasn't loaded yet: don't flash this browser's local picture meanwhile. */
   private readonly restoring = signal(!!authToken.get());
+  /** A login token is held (assumed valid until the server says otherwise, so a reload doesn't flash the gate). */
+  readonly hasSession = signal(!!authToken.get());
+  /** No music without an account (user decision 2026-11-29): always on the live website and the app (production
+   *  builds); in local development only when the server refuses guests (ALLOW_GUEST off). */
+  readonly loginRequired = computed(() => !isDevMode() || this.config()?.allowGuest === false);
+  /** The Log in / Sign up screen covers the app (shell/auth-screen.component.ts). */
+  readonly locked = computed(() => this.loginRequired() && !this.hasSession());
 
   constructor() {
     this.api.config().then((c) => this.config.set(c)).catch(() => {});
     if (authToken.get()) {
       this.api
         .me()
-        .then(({ user }) => this.user.set(user))
-        .catch((e: ApiError) => e.status === 401 && authToken.set(null)) // expired / logged out elsewhere
+        .then(({ user }) => {
+          this.user.set(user);
+          setAdmin(!!user.isAdmin);
+        })
+        .catch((e: ApiError) => {
+          if (e.status !== 401) return; // offline: keep what we knew
+          authToken.set(null); // expired / logged out elsewhere
+          this.hasSession.set(false);
+          setAdmin(false);
+        })
         .finally(() => this.restoring.set(false));
+    } else {
+      this.restoring.set(false);
+      setAdmin(false);
     }
   }
 
@@ -91,13 +110,17 @@ export class AccountService {
     await this.api.logout().catch(() => {}); // the token is forgotten here either way
     authToken.set(null);
     this.user.set(null);
+    this.hasSession.set(false);
     this.changes.update((n) => n + 1);
+    setAdmin(false);
   }
 
   private done({ token, user }: { token: string; user: MarrowUser }) {
     authToken.set(token);
     this.user.set(user);
+    this.hasSession.set(true);
     this.changes.update((n) => n + 1);
+    setAdmin(!!user.isAdmin);
   }
 }
 
