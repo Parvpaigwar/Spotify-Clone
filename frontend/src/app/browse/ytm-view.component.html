@@ -239,6 +239,7 @@
 
         <section class="App__section ytm-shelf ytm-settings">
           <div class="App__section-header"><h2>Your Marrow account</h2></div>
+          <div app-profile-picture></div>
           @if (account$.user(); as u) {
             <p class="ytm-sub"><i class="fa-solid fa-circle-check ytm-ok" aria-hidden="true"></i> Logged in as <b>{{ u.username }}</b>. Your likes, playlists and stats are kept on Marrow's server.</p>
             <div class="ytm-email" id="accountEmail">

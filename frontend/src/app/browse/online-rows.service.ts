@@ -5,10 +5,10 @@ import { StorageService } from '../core/storage.service';
 import { TasteService } from '../core/taste.service';
 import { YtCollection, YtMusicApi, YtTrack, trackToSong } from '../core/ytmusic';
 import { isWeb } from '../core/mode';
-import { searchPodcastEpisodes } from '../core/itunes';
+import { searchAlbums, searchPodcastEpisodes } from '../core/itunes';
 
 // Port of onlineRows.js.
-// Extra home-page rows from YouTube Music (on the device / through Marrow's backend), ABOVE the local songs
+// Extra home-page rows (same sections in both modes, see loadOnlineRows), ABOVE the local songs
 // (2026-11-28: personal + online rows first, Marrow's own rows after, in a random order):
 //  - YouTube Music's own Home feed (FEmusic_home: mixes, charts, new releases, community playlists…;
 //    personal when a YouTube account is signed in on the Settings page);
@@ -112,38 +112,60 @@ export class OnlineRowsService {
 
   // `seenIds`: IDs already on the page. A song shows only once, so "next song" (page order) never loops.
   // `withTaste`: add the personal "Picked for your bones" row (#tasteRow, above the other rows).
+  // ONE home for both modes (user rule 2026-11-29: "one UI, app or web; only the functionality differs"):
+  // the same sections, titles and order in Web and App mode; only where each section's songs / albums come from
+  // differs (app: the catalog's Home feed + catalog searches on the device; web: iTunes Search):
+  //   Quick picks · Dig into these (playlists / albums) · Bollywood · Punjabi · Arijit · Hip-Hop · New releases
+  //   · Lo-fi · EDM · Pop.
   loadOnlineRows(seenIds = new Set<string>(), withTaste = false): void {
     const personal = this.taste.tasteRow();
-    if (personal && withTaste) this.addRow(this.tasteRows, personal, seenIds);
-    if (isWeb) for (const row of this.ROWS) this.addRow(this.rows, row, seenIds); // website: genre rows (iTunes) only
-    else this.addHomeRows(seenIds);
-  }
+    // a taste search that finds nothing in this mode's catalog must not drop the row in one mode only
+    if (personal && withTaste)
+      this.addRow(this.tasteRows, { ...personal, load: async () => {
+        const picks = await personal.load().catch(() => [] as SongData[]);
+        return picks.length >= 5 ? picks : this.onlineSongs.searchSongs('trending songs', 20);
+      } }, seenIds);
+    const home = isWeb ? null : this.api.home();
+    home?.catch(() => {}); // each row handles its own failure
+    const shelves = async () => (await home!).sections;
+    const fromShelves = async (kind: 'album' | 'playlist') => {
+      const seen = new Set<string>();
+      return (await shelves())
+        .flatMap((s) => s.collections)
+        .filter((c) => c.kind === kind && !c.browseId?.startsWith('MPSP') && !seen.has(c.browseId) && seen.add(c.browseId));
+    };
+    const catalogSearch = async (q: string, filter: string) => (await this.api.search(q, filter)).collections;
 
-  // YouTube Music Home: one request (the backend follows a few continuations), then one row per shelf.
-  // Placeholders keep the page order: home shelves first, then the genre rows.
-  private addHomeRows(seenIds: Set<string>): void {
-    const home = this.api.home();
-    const shelfRow = (i: number): RowSource => ({
-      title: '',
+    const quickPicks: RowSource = {
+      title: 'Quick picks',
       note: '',
       load: async () => {
-        const shelf = (await home).sections[i];
-        if (!shelf) return [];
-        const podcast = isPodcastShelf(shelf.tracks, shelf.collections);
-        return {
-          songs: shelf.tracks.filter((t) => !t.isLive).map((t) => (isEpisode(t) ? episodeSong(t) : trackToSong(t))),
-          collections: shelf.collections.map(podcastShow),
-          podcast,
-        };
+        if (isWeb) return this.onlineSongs.searchSongs('top hits 2026', 20);
+        const shelf = (await shelves().catch(() => [])).find((s) => s.tracks.filter((t) => !t.isLive && !isEpisode(t)).length >= 5);
+        if (shelf) return shelf.tracks.filter((t) => !t.isLive && !isEpisode(t)).map((t) => trackToSong(t));
+        return this.onlineSongs.searchSongs('top hits 2026', 20);
       },
-    });
-    const placeholders = Array.from({ length: 10 }, (_, i) => i);
-    for (const i of placeholders) this.addRow(this.rows, shelfRow(i), seenIds);
-    const sections = this.rows().slice(-placeholders.length);
-    home
-      .then(({ sections: shelves }) => sections.forEach((row, i) => shelves[i] && ((row as any).title = shelves[i].title || 'More to dig up')))
-      .catch(() => {});
-    for (const row of this.ROWS) this.addRow(this.rows, row, seenIds);
+    };
+    const digInto: RowSource = {
+      title: 'Dig into these',
+      note: '',
+      load: async () => {
+        if (isWeb) return { songs: [], collections: await searchAlbums('bollywood hits', 12) };
+        const lists = await fromShelves('playlist').catch(() => []);
+        return { songs: [], collections: (lists.length >= 3 ? lists : await catalogSearch('top hits playlist', 'playlists')).slice(0, 12) };
+      },
+    };
+    const newReleases: RowSource = {
+      title: 'New releases',
+      note: '',
+      load: async () => {
+        if (isWeb) return { songs: [], collections: await searchAlbums('new hindi songs', 12, true) };
+        const albums = await fromShelves('album').catch(() => []);
+        return { songs: [], collections: (albums.length >= 3 ? albums : await catalogSearch('new releases 2026', 'albums')).slice(0, 12) };
+      },
+    };
+    const sources = [quickPicks, digInto, ...this.ROWS.slice(0, 4), newReleases, ...this.ROWS.slice(4)];
+    for (const row of sources) this.addRow(this.rows, row, seenIds);
   }
 
   // ---------- Podcasts chip ----------
@@ -167,8 +189,7 @@ export class OnlineRowsService {
     this.podcastsLoaded = true;
     const seen = new Set<string>();
     for (const row of this.PODCASTS) {
-      // the website has no show pages: episodes only
-      if (isWeb && row.shows) continue;
+      // same rows in both modes; the website has no show pages, so its "shows" rows hold episodes
       const load = async (): Promise<RowResult> => {
         if (isWeb) return { songs: await searchPodcastEpisodes(row.query, 16), collections: [], podcast: true };
         if (row.shows) {
@@ -185,8 +206,6 @@ export class OnlineRowsService {
 
 // ---------- podcast helpers (catalog) ----------
 const isEpisode = (t: YtTrack) => t.videoType === 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE';
-const isPodcastShelf = (tracks: YtTrack[], collections: YtCollection[]) =>
-  (tracks.length > 0 && tracks.every(isEpisode)) || (collections.length > 0 && collections.every((c) => c.browseId?.startsWith('MPSP')));
 
 /** A catalog episode as a card song: plays like any song (its audio through <audio>). Its "artist" is the show. */
 export const episodeSong = (t: YtTrack): SongData =>

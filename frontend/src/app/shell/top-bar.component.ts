@@ -7,6 +7,8 @@ import { MODE, MODES, MODE_SWITCH, setMode } from '../core/mode';
 import { WhatsNewService } from '../browse/whats-new.service';
 import { MOODS, MoodsService } from '../now-playing/moods.service';
 import { VEHICLES } from '../now-playing/vehicles.service';
+import { AccountService } from '../core/account.service';
+import { AvatarComponent } from '../ui/avatar.component';
 
 // Top bar (old index.html lines 17-66) + its wiring from main.js / search.js.
 // Host = <header class="App__top-bar">.
@@ -16,6 +18,7 @@ import { VEHICLES } from '../now-playing/vehicles.service';
     class: 'App__top-bar',
     '(document:click)': 'onDocumentClick($event)',
   },
+  imports: [AvatarComponent],
   templateUrl: './top-bar.component.html',
 })
 export class TopBarComponent {
@@ -31,6 +34,7 @@ export class TopBarComponent {
   private readonly toast = inject(ToastService);
   protected readonly news = inject(WhatsNewService);
   private readonly moods = inject(MoodsService);
+  protected readonly account = inject(AccountService);
   protected readonly styleLabel = computed(() => {
     const s = this.moods.style();
     return s ? `${VEHICLES[s.vehicle].name} · ${MOODS[s.mood].label}` : 'Automatic';

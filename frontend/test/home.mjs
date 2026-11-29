@@ -238,13 +238,9 @@ for (const mode of MODES) {
   const fixed = [];
   for (let i = 0; i < 4; i++) fixed.push(await playLocal(i));
   const allFixed = fixed.every((f) => f.mood === "rain" && f.vehicle === "party");
-  check(`${mode}: My style stays the same across songs`, picker && allFixed && /Party Van/.test(fixed[0].pill || ""), `${fixed[0].vehicle} / ${fixed[0].mood} — ${fixed[0].pill}`);
-  // the pill still cycles, and that becomes the saved style
-  await page.evaluate(`document.querySelector('#nowVibe').click()`);
-  await sleep(1600);
-  const cycled = await page.evaluate(`({ prefs: JSON.parse(localStorage.getItem('marrowPrefsLS')).style, mood: document.body.dataset.mood })`);
-  const server = await api("GET", "me/preferences", undefined, tokenA);
-  check(`${mode}: the pill cycles and saves the style (also on the server)`, cycled.prefs?.mood === "hellfire" && cycled.mood === "hellfire" && server?.preferences?.style?.mood === "hellfire", JSON.stringify({ ...cycled, server: server?.preferences?.style }));
+  check(`${mode}: My style stays the same across songs`, picker && allFixed, `${fixed[0].vehicle} / ${fixed[0].mood}`);
+  // (2026-11-29: with a style set, Now Playing hides the ride pill: the listener chose it in Settings)
+  check(`${mode}: the ride pill is hidden while a style is set`, !fixed[0].pill, fixed[0].pill || "hidden");
   // back to Automatic
   await page.evaluate(`document.querySelector('#settingsButton').click()`);
   await page.evaluate(`document.querySelector('#styleMenuRow').click()`);

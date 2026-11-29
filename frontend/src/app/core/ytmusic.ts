@@ -89,7 +89,9 @@ export interface LyricsResponse { lyrics: LyricsData | null; trace: { provider: 
 /** `image` = the cover: a skull path ("/theme/...", core/skulls.ts) or an uploaded data:image URL (≤ 400 KB). */
 export interface LocalPlaylist { id: number; title: string; count: number; thumbnail: string; image?: string; tracks?: YtTrack[]; createdAt?: string; starter?: string | null }
 
-export interface MarrowUser { id: number; username: string; email?: string; emailVerified?: boolean }
+/** `avatar` = profile picture: a skull path ("/theme/...", core/skulls.ts), an uploaded data:image URL (≤ 400 KB) or
+ *  null (the top bar shows the initial). Set with `setAvatar` (POST auth/avatar). */
+export interface MarrowUser { id: number; username: string; email?: string; emailVerified?: boolean; isAdmin?: boolean; avatar?: string | null }
 export type SavedKind = 'artist' | 'album' | 'playlist' | 'episode';
 export interface SavedItem { kind: SavedKind; id: string; title: string; subtitle?: string; thumbnails?: string[]; data?: any; savedAt: string }
 export interface ImportItem { title: string; artist: string; album?: string; durationS?: number | null; spotifyUri?: string }
@@ -332,6 +334,7 @@ export class YtMusicApi {
   login = (username: string, password: string) => this.send<{ token: string; user: MarrowUser }>('POST', 'auth/login', { username, password });
   logout = () => this.send('POST', 'auth/logout');
   me = () => this.get<{ user: MarrowUser }>('auth/me');
+  setAvatar = (avatar: string | null) => this.send<{ user: MarrowUser }>('POST', 'auth/avatar', { avatar });
   // Email verification: the link in the email opens /?verify=<token> (core/verify-email.service.ts)
   setEmail = (email: string) => this.send<{ user: MarrowUser }>('POST', 'auth/email', { email });
   resendVerification = () => this.send<{ sent: boolean; retryAfter: number }>('POST', 'auth/verify/resend');

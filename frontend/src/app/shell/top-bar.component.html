@@ -39,6 +39,9 @@
   <div class="App__settings">
     <button id="settingsButton" class="App__icon-button App__settings-button" aria-label="Settings" title="Settings" [attr.aria-expanded]="settingsOpen() ? 'true' : 'false'" (click)="toggleSettings($event)"><i class="fa-solid fa-gear"></i>@if (news.hasNew()) {<span class="mw-dot mw-dot--gear" aria-hidden="true"></span>}</button>
     <div id="settingsMenu" class="App__settings-menu" [hidden]="!settingsOpen()" #settingsMenu>
+      <button class="App__settings-row mw-menu-profile" (click)="openPage('settings')">
+        <span><span class="App__figure" app-avatar></span> {{ account.user()?.username || 'Not logged in' }}</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+      </button>
       <p class="App__settings-title">Settings</p>
       <button id="lightModeToggle" class="App__settings-row" role="switch" aria-checked="false" [class.is-trying]="tryingLight()" (click)="tryLightMode()">
         <span><i class="fa-regular fa-sun" aria-hidden="true"></i> Light mode</span>
@@ -66,7 +69,7 @@
       <button class="App__settings-row" (click)="openPage('research')"><span><i class="fa-solid fa-flask" aria-hidden="true"></i> Research panel</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
     </div>
   </div>
-  <button class="App__user" aria-label="Profile and settings" title="Parv" (click)="openPage('settings')">
-    <span class="App__figure">P</span>
+  <button class="App__user" aria-label="Profile and settings" [title]="account.user()?.username || 'Profile and settings'" (click)="openPage('settings')">
+    <span class="App__figure" app-avatar></span>
   </button>
 </div>

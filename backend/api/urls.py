@@ -19,6 +19,7 @@ urlpatterns = [
     path("auth/login", auth.login),
     path("auth/logout", auth.logout),
     path("auth/me", auth.me),
+    path("auth/avatar", auth.set_avatar),
     path("auth/email", auth.set_email),
     path("auth/verify", auth.verify),
     path("auth/verify/resend", auth.verify_resend),

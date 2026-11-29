@@ -11,7 +11,7 @@ const MOBILE = process.env.MOBILE === "1";
 const OUT = new URL("./out/now-playing/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-const browser = await launch(MOBILE ? 9402 : 9401);
+const browser = await launch(Number(process.env.CDP_PORT || (MOBILE ? 9402 : 9401)));
 const page = await openPage(browser.port, MOBILE ? { width: 400, height: 850, mobile: true } : { width: 1440, height: 900 });
 const results = [];
 const check = (name, ok, detail = "") => {
@@ -67,7 +67,7 @@ if (!MOBILE) {
   check("song page covers the main area", full.full && full.w > 1000 && full.mainHidden, JSON.stringify(full));
   check("lyrics section on the song page", !!(await waitFor(visible("#youtubeBox .App__lyrics"))));
   check("song page header: Song label + big title + meta", !!(await page.evaluate(`(() => { const b = document.getElementById('youtubeBox'); const h = b.querySelector('#nowPanelName'); return b.querySelector('.App__song-label').offsetHeight > 0 && parseFloat(getComputedStyle(h).fontSize) >= 36 && b.querySelector('.App__song-meta').innerText.trim().length > 2; })()`)));
-  check("song page action row (play, save, like, more)", (await page.evaluate(`document.querySelectorAll('#youtubeBox .App__song-actions > button, #youtubeBox .App__song-dots').length`)) === 4);
+  check("song page action row (play, save, like, visualizer, more)", (await page.evaluate(`document.querySelectorAll('#youtubeBox .App__song-actions > button, #youtubeBox .App__song-dots').length`)) === 5);
   // Recommended / popular tracks (web mode: iTunes by the artist)
   const lists = await waitFor(`(() => { const n = document.querySelectorAll('#youtubeBox .App__song-track').length; return n >= 3 && n; })()`, 30000);
   check("song page lists recommended / popular tracks", !!lists, `${lists} tracks; ${await page.evaluate(`[...document.querySelectorAll('#youtubeBox .App__song-section h3')].map((h) => h.textContent).join(' | ')`)}`);
@@ -138,7 +138,7 @@ if (!MOBILE) {
 // (set the liked list again right before: the heart test above and the server's likes sync can add songs to it)
 await sleep(1500);
 await page.evaluate(`localStorage.setItem('likedsongDataLS', JSON.stringify([2, 3, 4, 5, 6, 8, 9, 10]))`);
-await page.evaluate(`document.querySelector('.likedSongsPlaylist .App__quick-link-play').click()`);
+await page.evaluate(`(document.querySelector('.likedSongsPlaylist .App__quick-link-play') || document.querySelector('.likedSongsPlaylist .m-dial-play')).click()`);
 check("Liked Songs plays", !!(await waitFor(`(() => { const h = JSON.parse(localStorage.getItem('playSongDataLS')); return String(h[h.length - 1]) === '2'; })()`)));
 
 if (MOBILE) {

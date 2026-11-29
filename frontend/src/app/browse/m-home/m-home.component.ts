@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { SongData, StoredSong } from '../../core/models';
 import { FALLBACK_IMAGE, imageUrl } from '../../core/media';
@@ -7,9 +7,8 @@ import { StorageService } from '../../core/storage.service';
 import { UiStateService } from '../../core/ui-state.service';
 import { PlayQueueService } from '../../core/play-queue.service';
 import { AccountService } from '../../core/account.service';
-import { YtCollection, YtMusicApi, bestThumb, trackToSong } from '../../core/ytmusic';
+import { YtMusicApi, bestThumb, trackToSong } from '../../core/ytmusic';
 import { PlaySongService } from '../../playback/play-song.service';
-import { ToastService } from '../../ui/toast.service';
 import { OnlineRow, OnlineRowsService } from '../online-rows.service';
 import { HomeSongsService } from '../home-songs.service';
 import { LibraryActionsService } from '../library-actions.service';
@@ -19,6 +18,14 @@ import { BoneLoungeComponent } from '../bone-lounge.component';
 import { CollectionCardComponent } from '../collection-card.component';
 import { EpisodeCardComponent } from '../episode-card.component';
 import { MSongRowComponent } from './m-song-row.component';
+import { HomeVizService } from '../home-viz/home-viz.service';
+import { CoverFlowComponent } from '../home-viz/cover-flow.component';
+import { BoneChartComponent } from '../home-viz/bone-chart.component';
+import { SongCloudComponent } from '../home-viz/song-cloud.component';
+import { GraveyardComponent } from '../home-viz/graveyard.component';
+import { TimeDialComponent } from '../home-viz/time-dial.component';
+import { SongMenuComponent } from '../home-viz/song-menu.component';
+import { AvatarComponent } from '../../ui/avatar.component';
 import type { MainViewComponent, QuickLink } from '../main-view.component';
 
 // Phones (≤768px) only: the dense, "zoomed-out" home (2026-11-29, user: "on a phone I see only two songs per row").
@@ -31,6 +38,8 @@ import type { MainViewComponent, QuickLink } from '../main-view.component';
 //  - "From the community": one big card (a catalog playlist; else the listener's own; else one of Marrow's rows)
 //    with a 2×2 cover mosaic, ▶ and its first 3 songs; a banner to Browse; the Bone Lounge, compact.
 // Every song still shows once on the page (same rows / signals as the desktop home), so autoplay order is unchanged.
+// 2026-11-29 (v3): a few sections get their own visual (home-viz/, which ones: home-viz.service.ts): cover flow,
+// bone chart, song cloud, graveyard; the rest stays as above. The ⋮ menu is home-viz/song-menu.component.ts.
 // The desktop home (main-view.component.html) is untouched; the main view picks one or the other.
 
 interface DialTile {
@@ -59,8 +68,11 @@ const stored = (s: StoredSong): SongData => ({ ...s, id: s.id, name: s.songName,
 
 @Component({
   selector: 'div[app-m-home]',
-  imports: [NgTemplateOutlet, BoneLoungeComponent, CollectionCardComponent, EpisodeCardComponent, MSongRowComponent],
-  host: { class: 'm-home', '(document:click)': 'menuAt.set(null)', '(document:keydown.escape)': 'menuAt.set(null)' },
+  imports: [
+    NgTemplateOutlet, BoneLoungeComponent, CollectionCardComponent, EpisodeCardComponent, MSongRowComponent,
+    CoverFlowComponent, BoneChartComponent, SongCloudComponent, GraveyardComponent, SongMenuComponent, TimeDialComponent, AvatarComponent,
+  ],
+  host: { class: 'm-home' },
   templateUrl: './m-home.component.html',
 })
 export class MHomeComponent {
@@ -71,6 +83,7 @@ export class MHomeComponent {
   protected readonly home = inject(HomeSongsService);
   protected readonly actions = inject(LibraryActionsService);
   protected readonly views = inject(ViewService);
+  protected readonly viz = inject(HomeVizService);
   private readonly storage = inject(StorageService);
   private readonly ui = inject(UiStateService);
   private readonly queue = inject(PlayQueueService);
@@ -78,11 +91,7 @@ export class MHomeComponent {
   private readonly api = inject(YtMusicApi);
   private readonly mixes = inject(MixesService);
   private readonly songs = inject(PlaySongService);
-  private readonly toast = inject(ToastService);
-  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  protected readonly isApp = isApp;
-  protected readonly initial = computed(() => (this.account.user()?.username || 'P').charAt(0).toUpperCase());
   protected readonly userName = computed(() => this.account.user()?.username || '');
 
   // ---------- Speed dial ----------
@@ -146,9 +155,6 @@ export class MHomeComponent {
   /** Song rows show as the list carousel; episodes stay cards (they never autoplay into songs). */
   protected readonly listSongs = (songs: SongData[]) => songs.filter((s) => !s.episode);
   protected readonly episodes = (songs: SongData[]) => songs.filter((s) => s.episode);
-  protected readonly allArtists = (items: YtCollection[]) => items.length > 0 && items.every((c) => c.kind === 'artist');
-  /** The ribcage shows this many songs; "Dig deeper" opens the rest (they stay on the page for autoplay). */
-  protected readonly RIB_SHOWN = 6;
   /** Small line above a row title, like the reference's "SIMILAR TO" / user name. */
   protected overline(row: OnlineRow, taste = false): string {
     if (taste) return this.userName() ? `Made for ${this.userName()}` : 'Made from your plays';
@@ -199,13 +205,6 @@ export class MHomeComponent {
         this.loadCommunity(src).catch(() => {});
       });
     });
-    // a scroll of the page closes the ⋮ menu (it's fixed to where the button was)
-    effect((onCleanup) => {
-      const main = this.el.nativeElement.closest('main');
-      const close = () => this.menuAt() && this.menuAt.set(null);
-      main?.addEventListener('scroll', close, { passive: true });
-      onCleanup(() => main?.removeEventListener('scroll', close));
-    });
   }
 
   private async loadCommunity(src: NonNullable<ReturnType<typeof this.communitySource>>): Promise<void> {
@@ -235,40 +234,6 @@ export class MHomeComponent {
   protected playCommunity(c: Community, index: number, event?: Event): void {
     event?.stopPropagation();
     this.actions.playAll(c.songs, index, c.label);
-  }
-
-  // ---------- ⋮ menu ----------
-  protected readonly menuAt = signal<{ song: SongData; x: number; y: number; up: boolean } | null>(null);
-
-  protected openMenu({ song, anchor }: { song: SongData; anchor: HTMLElement }): void {
-    if (this.menuAt()?.song === song) return this.menuAt.set(null);
-    const r = anchor.getBoundingClientRect();
-    const height = 4 * 44 + 56;
-    const up = r.bottom + 4 + height > window.innerHeight - 150; // keep it above the player bar
-    this.menuAt.set({ song, x: Math.max(8, Math.min(r.right - 232, window.innerWidth - 240)), y: up ? Math.max(8, r.top - 4 - height) : r.bottom + 4, up });
-  }
-  protected isQueued = (song: SongData) => this.queue.isInUpNext(song.id);
-  protected menuPlayNext(song: SongData): void {
-    this.menuAt.set(null);
-    if (this.queue.isInUpNext(song.id)) {
-      this.queue.removeFromUpNext(song.id);
-      this.toast.showToast('removedFromNext', song.name);
-    } else this.actions.playNext(song);
-  }
-  protected menuSave(event: Event, song: SongData): void {
-    this.menuAt.set(null);
-    this.actions.openPicker(event, [song]);
-  }
-  protected menuLike(song: SongData): void {
-    this.menuAt.set(null);
-    this.actions.toggleLike(song);
-  }
-  protected artistOf = (song: SongData): { name: string; browseId: string } | null =>
-    (song['artists'] as { name: string; browseId: string | null }[] | undefined)?.find((a) => a.browseId) as any || null;
-  protected menuArtist(song: SongData): void {
-    this.menuAt.set(null);
-    const a = this.artistOf(song);
-    if (a) this.views.open({ kind: 'artist', id: a.browseId, title: a.name });
   }
 
   // ---------- banner + footer ----------

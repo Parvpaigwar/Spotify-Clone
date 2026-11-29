@@ -1,0 +1,741 @@
+/* ==========================================================================================================
+   Home visuals (browse/home-viz/*), phone + desktop, 2026-11-29 (v3 on top of the 4280 phone home):
+   cover flow · bone chart · song cloud · graveyard, the shared caption (▶ title ⋮) and the song menu.
+   Performance rules (the app runs in an Android / iOS WebView):
+   - only transform + opacity animate; nothing animates layout, no blur / backdrop-filter in here;
+   - cover flow = CSS scroll-driven animation (compositor), with a flat fallback;
+   - looping animations run only under .is-live (IntersectionObserver in viz-base.ts) and never with
+     prefers-reduced-motion; long rows get content-visibility:auto (bottom of this file).
+   ========================================================================================================== */
+.hv-flow,
+.hv-chart,
+.hv-cloud,
+.hv-grave {
+  --hv-bone: #f3ecdf;
+  --hv-lilac: #cbb6ff;
+  --hv-violet: #a45bff;
+  --hv-deep: #6b2bd9;
+  --hv-night: #140b22;
+}
+
+/* ---------- shared caption under a visual: ▶  title / artist  (n / N)  ⋮ ---------- */
+.hv-caption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 2px;
+}
+.hv-caption-play {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hv-bone);
+  color: #2a1745;
+  font-size: 14px;
+  box-shadow: 0 0 18px rgba(164, 91, 255, 0.35);
+  transition: transform 0.15s;
+}
+.hv-caption-play i { margin-left: 2px; }
+.hv-caption-play:active { transform: scale(0.94); }
+.hv-caption-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hv-caption-title,
+.hv-caption-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hv-caption-title { font-size: 15px; font-weight: 700; }
+.hv-caption-sub { font-size: 12.5px; color: var(--text-sub); }
+.hv-caption-count,
+.hv-caption-rank {
+  flex: 0 0 auto;
+  color: #b79cf0;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+.hv-caption-rank {
+  min-width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--hv-bone);
+  font-size: 13px;
+  background: rgba(164, 91, 255, 0.18);
+  border: 1px solid rgba(203, 182, 255, 0.22);
+}
+.hv-more {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  color: var(--text-sub);
+  font-size: 15px;
+}
+.hv-more:hover { color: var(--text); }
+
+/* the visuals' songs are .App__section-grid-item (autoplay markers) but not cards: no card padding / hover tile */
+.App__section-grid-item.hv-flow-item,
+.App__section-grid-item.hv-bar,
+.App__section-grid-item.hv-orb { padding: 0; }
+.App__section-grid-item.hv-flow-item:hover,
+.App__section-grid-item.hv-bar:hover { background-color: transparent; }
+.App__section-grid-item.hv-bar { border-radius: 0; }
+
+/* desktop row header: "Play all" in place of "Show all" on a visual row */
+.hv-playall {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.hv-playall i { font-size: 11px; color: var(--hv-lilac, #cbb6ff); }
+
+/* phone home "YOUR BONES · Speed dial" head: the listener's picture (ui/avatar.component.ts) or initial */
+.m-head-avatar--me.App__figure { width: 30px; height: 30px; font-size: 14px; }
+.m-head-avatar--me .mw-avatar-pic img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ---------- ⋮ song menu (was phone-only in mobile-home.css; the desktop visuals use it too) ---------- */
+.m-menu.pl-menu {
+  width: 232px;
+  z-index: 75;
+  background: #1c1027;
+}
+.m-menu-song {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #3a2156;
+}
+.m-menu-song img { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; }
+.m-menu-song .m-song-text { display: flex; flex-direction: column; min-width: 0; }
+.m-menu-song .m-song-title,
+.m-menu-song .m-song-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-menu-song .m-song-title { font-size: 14px; font-weight: 700; }
+.m-menu-song .m-song-sub { font-size: 12px; color: var(--text-sub); }
+.m-menu > button { min-height: 42px; font-size: 14px; }
+
+/* ==========================================================================================================
+   Cover flow
+   ========================================================================================================== */
+.hv-flow {
+  --fw: 200px;
+  position: relative;
+  display: block;
+}
+/* one soft purple pool of light under the middle cover (static) */
+.hv-flow::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: min(560px, 100%);
+  height: calc(var(--fw) + 40px);
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(140, 70, 255, 0.28), transparent);
+  pointer-events: none;
+}
+.hv-flow-track {
+  position: relative;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 14px calc(50% - var(--fw) / 2) 22px;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.hv-flow-track::-webkit-scrollbar { display: none; }
+.hv-flow-item {
+  flex: 0 0 var(--fw);
+  scroll-snap-align: center;
+  cursor: pointer;
+  outline: none;
+}
+.hv-flow-card {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #1c1027;
+  box-shadow: 0 22px 30px -16px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(203, 182, 255, 0.1);
+}
+.hv-flow-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hv-flow-item:focus-visible .hv-flow-card { box-shadow: 0 0 0 2px var(--hv-lilac), 0 22px 30px -16px rgba(0, 0, 0, 0.85); }
+.hv-flow-item.is-now .hv-flow-card { box-shadow: 0 0 0 2px var(--hv-violet), 0 0 26px rgba(164, 91, 255, 0.55), 0 22px 30px -16px rgba(0, 0, 0, 0.85); }
+
+/* fallback (no scroll-driven animations): flat covers, the middle one lifted */
+.hv-flow-item {
+  transform: scale(0.84);
+  opacity: 0.55;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+.hv-flow-item.is-focus { transform: none; opacity: 1; }
+
+@supports (animation-timeline: view()) {
+  .hv-flow-item,
+  .hv-flow-item.is-focus {
+    transition: none;
+    animation: hv-flow linear both;
+    animation-timeline: view(inline);
+  }
+}
+/* cover range: 0% = entering on the right, 50% = in the middle, 100% = leaving on the left.
+   Side covers turn their outer edge towards you, like records on a shelf. */
+@keyframes hv-flow {
+  0% { transform: perspective(700px) rotateY(-58deg) scale(0.7); opacity: 0.25; }
+  36% { transform: perspective(700px) rotateY(-42deg) scale(0.8); opacity: 0.8; }
+  50% { transform: perspective(700px) rotateY(0deg) scale(1); opacity: 1; }
+  64% { transform: perspective(700px) rotateY(42deg) scale(0.8); opacity: 0.8; }
+  100% { transform: perspective(700px) rotateY(58deg) scale(0.7); opacity: 0.25; }
+}
+@keyframes hv-flow-wide {
+  0% { transform: perspective(700px) rotateY(-60deg) scale(0.72); opacity: 0.3; }
+  36% { transform: perspective(700px) rotateY(-40deg) scale(0.84); opacity: 0.85; }
+  50% { transform: perspective(700px) rotateY(0deg) scale(1.28); opacity: 1; }
+  64% { transform: perspective(700px) rotateY(40deg) scale(0.84); opacity: 0.85; }
+  100% { transform: perspective(700px) rotateY(60deg) scale(0.72); opacity: 0.3; }
+}
+/* the middle cover floats a little while the row is on screen */
+.hv-flow.is-live .hv-flow-item.is-focus .hv-flow-card { animation: hv-float 4.5s ease-in-out infinite; }
+@keyframes hv-float { 50% { transform: translateY(-5px); } }
+
+.hv-flow-caption { margin-top: -6px; }
+
+/* ==========================================================================================================
+   Bone chart (equalizer)
+   ========================================================================================================== */
+.hv-chart {
+  --stage: 150px;
+  --cap: 44px;
+  --fill: 14px;
+  display: block;
+  padding: 14px 14px 6px;
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 90% at 50% 100%, rgba(107, 43, 217, 0.32), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.015));
+  border: 1px solid rgba(203, 182, 255, 0.08);
+}
+.hv-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  /* floor line */
+  background: linear-gradient(rgba(203, 182, 255, 0.18), rgba(203, 182, 255, 0.18)) 0 calc(100% - 22px) / 100% 1px no-repeat;
+}
+.hv-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  outline: none;
+}
+.hv-bar-stage {
+  position: relative;
+  width: 100%;
+  height: calc(var(--stage) + var(--cap) + 6px);
+  overflow: hidden;
+}
+.hv-bar-fill,
+.hv-bar-cap {
+  position: absolute;
+  left: 50%;
+  transform: translate3d(-50%, calc((1 - var(--h)) * var(--stage)), 0);
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 55ms);
+}
+/* a stack of bone segments: bone-white at the top fading into deep purple */
+.hv-bar-fill {
+  bottom: 0;
+  width: var(--fill);
+  height: var(--stage);
+  border-radius: calc(var(--fill) / 2) calc(var(--fill) / 2) 3px 3px;
+  background: linear-gradient(180deg, var(--hv-bone) 0%, var(--hv-lilac) 35%, var(--hv-deep) 100%);
+  -webkit-mask: repeating-linear-gradient(180deg, #000 0 9px, transparent 9px 12px);
+  mask: repeating-linear-gradient(180deg, #000 0 9px, transparent 9px 12px);
+  opacity: 0.85;
+}
+.hv-bar-cap {
+  top: 0;
+  width: var(--cap);
+  height: var(--cap);
+  border-radius: 50%;
+  overflow: hidden;
+  background: #1c1027;
+  box-shadow: 0 0 0 1.5px rgba(203, 182, 255, 0.35), 0 6px 14px rgba(0, 0, 0, 0.6);
+}
+.hv-bar-cap img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* before the chart was first on screen the bars sit below the floor; they rise once */
+.hv-chart:not(.is-seen) .hv-bar-fill,
+.hv-chart:not(.is-seen) .hv-bar-cap { transform: translate3d(-50%, calc(var(--stage) + var(--cap)), 0); }
+.hv-bar-rank {
+  height: 16px;
+  color: var(--text-sub);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hv-bar:nth-child(-n + 3) .hv-bar-rank { color: var(--hv-bone); }
+.hv-bar.is-pick .hv-bar-fill { opacity: 1; }
+.hv-bar.is-pick .hv-bar-cap,
+.hv-bar:focus-visible .hv-bar-cap { box-shadow: 0 0 0 2px var(--hv-bone), 0 0 18px rgba(164, 91, 255, 0.7); }
+.hv-bar.is-pick .hv-bar-rank { color: var(--hv-lilac); }
+.hv-bar.is-now .hv-bar-cap { box-shadow: 0 0 0 2px var(--hv-violet), 0 0 20px rgba(164, 91, 255, 0.8); }
+/* the playing song's bar bounces like a level meter (only on screen, only while playing) */
+body.is-playing .hv-chart.is-live.is-seen .hv-bar.is-now .hv-bar-fill { animation: hv-eq 0.85s ease-in-out infinite alternate; }
+@keyframes hv-eq {
+  from { transform: translate3d(-50%, calc((1 - var(--h)) * var(--stage)), 0); }
+  to { transform: translate3d(-50%, calc((1 - var(--h)) * var(--stage) + 22px), 0); }
+}
+.hv-chart .hv-caption { margin-top: 6px; }
+
+/* ==========================================================================================================
+   Song cloud
+   ========================================================================================================== */
+.hv-cloud { display: block; }
+.hv-cloud-sky {
+  position: relative;
+  height: 300px;
+  border-radius: 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(60% 70% at 50% 50%, rgba(107, 43, 217, 0.3), transparent 70%),
+    radial-gradient(1.5px 1.5px at 12% 20%, rgba(243, 236, 223, 0.6), transparent),
+    radial-gradient(1.5px 1.5px at 78% 14%, rgba(243, 236, 223, 0.5), transparent),
+    radial-gradient(1px 1px at 88% 70%, rgba(243, 236, 223, 0.5), transparent),
+    radial-gradient(1px 1px at 30% 84%, rgba(243, 236, 223, 0.4), transparent),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0.01));
+  border: 1px solid rgba(203, 182, 255, 0.08);
+}
+.hv-orb {
+  position: absolute;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  outline: none;
+  background: #1c1027;
+  /* bigger = more yours: a stronger glow (static, painted once into the cover's layer) */
+  box-shadow:
+    0 0 0 1.5px rgba(203, 182, 255, calc(0.18 + var(--w) * 0.3)),
+    0 10px 22px -10px rgba(0, 0, 0, 0.85),
+    0 0 calc(6px + var(--w) * 26px) rgba(164, 91, 255, calc(0.15 + var(--w) * 0.45));
+  transition: box-shadow 0.25s;
+}
+.hv-orb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hv-orb.is-pick,
+.hv-orb:focus-visible { box-shadow: 0 0 0 2.5px var(--hv-bone), 0 0 24px rgba(164, 91, 255, 0.7); }
+.App__section-grid-item.hv-orb:hover { background-color: #1c1027; }
+.hv-cloud-note {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  color: rgba(203, 182, 255, 0.7);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.hv-orb.is-now { box-shadow: 0 0 0 2.5px var(--hv-violet), 0 0 30px rgba(164, 91, 255, 0.85); }
+/* each soul drifts on its own slow loop (3 paths, different lengths and starts), only on screen */
+.hv-cloud.is-live .hv-orb { animation: hv-drift-a calc(7s + var(--i) * 0.41s) ease-in-out calc(var(--i) * -1.7s) infinite alternate; }
+.hv-cloud.is-live .hv-orb:nth-child(3n + 2) { animation-name: hv-drift-b; }
+.hv-cloud.is-live .hv-orb:nth-child(3n) { animation-name: hv-drift-c; }
+@keyframes hv-drift-a { to { transform: translate3d(5px, -8px, 0); } }
+@keyframes hv-drift-b { to { transform: translate3d(-7px, 5px, 0); } }
+@keyframes hv-drift-c { to { transform: translate3d(4px, 8px, 0); } }
+.hv-cloud .hv-caption { margin-top: 8px; }
+
+/* ==========================================================================================================
+   Graveyard
+   ========================================================================================================== */
+.hv-grave { display: block; }
+.hv-grave-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.hv-grave-avatar {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 15%;
+  background: radial-gradient(circle at 50% 35%, #3a2160, #160c22);
+  box-shadow: 0 0 0 2px rgba(164, 91, 255, 0.35), 0 0 12px rgba(164, 91, 255, 0.35);
+}
+.hv-grave-titles { display: flex; flex-direction: column; min-width: 0; }
+.hv-overline {
+  color: #b79cf0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.hv-grave-scene {
+  position: relative;
+  height: 268px;
+  border-radius: 18px;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(1.5px 1.5px at 8% 14%, rgba(243, 236, 223, 0.7), transparent),
+    radial-gradient(1px 1px at 30% 46%, rgba(243, 236, 223, 0.5), transparent),
+    radial-gradient(1.5px 1.5px at 46% 10%, rgba(243, 236, 223, 0.55), transparent),
+    radial-gradient(1px 1px at 64% 24%, rgba(243, 236, 223, 0.45), transparent),
+    radial-gradient(1px 1px at 92% 36%, rgba(243, 236, 223, 0.5), transparent),
+    linear-gradient(180deg, #07040d 0%, #150b26 48%, #24133d 74%, #170c27 100%);
+  border: 1px solid rgba(203, 182, 255, 0.08);
+}
+.hv-grave-moon {
+  position: absolute;
+  top: 18px;
+  right: 26px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 38%, #fffaf0 0%, #efe4cc 55%, #d6c7e9 100%);
+  box-shadow: 0 0 36px 6px rgba(239, 228, 204, 0.22), 0 0 110px 34px rgba(164, 91, 255, 0.2);
+}
+.hv-grave-note {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 90px;
+  color: rgba(203, 182, 255, 0.75);
+  font-size: 12px;
+  font-weight: 500;
+}
+.hv-grave-mist {
+  position: absolute;
+  left: -40%;
+  width: 180%;
+  pointer-events: none;
+  background:
+    radial-gradient(22% 55% at 18% 55%, rgba(203, 182, 255, 0.16), transparent 70%),
+    radial-gradient(26% 50% at 52% 45%, rgba(203, 182, 255, 0.12), transparent 70%),
+    radial-gradient(20% 60% at 84% 55%, rgba(203, 182, 255, 0.15), transparent 70%);
+}
+.hv-grave-mist--back { bottom: 92px; height: 90px; opacity: 0.8; }
+.hv-grave-mist--front { bottom: -14px; height: 80px; z-index: 2; }
+.hv-grave.is-live .hv-grave-mist--back { animation: hv-mist 36s ease-in-out infinite alternate; }
+.hv-grave.is-live .hv-grave-mist--front { animation: hv-mist 28s ease-in-out -9s infinite alternate-reverse; }
+@keyframes hv-mist {
+  from { transform: translate3d(-8%, 0, 0); }
+  to { transform: translate3d(8%, 0, 0); }
+}
+.hv-grave-ground {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 0;
+  height: 40px;
+  border-radius: 50% 50% 0 0 / 22px 22px 0 0;
+  background: linear-gradient(180deg, #1d1130, #0b0613);
+  box-shadow: 0 -1px 0 rgba(203, 182, 255, 0.12);
+}
+.hv-grave-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 0 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scroll-padding: 0 16px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.hv-grave-row::-webkit-scrollbar { display: none; }
+.hv-stone {
+  position: relative;
+  flex: 0 0 106px;
+  height: 152px;
+  scroll-snap-align: start;
+}
+/* a slightly uneven row, like a real old graveyard */
+.hv-stone:nth-child(3n + 2) { height: 142px; }
+.hv-stone:nth-child(3n) { height: 158px; }
+.hv-stone-face {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 8px 10px;
+  border-radius: 53px 53px 6px 6px / 46px 46px 6px 6px;
+  color: #ddd2ea;
+  text-align: center;
+  background: linear-gradient(160deg, #4b3f60 0%, #2d243c 55%, #1f182b 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -14px 20px rgba(0, 0, 0, 0.35),
+    0 10px 16px -6px rgba(0, 0, 0, 0.7);
+  transition: transform 0.25s ease;
+}
+.hv-stone-face:hover,
+.hv-stone-face:focus-visible { transform: translateY(-5px); outline: none; }
+.hv-stone-face:active { transform: translateY(-2px) scale(0.98); }
+.hv-stone-photo {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px rgba(203, 182, 255, 0.22), 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.hv-stone-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(0.9) brightness(0.85) contrast(1.05);
+}
+.hv-stone-title {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+}
+.hv-stone-sub {
+  max-width: 100%;
+  font-size: 10.5px;
+  opacity: 0.62;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hv-stone-more {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -16px;
+  width: 32px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  color: rgba(221, 210, 234, 0.55);
+  font-size: 13px;
+}
+.hv-stone.is-now .hv-stone-face { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.09), 0 0 0 1.5px rgba(164, 91, 255, 0.8), 0 0 26px rgba(164, 91, 255, 0.5); }
+.hv-stone.is-now .hv-stone-photo img { filter: none; }
+
+/* ==========================================================================================================
+   Dig through time (time-dial.component.ts): one canvas + a DOM centre disc
+   ========================================================================================================== */
+.hv-time { display: block; }
+.hv-time-stage {
+  position: relative;
+  height: 340px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #120a1f;
+  border: 1px solid rgba(203, 182, 255, 0.08);
+}
+.hv-time-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y; /* a vertical swipe still scrolls the page; a sideways / round drag turns the record */
+}
+.hv-time-canvas:active { cursor: grabbing; }
+.hv-time-disc {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(min(100%, 340px) * 0.4);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 40%, #1d1430 0%, #0b0714 75%);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.8);
+}
+.hv-time-year {
+  color: var(--hv-bone, #f3ecdf);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.hv-time-sub {
+  max-width: 86%;
+  color: #b79cf0;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.25;
+}
+.hv-time-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  color: rgba(203, 182, 255, 0.7);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+.hv-time-bar { margin-top: 8px; }
+.hv-time-step {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(203, 182, 255, 0.3);
+  color: var(--text);
+  font-size: 12px;
+}
+.hv-time-step:disabled { opacity: 0.3; cursor: default; }
+.hv-time-play {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--hv-bone, #f3ecdf);
+  color: #2a1745;
+  font-size: 12.5px;
+  font-weight: 800;
+  border: none;
+}
+.hv-time-play i { font-size: 10px; color: #2a1745; }
+.hv-time-play:disabled { opacity: 0.4; }
+/* the canvas is decorative: its songs as a list for keyboards / screen readers */
+.hv-time-list {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  list-style: none;
+}
+.hv-time-list button:focus-visible { position: fixed; left: 16px; bottom: 120px; z-index: 80; width: auto; clip-path: none; background: #1c1027; padding: 8px 12px; border-radius: 8px; }
+.hv-time .hv-grave-head { margin-bottom: 10px; }
+@media (min-width: 769px) {
+  .hv-time { margin-top: 8px; }
+  .hv-time-stage { height: 380px; }
+  .hv-time-disc { width: 152px; }
+  .hv-time-year { font-size: 40px; }
+  .hv-time-sub { font-size: 11.5px; }
+}
+@media (max-width: 768px) {
+  .hv-time-stage { height: 330px; }
+  .hv-time-play { padding: 0 11px; }
+}
+
+/* ==========================================================================================================
+   Sizes: desktop (> 768px) gets bigger covers; phones keep the 14px gutters of mobile-home.css
+   ========================================================================================================== */
+@media (min-width: 769px) {
+  /* wide rows: narrower steps and a bigger middle cover, so two covers show on each side */
+  .hv-flow { --fw: 160px; margin-top: 4px; }
+  .hv-flow::before { height: 260px; }
+  .hv-flow-track { padding-top: 40px; padding-bottom: 44px; }
+  @supports (animation-timeline: view()) {
+    .hv-flow-item,
+    .hv-flow-item.is-focus { animation-name: hv-flow-wide; }
+  }
+  .hv-flow-caption { margin-top: -10px; }
+  .hv-chart { --stage: 170px; --cap: 52px; --fill: 18px; padding: 18px 20px 8px; }
+  .hv-chart-bars { gap: 14px; }
+  .hv-cloud-sky { height: 330px; }
+  .hv-grave { margin-top: 8px; }
+  .hv-grave-head h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+  .hv-grave-scene { height: 290px; }
+  .hv-stone { flex-basis: 124px; height: 170px; }
+  .hv-stone:nth-child(3n + 2) { height: 160px; }
+  .hv-stone:nth-child(3n) { height: 178px; }
+  .hv-stone-photo { width: 62px; height: 62px; }
+  .hv-stone-title { font-size: 13px; }
+  .hv-grave-row { gap: 22px; padding: 0 28px; justify-content: safe center; }
+}
+@media (max-width: 768px) {
+  .hv-flow { --fw: 168px; margin: 0 -14px; }
+  .hv-flow-caption { padding: 0 14px; }
+  .hv-chart { --stage: 128px; --cap: 30px; --fill: 10px; padding: 12px 10px 4px; }
+  .hv-chart-bars { gap: 4px; }
+  .hv-chart .hv-caption { padding: 0 4px; }
+  .hv-cloud-sky { height: 270px; }
+  .hv-grave-head { margin-bottom: 8px; }
+  .hv-grave-avatar { width: 30px; height: 30px; box-shadow: 0 0 0 1.5px rgba(164, 91, 255, 0.55), 0 0 10px rgba(140, 30, 255, 0.35); }
+  .hv-overline { font-size: 10.5px; }
+  .hv-grave-head h2 { font-size: 19px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
+  .hv-grave-row { margin: 0; }
+}
+
+/* ---------- long home sections: let the browser skip the ones far off screen ----------
+   Desktop only: on the phone home (short rows) it measured slower (each row rendered in one chunk as it scrolled
+   in: more style time, more long tasks; test/home-perf.mjs with EXTRA_CSS, 2026-11-29). */
+.App__main-view:not(.is-phone) #onlineRows > .App__your-shows,
+.App__main-view:not(.is-phone) #podcastRows > .App__your-shows,
+.App__main-view:not(.is-phone) > .mw-local-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+/* ---------- reduced motion: no loops, no 3D turn; the cover flow stays a plain snap row ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .hv-flow-item,
+  .hv-flow-item.is-focus { animation: none !important; transform: none; opacity: 1; transition: none; }
+  .hv-flow.is-live .hv-flow-item.is-focus .hv-flow-card,
+  .hv-cloud.is-live .hv-orb,
+  .hv-grave.is-live .hv-grave-mist,
+  body.is-playing .hv-chart.is-live .hv-bar.is-now .hv-bar-fill { animation: none; }
+  .hv-bar-fill,
+  .hv-bar-cap,
+  .hv-stone-face { transition: none; }
+}

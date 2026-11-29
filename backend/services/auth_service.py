@@ -44,7 +44,21 @@ def user_json(user) -> dict:
     return {"id": user.id, "username": user.username, "email": email,
             "emailVerified": bool(email and getattr(user, "email_verified_at", None)),
             # Marrow admin (is_staff): the frontend shows the Web | App mode switch only to admins (testing both modes)
-            "isAdmin": bool(user.is_staff)}
+            "isAdmin": bool(user.is_staff),
+            # profile picture: a skull path, a data URL, or null (= show the initial)
+            "avatar": getattr(user, "avatar", "") or None}
+
+
+def set_avatar(user, value):
+    """`value` None/"" clears it; else validated exactly like a playlist cover (library_service.clean_image:
+    an allowed skull path or a JPEG/PNG/WebP data URL <= 400 KB). The shared guest user can't have one."""
+    if user.username.lower() == GUEST_USERNAME:
+        raise _bad("LOGIN_REQUIRED", "Log in to keep a profile picture", 403)
+    from services.library_service import clean_image  # local import: library_service imports models of its own
+
+    user.avatar = "" if value is None or value == "" else clean_image(value)
+    user.save(update_fields=["avatar"])
+    return user
 
 
 def issue_token(user, user_agent: str = "") -> str:

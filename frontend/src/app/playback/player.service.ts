@@ -7,10 +7,11 @@
 // Controls (play/pause, progress, seek, volume, "ended") go through here, so they work for both. The <audio>
 // element is rendered by the player bar (inside #player) and looked up lazily by id; #ytPlayer by the Now Playing
 // panel. Panel state (hidden / data-mode / is-expanded) is written to UiStateService instead of the element.
-import { DOCUMENT, Injectable, Injector, afterNextRender, inject } from '@angular/core';
+import { DOCUMENT, Injectable, Injector, afterNextRender, inject, NgZone } from '@angular/core';
 import { StorageService } from '../core/storage.service';
 import { UiStateService } from '../core/ui-state.service';
 import { ToastService } from '../ui/toast.service';
+import { audioRoute, prepareCrossOrigin } from '../core/audio-route';
 
 type Listener = (value?: any) => void;
 
@@ -21,6 +22,7 @@ const RESUME_KEY = 'resumeLS';
 export class PlayerService {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
+  private readonly zone = inject(NgZone);
   private readonly ui = inject(UiStateService);
   private readonly storage = inject(StorageService);
   private readonly toast = inject(ToastService);
@@ -74,8 +76,12 @@ export class PlayerService {
   private attachAudioListeners(audio: HTMLAudioElement) {
     const isAudio = () => this.engine === 'audio';
     const emitAudioTime = () => isAudio() && this.emit('time', { current: audio.currentTime || 0, duration: audio.duration || 0 });
-    audio.addEventListener('timeupdate', emitAudioTime);
-    audio.addEventListener('loadedmetadata', emitAudioTime);
+    // Time updates (~4 a second) run outside Angular: every listener updates the DOM or a signal itself, so a full
+    // app change detection on each one would only steal frames from the animations (ride lane, lyrics, home).
+    this.zone.runOutsideAngular(() => {
+      audio.addEventListener('timeupdate', emitAudioTime);
+      audio.addEventListener('loadedmetadata', emitAudioTime);
+    });
     audio.addEventListener('play', () => isAudio() && this.emit('state', true));
     audio.addEventListener('pause', () => isAudio() && this.emit('state', false));
     audio.addEventListener('ended', () => isAudio() && this.emit('ended'));
@@ -115,6 +121,7 @@ export class PlayerService {
     if (!url) return;
     const href = new URL(url, location.href).href;
     if (this.warmer.src === href || this.audio.src === href) return;
+    prepareCrossOrigin(this.warmer, href); // same CORS mode as #audioPlayer, so the warmed bytes are reused
     this.warmer.src = href;
     this.warmer.load();
   };
@@ -279,6 +286,8 @@ export class PlayerService {
       this.warmer.removeAttribute('src');
       this.warmer.load();
     }
+    // CORS mode first (core/audio-route.ts): lets the visualizer read the sound without ever silencing it
+    prepareCrossOrigin(audio, new URL(url, location.href).href);
     audio.src = url;
     audio.volume = this.volume;
     audio.load();
@@ -312,11 +321,11 @@ export class PlayerService {
       yt.setVolume(this.volume * 100);
       yt.loadVideoById({ videoId, startSeconds: start });
       clearInterval(this.pollTimer);
-      this.pollTimer = setInterval(() => {
+      this.pollTimer = this.zone.runOutsideAngular(() => setInterval(() => {
         if (this.engine === 'youtube') {
           this.emit('time', { current: yt.getCurrentTime() || 0, duration: yt.getDuration() || 0 });
         }
-      }, 500);
+      }, 500));
     } catch (error) {
       console.warn(error);
       if (token === this.playToken) fallback?.();
@@ -430,6 +439,8 @@ export class PlayerService {
 
   setOutputDevice = async (deviceId: string): Promise<void> => {
     await (this.audio as any).setSinkId(deviceId);
+    // Routed through the visualizer's AudioContext: the sound leaves through the context, so it follows too
+    if (audioRoute.routed) await (audioRoute.context as any)?.setSinkId?.(deviceId).catch?.(() => {});
   };
 
   // fraction: 0..1 of the song

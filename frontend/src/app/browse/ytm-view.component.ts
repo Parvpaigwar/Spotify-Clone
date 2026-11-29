@@ -23,6 +23,7 @@ import { FriendsPageComponent } from './friends-page.component';
 import { BrowsePageComponent } from './browse-page.component';
 import { StylePickerComponent } from '../now-playing/style-picker.component';
 import { CoverChooseComponent } from './cover-picker.component';
+import { ProfilePictureComponent } from './profile-picture.component';
 
 interface PageData {
   header?: YtHeader;
@@ -41,7 +42,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view' },
-  imports: [SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, StylePickerComponent, CoverChooseComponent, DecimalPipe, DatePipe, KeyValuePipe, NgTemplateOutlet],
+  imports: [SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, DecimalPipe, DatePipe, KeyValuePipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {

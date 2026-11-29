@@ -5,6 +5,7 @@ import {
   ElementRef,
   ViewEncapsulation,
   afterRenderEffect,
+  NgZone,
   inject,
   viewChild,
 } from '@angular/core';
@@ -12,6 +13,10 @@ import { PlayerService } from '../playback/player.service';
 import { DEFS, RIDER_SPOTS, VEHICLES, VehiclesService } from './vehicles.service';
 
 // Road lane between the page and the player: the vehicle drives along it with the song (port of vehicles.js).
+// Smoothness: the player reports the time only ~4×/s (video: 2×/s), so moving on those events makes the vehicle
+// hop. While a song plays, a requestAnimationFrame loop (outside Angular) reads the exact time every frame and
+// moves the vehicle with a GPU transform (translate3d) and reveals the driven trail with clip-path, so nothing
+// triggers layout or change detection: 60 fps glide. Paused / seeking / dragging: placed once.
 //  - click it  → it does a trick (hop, wheelie, honk…)
 //  - drag it   → seek: drop it anywhere on the road and the song jumps there
 //  - click the lane (not the vehicle) → seek
@@ -39,13 +44,34 @@ export class RideLaneComponent {
 
   private drag: { startX: number; moved: boolean; fraction: number | null } | null = null;
   private alive = true;
+  private readonly zone = inject(NgZone);
+  private duration = 0;
+  private laneWidth = 0;
+  private frame = 0;
+  private lastX = -1;
+  private resize: ResizeObserver | null = null;
 
   constructor() {
     this.player.onTimeUpdate(({ current, duration }) => {
+      this.duration = duration || 0;
       if (!this.alive || !this.dot) return; // not rendered yet
-      if (!this.container.dataset['dragging']) this.place(duration ? current / duration : 0);
+      if (!this.frame && !this.container.dataset['dragging']) this.place(duration ? current / duration : 0);
     });
-    inject(DestroyRef).onDestroy(() => (this.alive = false));
+    this.player.onPlayStateChange((playing) => (playing ? this.startGlide() : this.stopGlide()));
+    this.zone.runOutsideAngular(() => {
+      this.resize = new ResizeObserver(() => {
+        this.laneWidth = this.container.clientWidth;
+        this.lastX = -1;
+        const { time } = this.player.getPlaybackTime();
+        if (this.dot) this.place(this.duration ? time / this.duration : 0);
+      });
+      this.resize.observe(this.container);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.alive = false;
+      this.stopGlide();
+      this.resize?.disconnect();
+    });
 
     // setVehicle: draw the vehicle + rider into #rideCar (after render, so #rideCar exists)
     afterRenderEffect(() => {
@@ -56,9 +82,34 @@ export class RideLaneComponent {
   }
 
   private place(fraction: number): void {
-    const pct = `${(Math.min(1, Math.max(0, fraction)) * 100).toFixed(3)}%`;
-    this.dot.style.left = pct;
-    this.drivenRef().nativeElement.style.width = pct;
+    const f = Math.min(1, Math.max(0, fraction || 0));
+    const width = this.laneWidth || (this.laneWidth = this.container.clientWidth);
+    const x = Math.round(f * width * 2) / 2; // half-pixel steps: no sub-pixel shimmer
+    if (x === this.lastX) return;
+    this.lastX = x;
+    this.dot.style.transform = `translate3d(${x}px, 0, 0) translateX(-50%)`;
+    this.drivenRef().nativeElement.style.clipPath = `inset(-14px ${((1 - f) * 100).toFixed(3)}% -14px -14px)`;
+  }
+
+  // Every frame while playing: the exact playback position (audio.currentTime / the video's getCurrentTime)
+  private startGlide(): void {
+    if (this.frame) return;
+    this.zone.runOutsideAngular(() => {
+      const tick = () => {
+        if (!this.alive) return;
+        if (this.dot && !this.container.dataset['dragging'] && this.duration) {
+          const { time } = this.player.getPlaybackTime();
+          this.place(time / this.duration);
+        }
+        this.frame = requestAnimationFrame(tick);
+      };
+      this.frame = requestAnimationFrame(tick);
+    });
+  }
+
+  private stopGlide(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
   }
 
   private accent(): string {

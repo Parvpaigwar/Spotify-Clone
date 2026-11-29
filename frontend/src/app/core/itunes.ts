@@ -171,3 +171,25 @@ export const albumSongs = async (collectionId: number, fullSongs: boolean, signa
   );
   return rows.map((r) => itunesToSong(r, fullSongs));
 };
+
+/** Albums for a search, as catalog collection cards (home "Dig into these" / "New releases" rows in web mode).
+ *  browseId `itunes-album:<collectionId>`: the website has no album pages, so a card plays the album's songs
+ *  (collection-card.component.ts → albumSongs). `recent`: newest releases first. */
+export const searchAlbums = async (term: string, limit = 12, recent = false, signal?: AbortSignal) => {
+  const rows = await cachedRows(
+    `albs|${term.trim().toLowerCase()}|${limit}|${recent ? 1 : 0}`,
+    { term, entity: 'album', limit: String(limit * 2), ...(recent ? { sort: 'recent' } : {}) },
+    (r) =>
+      r.collectionId && r.trackCount > 1
+        ? { collectionId: r.collectionId, title: r.collectionName, artist: r.artistName, image: r.artworkUrl100 ? r.artworkUrl100.replace('100x100bb', '400x400bb') : FALLBACK_IMAGE, releasedAt: r.releaseDate }
+        : null,
+    'search',
+    signal,
+  );
+  const seen = new Set<string>();
+  return rows
+    .filter((r) => !seen.has(r.title.toLowerCase()) && seen.add(r.title.toLowerCase()))
+    .sort((a, b) => (recent ? Date.parse(b.releasedAt) - Date.parse(a.releasedAt) : 0))
+    .slice(0, limit)
+    .map((r) => ({ kind: 'album' as const, browseId: `itunes-album:${r.collectionId}`, title: r.title, subtitle: `Album • ${r.artist}`, thumbnails: [r.image] }));
+};

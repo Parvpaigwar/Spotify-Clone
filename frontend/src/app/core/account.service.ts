@@ -1,7 +1,7 @@
 // Marrow accounts (sign up / log in on Marrow's Django server). Each account has its own likes, playlists,
 // history and stats on the server. Without one, the server either uses a shared "guest" (local development,
 // ALLOW_GUEST) or answers AUTH_REQUIRED (hosted server).
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { ApiError, MarrowUser, YtMusicApi, authToken } from './ytmusic';
 
 @Injectable({ providedIn: 'root' })
@@ -14,6 +14,12 @@ export class AccountService {
   readonly config = signal<{ youtubePipeline: boolean; allowGuest: boolean } | null>(null);
   /** Bumped on every login / logout, so pages reload their per-user data. */
   readonly changes = signal(0);
+  /** Logged out / guest: the profile picture lives in this browser only (localStorage `marrowAvatarLS`). */
+  readonly localAvatar = signal<string | null>(readLocalAvatar());
+  /** The profile picture to show (skull path / data URL), or null = show the initial. */
+  readonly avatar = computed(() => (this.user() ? this.user()!.avatar || null : this.restoring() ? null : this.localAvatar()));
+  /** A saved token whose user hasn't loaded yet: don't flash this browser's local picture meanwhile. */
+  private readonly restoring = signal(!!authToken.get());
 
   constructor() {
     this.api.config().then((c) => this.config.set(c)).catch(() => {});
@@ -21,7 +27,8 @@ export class AccountService {
       this.api
         .me()
         .then(({ user }) => this.user.set(user))
-        .catch((e: ApiError) => e.status === 401 && authToken.set(null)); // expired / logged out elsewhere
+        .catch((e: ApiError) => e.status === 401 && authToken.set(null)) // expired / logged out elsewhere
+        .finally(() => this.restoring.set(false));
     }
   }
 
@@ -58,6 +65,28 @@ export class AccountService {
     return res;
   }
 
+  /** Set / clear (null) the profile picture: on the account when logged in, else only in this browser.
+   *  Returns where it was kept ('local' also when the server refuses guests: 403 LOGIN_REQUIRED). */
+  async setAvatar(avatar: string | null): Promise<'account' | 'local'> {
+    if (this.user()) {
+      try {
+        const { user } = await this.api.setAvatar(avatar);
+        this.user.set(user);
+        return 'account';
+      } catch (e) {
+        if ((e as ApiError)?.code !== 'LOGIN_REQUIRED') throw e;
+      }
+    }
+    try {
+      if (avatar) localStorage.setItem(AVATAR_LS, avatar);
+      else localStorage.removeItem(AVATAR_LS);
+    } catch {
+      throw new Error("This browser couldn't keep the picture (storage is full or blocked).");
+    }
+    this.localAvatar.set(avatar);
+    return 'local';
+  }
+
   async logout(): Promise<void> {
     await this.api.logout().catch(() => {}); // the token is forgotten here either way
     authToken.set(null);
@@ -69,5 +98,15 @@ export class AccountService {
     authToken.set(token);
     this.user.set(user);
     this.changes.update((n) => n + 1);
+  }
+}
+
+const AVATAR_LS = 'marrowAvatarLS';
+
+function readLocalAvatar(): string | null {
+  try {
+    return localStorage.getItem(AVATAR_LS) || null;
+  } catch {
+    return null;
   }
 }

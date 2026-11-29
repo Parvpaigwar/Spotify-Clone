@@ -145,46 +145,37 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* "Play all" is a bone: a pill with two knuckles at each end */
   .m-playall {
-    position: relative;
-    isolation: isolate;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 22px;
-    margin: 0 8px;
-    padding: 0 9px;
-    border-radius: 5px;
-    background: linear-gradient(180deg, #f1eafc, #cfc2e6);
-    color: #24133a;
-    font-size: 11.5px;
-    font-weight: 800;
-    box-shadow: 0 0 12px rgba(164, 91, 255, 0.35);
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(203, 182, 255, 0.35);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 700;
   }
-  .m-playall::before,
-  .m-playall::after {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    top: 50%;
-    width: 12px;
-    height: 30px;
-    transform: translateY(-50%);
-    background:
-      radial-gradient(circle at 50% 8px, #ece5f8 6px, transparent 6.5px),
-      radial-gradient(circle at 50% 22px, #d3c7e8 6px, transparent 6.5px);
+  .m-playall i { font-size: 10px; color: #cbb6ff; }
+  .m-playall:active { background: rgba(164, 91, 255, 0.2); }
+  .m-row-more {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid rgba(203, 182, 255, 0.3);
+    color: var(--text);
+    font-size: 11px;
   }
-  .m-playall::before { left: -7px; }
-  .m-playall::after { right: -7px; }
-  .m-playall i { font-size: 9px; }
-  .m-playall:active { transform: scale(0.96); }
+  .App__section--expanded .m-row-more i { transform: rotate(90deg); }
 
   /* ---------- swipe rows (shared) ---------- */
-  .m-tapes,
-  .m-crate,
-  .m-graves,
+  .m-list,
+  .m-cards,
   .m-dial-pages {
     margin: 0 -14px;
     padding: 0 14px;
@@ -196,9 +187,8 @@
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
-  .m-tapes::-webkit-scrollbar,
-  .m-crate::-webkit-scrollbar,
-  .m-graves::-webkit-scrollbar,
+  .m-list::-webkit-scrollbar,
+  .m-cards::-webkit-scrollbar,
   .m-dial-pages::-webkit-scrollbar { display: none; }
 
   /* ---------- Speed dial: 3×3 square covers, title on the cover, paged ---------- */
@@ -318,25 +308,35 @@
   .m-lounge .App__lounge-track { gap: 16px; padding: 4px 14px 0; }
   .m-lounge .App__lounge-track img { height: 58px; }
 
-  /* ---------- songs (m-song-row.component.ts): shared ---------- */
+  /* ---------- list carousel: columns of 4 compact song rows, the next column peeks in ---------- */
+  .m-list {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(4, auto);
+    grid-auto-columns: calc(100% - 38px);
+    column-gap: 12px;
+  }
+  .m-list--short { grid-template-rows: none; grid-auto-flow: row; grid-auto-columns: auto; }
+  .m-list > :nth-child(4n + 1) { scroll-snap-align: start; }
   .App__section-grid-item.m-song {
-    position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 11px;
     min-width: 0;
-    padding: 0;
+    height: 56px;
+    padding: 4px 0;
     border-radius: 6px;
     background: none;
   }
-  .m-song-art { position: relative; flex: 0 0 auto; display: block; }
+  .App__section-grid-item.m-song:active { background: rgba(164, 91, 255, 0.12); }
   .m-song-cover {
-    display: block;
-    width: 42px;
-    height: 42px;
-    border-radius: 4px;
+    flex: 0 0 auto;
+    width: 48px;
+    height: 48px;
+    border-radius: 5px;
     object-fit: cover;
     background: #282828;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
   }
   .m-song-text {
     flex: 1;
@@ -352,7 +352,7 @@
     text-overflow: ellipsis;
   }
   .m-song-title { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.25; }
-  .m-song-sub { font-size: 12px; color: var(--text-sub); line-height: 1.25; }
+  .m-song-sub { font-size: 12.5px; color: var(--text-sub); line-height: 1.25; }
   .m-song-sub .m-dot { opacity: 0.6; }
   .m-song-badge {
     display: inline-block;
@@ -369,224 +369,34 @@
     vertical-align: 1px;
   }
   .m-queued { margin-right: 5px; font-size: 10px; color: var(--mood-accent, #b07cff); }
-  .m-song.is-current .m-song-title { color: #e6d8ff; text-shadow: 0 0 10px rgba(164, 91, 255, 0.8); }
   .m-more {
     flex: 0 0 auto;
-    width: 30px;
-    height: 38px;
+    width: 32px;
+    height: 40px;
     display: grid;
     place-items: center;
     margin-right: -6px;
     color: var(--text-sub);
     font-size: 15px;
   }
-  .m-reels { display: none; }
 
-  /* ---------- look 1: the ribcage tracklist ----------
-     A segmented spine runs down the left; every song hangs on it as a numbered vertebra, a faint curved rib under
-     each one. The playing song's vertebra glows. First 6 songs, "Dig deeper" for the rest. */
-  .m-rib {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-  }
-  .m-rib::before {
-    content: "";
-    position: absolute;
-    left: 13px;
-    top: 8px;
-    bottom: 8px;
-    width: 4px;
-    border-radius: 2px;
-    background: repeating-linear-gradient(180deg, rgba(233, 225, 247, 0.32) 0 9px, transparent 9px 12px);
-  }
-  .App__section-grid-item.m-song--rib { height: 49px; }
-  .m-song--rib .m-song-cover { width: 40px; height: 40px; }
-  .m-vertebra {
-    position: relative;
-    z-index: 1;
-    flex: 0 0 30px;
-    height: 18px;
-    display: grid;
-    place-items: center;
-    border-radius: 9px;
-    background: #23163a;
-    border: 1px solid rgba(203, 182, 255, 0.35);
-    color: #cbb6ff;
-    font-size: 10px;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.04em;
-  }
-  .m-song--tape .m-vertebra { display: none; }
-  .m-song--rib::after {
-    content: "";
-    position: absolute;
-    left: 40px;
-    right: 34px;
-    bottom: 0;
-    height: 7px;
-    border-bottom: 1px solid rgba(203, 182, 255, 0.11);
-    border-radius: 0 0 50% 50% / 0 0 7px 7px;
-    pointer-events: none;
-  }
-  .m-rib > .m-song:last-child::after,
-  .m-rib:not(.is-open) > .m-song:nth-child(6)::after { display: none; }
-  .m-rib:not(.is-open) > .m-song:nth-child(n + 7) { display: none; }
-  .m-song--rib:active { background: linear-gradient(90deg, rgba(164, 91, 255, 0.16), transparent 80%); }
-  .m-song--rib.is-current .m-vertebra {
-    background: #a45bff;
-    border-color: #e6d8ff;
-    color: #fff;
-    box-shadow: 0 0 12px rgba(164, 91, 255, 0.9);
-  }
-  .m-dig {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 2px;
-    padding: 6px 10px 6px 7px;
-    border-radius: 999px;
-    color: #cbb6ff;
-    font-size: 12px;
-    font-weight: 700;
-  }
-  .m-dig i { font-size: 11px; transform: rotate(-30deg); }
-  .m-dig:active { background: rgba(164, 91, 255, 0.14); }
-
-  /* ---------- look 2: the tape shelf ----------
-     Two shelves of cassettes: the cover is the label art, a coloured stripe runs across the label, a reel window
-     at the bottom (its reels turn for the song playing), the tape's bottom ridge underneath. */
-  .m-tapes {
+  /* ---------- medium cards: albums / playlists / shows / episodes (~2.3 on screen) ---------- */
+  .m-cards {
     display: grid;
     grid-auto-flow: column;
-    grid-template-rows: repeat(2, auto);
-    grid-auto-columns: 228px;
-    gap: 10px;
-    padding-bottom: 4px;
+    grid-auto-columns: 40%;
+    column-gap: 12px;
   }
-  .m-tapes.songRow:has(> :only-child),
-  .m-tapes.songRow:has(> :nth-child(2):last-child) { grid-template-rows: auto; }
-  .App__section-grid-item.m-song--tape {
-    height: 62px;
-    padding: 0 4px 0 7px;
-    gap: 9px;
-    scroll-snap-align: start;
-    border-radius: 7px;
-    background:
-      linear-gradient(90deg, transparent 58px, rgba(255, 255, 255, 0.035) 58px),
-      linear-gradient(180deg, #2b1e3f, #1b1229);
-    box-shadow: inset 0 0 0 1px rgba(203, 182, 255, 0.14), 0 6px 14px rgba(0, 0, 0, 0.4);
-  }
-  .m-song--tape .m-song-art { position: static; }
-  .m-song--tape .m-song-cover { width: 46px; height: 46px; border-radius: 3px; }
-  .m-song--tape .m-song-text { align-self: flex-start; padding-top: 9px; }
-  .m-song--tape .m-song-title { font-size: 13.5px; }
-  .m-song--tape .m-more { align-self: flex-start; height: 34px; }
-  /* label stripe */
-  .m-song--tape::before {
-    content: "";
-    position: absolute;
-    left: 62px;
-    right: 10px;
-    top: 4px;
-    height: 2px;
-    border-radius: 1px;
-    background: linear-gradient(90deg, #c13cff, #ff4fa3 45%, transparent);
-    opacity: 0.8;
-  }
-  /* the tape's bottom ridge */
-  .m-song--tape::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    width: 44%;
-    height: 5px;
-    transform: translateX(-20%);
-    border-radius: 4px 4px 0 0;
-    background: rgba(255, 255, 255, 0.05);
-  }
-  .m-song--tape .m-reels {
-    position: absolute;
-    right: 10px;
-    bottom: 8px;
-    display: flex;
-    gap: 8px;
-    padding: 2px 6px;
-    border-radius: 7px;
-    background: #0d0815;
-    box-shadow: inset 0 0 0 1px rgba(203, 182, 255, 0.12);
-  }
-  .m-reels i {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    border: 2px dotted #cfc2e6;
-    opacity: 0.7;
-  }
-  .m-song--tape.is-current { box-shadow: inset 0 0 0 1px rgba(193, 60, 255, 0.7), 0 0 16px rgba(164, 91, 255, 0.45); }
-  .m-song--tape.is-current .m-reels i { opacity: 1; border-color: #e6d8ff; animation: mReel 1.6s linear infinite; }
-  .m-song--tape:active { filter: brightness(1.15); }
-  @keyframes mReel { to { transform: rotate(360deg); } }
-
-  /* ---------- look 3: the vinyl crate (albums / playlists / shows / episodes) ----------
-     Each sleeve stands in the crate with its record half pulled out to the right; a tap slides it further. */
-  .m-crate {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 102px;
-    column-gap: 32px;
-    padding-top: 2px;
-    padding-right: 48px;
-  }
-  .m-crate > .App__section-grid-item,
-  .m-graves > .App__section-grid-item {
+  .m-list + .m-cards { margin-top: 12px; }
+  .m-cards > .App__section-grid-item {
     padding: 0;
     scroll-snap-align: start;
     background: none;
   }
-  .m-crate .featured-image {
-    position: relative;
-    isolation: isolate;
-    margin-bottom: 7px;
-  }
-  .m-crate .featured-image::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    top: 5%;
-    bottom: 5%;
-    left: 32%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background:
-      radial-gradient(circle, #e6d8ff 0 3%, #7a3cf0 3.5% 15%, #0b0710 15.5% 17%, transparent 17.5%),
-      conic-gradient(from 200deg, transparent 0 20deg, rgba(203, 182, 255, 0.16) 40deg, transparent 70deg 200deg, rgba(203, 182, 255, 0.1) 230deg, transparent 260deg),
-      repeating-radial-gradient(circle, #121016 0 2px, #26222c 2px 3px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(203, 182, 255, 0.18);
-    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  .m-crate > :active .featured-image::before { transform: translateX(16%) rotate(50deg); }
-  .m-crate .songImage {
-    position: relative;
-    border-radius: 3px;
-    box-shadow: 4px 0 10px rgba(0, 0, 0, 0.55);
-  }
-  /* sleeve sheen */
-  .m-crate .featured-image::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 3px;
-    background: linear-gradient(120deg, rgba(255, 255, 255, 0.14), transparent 40%);
-    pointer-events: none;
-  }
-  .m-crate .ytm-collection--artist .featured-image::before { display: none; }
-  .m-crate .ytm-collection--artist .songImage,
-  .m-crate .ytm-collection--artist .featured-image::after { border-radius: 50%; }
-  .m-crate .App__section-grid-item h3,
-  .m-graves .App__section-grid-item h3 {
+  .m-cards .songImage { border-radius: 6px; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45); }
+  .m-cards .ytm-collection--artist .songImage { border-radius: 50%; }
+  .m-cards .featured-image { margin-bottom: 6px; }
+  .m-cards .App__section-grid-item h3 {
     font-size: 13px;
     font-weight: 600;
     line-height: 1.25;
@@ -595,141 +405,54 @@
     -webkit-line-clamp: 2;
     display: -webkit-box;
   }
-  .m-crate .App__section-grid-item span.songSinger,
-  .m-graves .App__section-grid-item span.songSinger {
-    font-size: 11.5px;
+  .m-cards .App__section-grid-item span.songSinger {
+    font-size: 12px;
     -webkit-line-clamp: 1;
     white-space: normal;
     display: -webkit-box;
   }
-  .m-crate .songBadge { margin-top: 3px; font-size: 10px; }
-  .m-crate .cardNext { width: 26px; height: 26px; top: 6px; right: 6px; font-size: 11px; z-index: 1; }
-  .m-crate .cardPlay,
-  .m-graves .cardPlay { display: none; }
+  .m-cards .songBadge { margin-top: 3px; font-size: 10px; }
+  .m-cards .cardNext { width: 26px; height: 26px; top: 6px; right: 6px; font-size: 11px; }
+  .m-cards .cardPlay { display: none; }
+  /* ">" on the header: the whole row as a 3-column grid */
+  .App__section--expanded .m-cards {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-columns: auto;
+    row-gap: 14px;
+    overflow: visible;
+  }
 
-  /* ---------- look 4: the grave row (artists) ----------
-     Headstone-shaped portraits (rounded tops) standing on a strip of earth, names engraved underneath. */
-  .m-graves {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 88px;
-    column-gap: 12px;
-    text-align: center;
-  }
-  .m-graves .featured-image {
-    position: relative;
-    margin-bottom: 9px;
-    padding: 4px 4px 0;
-    border-radius: 44px 44px 6px 6px;
-    background: linear-gradient(180deg, #3a2b52, #231834);
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  }
-  .m-graves .featured-image::after {
-    content: "";
-    position: absolute;
-    left: -6px;
-    right: -6px;
-    bottom: -5px;
-    height: 6px;
-    border-radius: 50%;
-    background: radial-gradient(ellipse at 50% 0, #3b2a1f, #1a120c 70%);
-  }
-  .m-graves .songImage,
-  .m-graves .ytm-collection--artist .songImage {
-    aspect-ratio: 0.86;
-    border-radius: 40px 40px 2px 2px;
-    filter: saturate(0.85) contrast(1.05);
-    box-shadow: none;
-  }
-  .m-graves .App__section-grid-item h3 { font-size: 12.5px; letter-spacing: 0.01em; }
-  /* search results: a group of artists stands in a grave row too */
-  .is-phone .App__search-results .songRow:has(> .ytm-collection--artist) { grid-auto-columns: 88px; column-gap: 12px; text-align: center; }
-  .is-phone .App__search-results .ytm-collection--artist { padding: 0; }
-  .is-phone .App__search-results .ytm-collection--artist .featured-image {
-    position: relative;
-    margin-bottom: 9px;
-    padding: 4px 4px 0;
-    border-radius: 44px 44px 6px 6px;
-    background: linear-gradient(180deg, #3a2b52, #231834);
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  }
-  .is-phone .App__search-results .ytm-collection--artist .songImage { aspect-ratio: 0.86; border-radius: 40px 40px 2px 2px; box-shadow: none; }
-  .is-phone .App__search-results .ytm-collection--artist h3 { font-size: 12.5px; }
-  .is-phone .App__search-results .ytm-collection--artist .cardPlay { display: none; }
-
-  /* ---------- "Tonight's ritual": the featured playlist, candle-lit ---------- */
-  .m-ritual {
-    position: relative;
-    overflow: hidden;
-    border-radius: 16px;
-    padding: 14px 14px 8px;
+  /* ---------- "From the community": big card ---------- */
+  .m-comm-card {
+    border-radius: 12px;
+    padding: 12px;
     background:
-      radial-gradient(45% 60% at 92% 0%, rgba(255, 170, 60, 0.2), transparent 70%),
-      radial-gradient(70% 90% at 10% 30%, rgba(164, 91, 255, 0.22), transparent 70%),
-      linear-gradient(170deg, #24123a, #110a1b 75%);
-    box-shadow: inset 0 0 0 1px rgba(255, 190, 120, 0.12), 0 12px 30px rgba(0, 0, 0, 0.55);
+      radial-gradient(90% 120% at 100% 0%, rgba(164, 91, 255, 0.28), transparent 60%),
+      linear-gradient(160deg, #2a1745, #170d26 70%);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(203, 182, 255, 0.1);
   }
-  .m-candle {
-    position: absolute;
-    top: 20px;
-    width: 8px;
-    border-radius: 2px 2px 1px 1px;
-    background: linear-gradient(180deg, #f3ecfb, #b9acd2);
-  }
-  .m-candle--l { right: 36px; height: 20px; top: 26px; }
-  .m-candle--r { right: 18px; height: 30px; top: 16px; }
-  .m-candle i {
-    position: absolute;
-    left: 50%;
-    bottom: 100%;
-    width: 8px;
-    height: 13px;
-    margin-left: -4px;
-    border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
-    background: radial-gradient(circle at 50% 72%, #fff8d6 0 25%, #ffb347 55%, rgba(255, 110, 30, 0) 76%);
-    box-shadow: 0 0 14px 5px rgba(255, 170, 60, 0.35);
-    transform-origin: 50% 100%;
-    animation: mFlicker 1.6s ease-in-out infinite alternate;
-  }
-  .m-candle--r i { animation-delay: -0.7s; }
-  @keyframes mFlicker {
-    0% { transform: scale(1) rotate(-3deg); opacity: 0.95; }
-    50% { transform: scale(0.9, 1.08) rotate(2deg); opacity: 1; }
-    100% { transform: scale(1.05, 0.94) rotate(-1deg); opacity: 0.85; }
-  }
-  .m-ritual-top {
+  .m-comm-top {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding-right: 52px;
+    gap: 12px;
     cursor: pointer;
   }
-  .m-ritual-disc {
+  .m-comm-mosaic {
     flex: 0 0 auto;
-    width: 96px;
-    height: 96px;
     display: grid;
-    place-items: center;
-    border-radius: 50%;
-    background: repeating-radial-gradient(circle, #0e0c12 0 2px, #1d1a22 2px 3px);
-    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
-    animation: mSpin 14s linear infinite;
-  }
-  @keyframes mSpin { to { transform: rotate(360deg); } }
-  .m-ritual-label {
-    width: 52px;
-    height: 52px;
-    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 92px;
+    height: 92px;
+    border-radius: 8px;
     overflow: hidden;
-    border-radius: 50%;
-    box-shadow: 0 0 0 2px #0b0710, 0 0 0 3px rgba(255, 190, 120, 0.35);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
   }
-  .m-ritual-label--mosaic { grid-template-columns: 1fr 1fr; }
-  .m-ritual-label img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .m-ritual-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .m-ritual .m-overline { color: #ffcf8a; }
-  .m-ritual-title {
-    font-size: 18px;
+  .m-comm-mosaic img { width: 100%; height: 100%; object-fit: cover; display: block; background: #282828; }
+  .m-comm-mosaic--one { grid-template-columns: 1fr; }
+  .m-comm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .m-comm-title {
+    font-size: 17px;
     font-weight: 800;
     line-height: 1.2;
     display: -webkit-box;
@@ -737,50 +460,30 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .m-ritual-sub { font-size: 12px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .m-ritual-play {
-    position: absolute;
-    right: 12px;
-    top: 62px;
-    width: 44px;
-    height: 44px;
+  .m-comm-sub { font-size: 12.5px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-comm-play {
+    flex: 0 0 auto;
+    width: 42px;
+    height: 42px;
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: radial-gradient(circle at 40% 35%, #fff, #e6d8ff);
-    color: #24133a;
+    background: #fff;
+    color: #1a0f2b;
     font-size: 15px;
-    box-shadow: 0 0 18px rgba(255, 170, 60, 0.45), 0 4px 12px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 4px 14px rgba(164, 91, 255, 0.5);
   }
-  .m-ritual-play i { margin-left: 2px; }
-  .m-ritual-list {
-    list-style: none;
-    margin: 12px 0 0;
-    padding: 6px 0 0;
-    border-top: 1px dashed rgba(255, 190, 120, 0.2);
-  }
-  .m-ritual-list button {
+  .m-comm-play i { margin-left: 2px; }
+  .m-comm-list { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid rgba(203, 182, 255, 0.12); }
+  .m-comm-list button {
     width: 100%;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 5px 0;
+    padding: 4px 0;
     text-align: left;
   }
-  .m-ritual-num {
-    flex: 0 0 22px;
-    text-align: center;
-    color: #ffcf8a;
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 13px;
-    font-style: italic;
-  }
-  .m-ritual-list img { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; background: #282828; }
-
-  @media (prefers-reduced-motion: reduce) {
-    .m-ritual-disc, .m-candle i, .m-song--tape.is-current .m-reels i { animation: none; }
-    .m-crate .featured-image::before { transition: none; }
-  }
+  .m-comm-list img { width: 38px; height: 38px; border-radius: 4px; object-fit: cover; background: #282828; }
 
   /* ---------- banner: Browse ---------- */
   .m-banner {
@@ -825,22 +528,7 @@
     font-size: 13px;
   }
 
-  /* ---------- ⋮ menu ---------- */
-  .m-menu.pl-menu {
-    width: 232px;
-    z-index: 75;
-    background: #1c1027;
-  }
-  .m-menu-song {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 8px 8px;
-    margin-bottom: 4px;
-    border-bottom: 1px solid #3a2156;
-  }
-  .m-menu-song img { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; }
-  .m-menu > button { min-height: 42px; font-size: 14px; }
+  /* ---------- ⋮ menu: global now, src/home-viz.css (the desktop visuals use it too) ---------- */
 
   /* ---------- footer ---------- */
   .m-bottom.App__bottom { margin: 18px 14px 0; padding: 12px 0 0; gap: 10px; }
@@ -848,67 +536,39 @@
   .m-bottom .App__bottom-title { font-size: 14px; }
   .m-bottom .App__bottom-text { font-size: 12.5px; }
 
-  /* ---------- search results (mood chips land here too): songs on the same ribcage (CSS only, the cards are
-     song-card.component.ts: cover, title, singer); albums / artists / playlists in the crate ---------- */
+  /* ---------- search results (mood chips land here too): songs as the same compact list ---------- */
   .is-phone .App__search-results .App__section-header h3 { font-size: 18px; }
   .is-phone .App__search-results .App__section-grid-container.songRow:has(> [app-song-card]) {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    margin: 6px 0 0;
-    padding: 0;
-    overflow: visible;
-    counter-reset: vertebra;
-  }
-  .is-phone .App__search-results .songRow:has(> [app-song-card])::before {
-    content: "";
-    position: absolute;
-    left: 13px;
-    top: 8px;
-    bottom: 8px;
-    width: 4px;
-    border-radius: 2px;
-    background: repeating-linear-gradient(180deg, rgba(233, 225, 247, 0.32) 0 9px, transparent 9px 12px);
+    grid-auto-flow: column;
+    grid-template-rows: repeat(4, auto);
+    grid-auto-columns: calc(100% - 38px);
+    column-gap: 12px;
+    margin: 6px -14px 0;
+    padding: 0 14px;
+    scroll-padding: 0 14px;
   }
   .is-phone .App__search-results .songRow > [app-song-card] {
     display: grid;
-    grid-template-columns: 30px 42px minmax(0, 1fr);
+    grid-template-columns: 48px minmax(0, 1fr);
     grid-template-rows: auto auto;
-    column-gap: 10px;
+    column-gap: 11px;
     align-content: center;
-    height: 52px;
-    padding: 0;
-    counter-increment: vertebra;
+    height: 56px;
+    padding: 4px 0;
+    scroll-snap-align: none;
   }
-  .is-phone .App__search-results .songRow > [app-song-card]::before {
-    content: counter(vertebra, decimal-leading-zero);
-    grid-row: 1 / 3;
-    grid-column: 1;
-    align-self: center;
-    position: relative;
-    z-index: 1;
-    height: 18px;
-    display: grid;
-    place-items: center;
-    border-radius: 9px;
-    background: #23163a;
-    border: 1px solid rgba(203, 182, 255, 0.35);
-    color: #cbb6ff;
-    font-size: 10px;
-    font-weight: 800;
-  }
+  .is-phone .App__search-results .songRow > [app-song-card]:nth-child(4n + 1) { scroll-snap-align: start; }
   .is-phone .App__search-results [app-song-card] .featured-image {
     grid-row: 1 / 3;
-    grid-column: 2;
+    grid-column: 1;
     margin: 0;
-    width: 42px;
-    height: 42px;
+    width: 48px;
+    height: 48px;
   }
-  .is-phone .App__search-results [app-song-card] .songImage { width: 42px; height: 42px; border-radius: 4px; box-shadow: none; }
-  .is-phone .App__search-results [app-song-card] .cardNext,
-  .is-phone .App__search-results [app-song-card] .songBadge { display: none; }
+  .is-phone .App__search-results [app-song-card] .songImage { width: 48px; height: 48px; border-radius: 5px; box-shadow: none; }
+  .is-phone .App__search-results [app-song-card] .cardNext { display: none; }
   .is-phone .App__search-results [app-song-card] h3 {
-    grid-column: 3;
+    grid-column: 2;
     align-self: end;
     margin: 0;
     font-size: 14px;
@@ -919,13 +579,11 @@
     display: block;
   }
   .is-phone .App__search-results [app-song-card] .songSinger {
-    grid-column: 3;
+    grid-column: 2;
     align-self: start;
-    font-size: 12px !important;
-    -webkit-line-clamp: 1 !important;
+    font-size: 12.5px !important;
   }
-  .is-phone .App__search-results .songRow:has(> [app-collection-card]) {
-    grid-auto-columns: 112px;
-    column-gap: 20px;
-  }
+  .is-phone .App__search-results [app-song-card] .songBadge { display: none; }
+  /* collection cards in search results: medium cards */
+  .is-phone .App__search-results .songRow > [app-collection-card] { padding: 4px 0; }
 }

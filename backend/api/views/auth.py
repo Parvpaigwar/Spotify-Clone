@@ -79,6 +79,24 @@ def _me(request):
     return JsonResponse({"user": auth_service.user_json(request.marrow_user)})
 
 
+@csrf_exempt
+@require_POST
+@handle_errors
+def set_avatar(request):
+    """POST {avatar}: a skull path, a JPEG/PNG/WebP data URL (<= 400 KB) or null to clear. Guest -> 403
+    LOGIN_REQUIRED (the frontend then keeps the picture in localStorage only)."""
+    return _set_avatar(request)
+
+
+@with_user
+def _set_avatar(request):
+    b = _body(request)
+    if "avatar" not in b:
+        return error("BAD_REQUEST", "Send {avatar: <skull path | data URL | null>}", 400)
+    user = auth_service.set_avatar(request.marrow_user, b["avatar"])
+    return JsonResponse({"user": auth_service.user_json(user)})
+
+
 # ---------- email verification (services/email_verification.py) ----------
 @csrf_exempt
 @require_POST
