@@ -42,7 +42,9 @@ def hash_token(raw: str) -> str:
 def user_json(user) -> dict:
     email = "" if (user.email or "").endswith(NO_EMAIL_DOMAIN) or user.email == GUEST_EMAIL else user.email
     return {"id": user.id, "username": user.username, "email": email,
-            "emailVerified": bool(email and getattr(user, "email_verified_at", None))}
+            "emailVerified": bool(email and getattr(user, "email_verified_at", None)),
+            # Marrow admin (is_staff): the frontend shows the Web | App mode switch only to admins (testing both modes)
+            "isAdmin": bool(user.is_staff)}
 
 
 def issue_token(user, user_agent: str = "") -> str:
