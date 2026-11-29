@@ -1,7 +1,7 @@
 // Home page + top bar checks (2026-11-28 batch), in both modes, in headless Chrome:
 //  - online / personal rows come before Marrow's own rows; the order of the local rows changes between loads
 //  - chips All / Music / Podcasts (podcast rows load, an episode plays through <audio>)
-//  - quick links open the 'mix' page
+//  - quick links (Liked Songs + own playlists) open their playlist pages
 //  - bell "What's new" page + the dot (cleared by opening the page)
 //  - friends page: logged out message; with two throwaway users: A follows B, B plays a song, A sees it
 //  - Browse page (tiles; app: catalog moods & genres, web: curated tiles that search)
@@ -44,7 +44,7 @@ const tokenA = await signup(userA);
 const tokenB = await signup(userB);
 console.log(`throwaway users: ${userA}, ${userB}`);
 
-const browser = await launch(9424);
+const browser = await launch(Number(process.env.CDP_PORT || 9424));
 const desktop = await openPage(browser.port, { width: 1440, height: 900 });
 const phone = await openPage(browser.port, { width: 400, height: 850, mobile: true });
 let page = desktop;
@@ -76,7 +76,7 @@ const localOrder = () => page.evaluate(`[...document.querySelectorAll('.mw-local
 // Home button: closes an open page (on the home page itself it would reload the page)
 const goHome = async () => {
   await page.evaluate(`(() => { const v = document.querySelector('section.ytm-view'); if (v && !v.hidden) document.querySelector('#homebutton').click(); })()`);
-  await waitFor(`!!document.querySelector('[data-mix="liked"]')?.offsetParent`, 10000);
+  await waitFor(`!!document.querySelector('.likedSongsPlaylist')?.offsetParent`, 10000);
 };
 const visible = (sel) => `(() => { const e = document.querySelector(${js(sel)}); return !!e && !!e.offsetParent; })()`;
 
@@ -105,6 +105,7 @@ for (const mode of MODES) {
     orders.add(await localOrder());
   }
   check(`${mode}: local rows come in a random order`, orders.size >= 2, [...orders][0]);
+  await waitFor(`document.querySelectorAll('#onlineRows section:not([hidden]) [data-song-id]').length >= 5`, 45000);
   await sleep(1500);
   await snap(`${mode}-home-desktop`);
 
@@ -141,18 +142,19 @@ for (const mode of MODES) {
   }
   await page.evaluate(`document.querySelector('[data-chip="all"]').click()`);
 
-  // ---------- quick links ----------
-  await page.evaluate(`document.querySelector('[data-mix="daily-mix"]').click()`);
+  // ---------- quick links (Liked Songs + the listener's own playlists since 2026-11-29) ----------
+  await page.evaluate(`document.querySelector('.likedSongsPlaylist').click()`);
   const mix = await waitFor(`(() => { const v = document.querySelector('section.ytm-view'); return v && !v.hidden && document.querySelector('[app-playlist-page]') && 'open'; })()`, 10000);
-  check(`${mode}: quick link opens its mix page`, !!mix);
+  check(`${mode}: Liked Songs tile opens its page`, !!mix);
   await goHome();
+  const keys = await page.evaluate(`[...document.querySelectorAll('.App__quick-link[data-quick]')].map(e => e.dataset.quick)`);
   const allOpen = [];
-  for (const id of ["liked", "discover-weekly", "for-you", "bollywood-trending", "lofi", "graveyard-shift", "episodes"]) {
-    await page.evaluate(`document.querySelector('[data-mix="${id}"]').click()`);
-    if (await waitFor(`!!document.querySelector('[app-playlist-page]')`, 5000)) allOpen.push(id);
+  for (const key of keys.filter((k) => !['make', 'verify'].includes(k))) {
+    await page.evaluate(`document.querySelector('.App__quick-link[data-quick="${key}"]').click()`);
+    if (await waitFor(`!!document.querySelector('[app-playlist-page]')`, 5000)) allOpen.push(key);
     await goHome();
   }
-  check(`${mode}: every quick link opens a mix page`, allOpen.length === 7, allOpen.join(", "));
+  check(`${mode}: every quick link opens its playlist page`, allOpen.length === keys.filter((k) => !['make', 'verify'].includes(k)).length && allOpen.length >= 1, allOpen.join(", "));
 
   // ---------- browse ----------
   await page.evaluate(`document.querySelector('#searchNavButton').click()`);
@@ -161,7 +163,7 @@ for (const mode of MODES) {
   await snap(`${mode}-browse-desktop`);
   await page.evaluate(`document.querySelector('[app-browse-page] .mw-tile').click()`);
   if (mode === "app") {
-    const lists = await waitFor(`document.querySelectorAll('[app-browse-page] [app-collection-card]').length`, 30000);
+    const lists = await waitFor(`document.querySelectorAll('[app-browse-page] [app-collection-card]').length`, 50000);
     check(`app: a tile opens its playlists`, lists > 0, `${lists} cards`);
   } else {
     const found = await waitFor(`!document.querySelector('section.ytm-view:not([hidden])') && document.querySelectorAll('#searchResults [data-song-id]').length`, 30000);

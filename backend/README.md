@@ -179,6 +179,26 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
 | POST | `auth/login` | `{username, password}` (`username` may be the email) | 200 `{token, user}` | 401 `INVALID_CREDENTIALS` |
 | POST | `auth/logout` | — (token in header) | 204 | 401 `AUTH_REQUIRED` |
 | GET | `auth/me` | — | 200 `{user}` | 401 `AUTH_REQUIRED` (no header, also in guest mode) / `INVALID_TOKEN` |
+| POST | `auth/email` | `{email}` (token) | 200 `{user}`: email set/changed, unverified again, a verification email is sent | 400 `INVALID_EMAIL`, 409 `EMAIL_TAKEN`, 429 `RATE_LIMITED`, 401 |
+| POST | `auth/verify/resend` | — (token) | 200 `{sent: true, retryAfter: 60}` | 400 `NO_EMAIL`, 409 `ALREADY_VERIFIED`, 429 `RATE_LIMITED` (1 email/minute/user, cache), 502 `EMAIL_FAILED`, 401 |
+| POST | `auth/verify` | `{token}` (no login needed) | 200 `{user, starterPlaylists: [{id, title}]}` (empty when already given) | 400 `INVALID_TOKEN` (tampered / other purpose / older email) / `TOKEN_EXPIRED` |
+
+`user` = `{id, username, email, emailVerified}` (`email` is `""` for the no-email placeholder).
+
+### Email verification + starter playlists (`services/email_verification.py`, `services/starter_playlists.py`)
+- Signup with an email (or `auth/email`) sends "Dig up your bones: verify your Marrow email" (plain text + HTML)
+  with the link `FRONTEND_URL/?verify=<token>`; the frontend posts the token to `auth/verify` and removes it from the URL.
+- Token: `TimestampSigner(salt="marrow.accounts.verify-email")` over `{user id, email}`, 3 days. A different salt
+  (purpose) or a changed email makes it invalid. `accounts.User.email_verified_at` (null = not verified; existing
+  users start unverified); changing the email clears it.
+- First verification ever → 3 starter playlists from `common/default_playlists.json` (Graveyard Shift, Bone Lounge,
+  Skeleton Party: skull covers + 6 of Marrow's own songs each, `local:<n>`, no network). Given once per user
+  (`User.starter_playlists_at`, claimed with one conditional UPDATE): deleting them or verifying a new email never
+  brings them back. They are normal playlists (`LocalPlaylist.starter_key` marks them; `"starter"` in playlist JSON).
+- Email settings (env): no `EMAIL_HOST` → console backend (local dev: the email is printed in the runserver log).
+  On Fly set `FRONTEND_URL` (the website URL) and SMTP: `EMAIL_HOST`, `EMAIL_PORT` (587), `EMAIL_HOST_USER`,
+  `EMAIL_HOST_PASSWORD` (a `fly secrets set`, never in fly.toml), `EMAIL_USE_TLS` (true), `DEFAULT_FROM_EMAIL`.
+  `EMAIL_BACKEND` overrides the choice.
 
 Per user: likes (`ytmusic.LikedSong`), local playlists, playback events + analytics, search history, the YouTube cookie
 (`ProviderAccount`). Shared by everyone: the song/album catalog cache, lyrics cache and "wrong lyrics" list,
@@ -242,15 +262,21 @@ lyrics from LRCLIB / BetterLyrics / SimpMusic, SponsorBlock / RYD and playlist i
 Files: `Dockerfile` (python:3.13-slim, gunicorn, runs as the non-root user `marrow`), `start.sh` (runs `migrate` against
 the volume, then gunicorn with 1 worker × 8 threads), `.dockerignore`, `fly.toml`.
 
+The Fly CLI is installed **inside the project** (nothing system-wide): `backend/.tools/fly/bin/flyctl` (git-ignored,
+official release, checksum-verified), run through `./fly.sh`, which keeps the login / config in
+`backend/.tools/fly-config` instead of `~/.fly`. Use `./fly.sh` wherever Fly's docs say `fly`. To update it, download
+a newer `flyctl_<v>_macOS_<arch>.tar.gz` from github.com/superfly/flyctl/releases into `.tools/fly/bin`.
+
 ```bash
 cd backend
-fly launch --no-deploy            # keep the existing fly.toml; pick the app name (if not "marrow-api", also change
+./fly.sh auth login               # opens the browser once
+./fly.sh launch --no-deploy       # keep the existing fly.toml; pick the app name (if not "marrow-api", also change
                                   # ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS and the health check Host header in fly.toml)
-fly volumes create marrow_data --size 1 --region bom
-fly secrets set SECRET_KEY="$(venv/bin/python -c 'from django.core.management.utils import get_random_secret_key as g; print(g())')"
-fly deploy --ha=false
+./fly.sh volumes create marrow_data --size 1 --region sin
+./fly.sh secrets set SECRET_KEY="$(venv/bin/python -c 'from django.core.management.utils import get_random_secret_key as g; print(g())')"
+./fly.sh deploy --ha=false
 # optional, for /admin/:
-fly ssh console -C "python manage.py createsuperuser"
+./fly.sh ssh console -C "python manage.py createsuperuser"
 ```
 
 - **Keep exactly 1 machine.** The database is a SQLite file on the `marrow_data` volume; a volume belongs to one machine

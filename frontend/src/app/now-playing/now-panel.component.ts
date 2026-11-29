@@ -44,6 +44,7 @@ import { videoIdOf } from '../core/ytmusic';
     '[attr.data-tab]': 'ui.nowTab()',
     '[class.is-scrolled]': 'full() && scrolled()',
     '[class.is-moved]': 'full() && moved()',
+    '[class.is-video-float]': "full() && moved() && ui.panelMode() === 'youtube'",
     '[class.is-lyrics-open]': 'lyricsOpen()',
     '(scroll)': 'markLyricsReached()',
     '(document:pointerdown)': 'closeMenu($event)',
@@ -145,7 +146,8 @@ import { videoIdOf } from '../core/ytmusic';
   }
 
   <!-- Side panel / phone sheet: Lyrics and Queue share one pane -->
-  <div class="App__now-tabs" role="tablist" aria-label="Lyrics or queue">
+  <div class="App__now-tabs" role="tablist" aria-label="Lyrics, queue or song details">
+    <button type="button" role="tab" class="App__now-tab" data-tab="song" [class.is-active]="ui.nowTab() === 'song'" [attr.aria-selected]="ui.nowTab() === 'song'" (click)="view.showTab('song')"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Song</button>
     <button type="button" role="tab" class="App__now-tab" data-tab="lyrics" [class.is-active]="ui.nowTab() === 'lyrics'" [attr.aria-selected]="ui.nowTab() === 'lyrics'" (click)="view.showTab('lyrics')"><i class="fa-solid fa-microphone" aria-hidden="true"></i> Lyrics</button>
     <button type="button" role="tab" class="App__now-tab" data-tab="queue" [class.is-active]="ui.nowTab() === 'queue'" [attr.aria-selected]="ui.nowTab() === 'queue'" (click)="view.showTab('queue')"><i class="fa-solid fa-list" aria-hidden="true"></i> Queue @if (queueCount()) {<small>{{ queueCount() }}</small>}</button>
   </div>
@@ -382,7 +384,7 @@ export class NowPanelComponent {
     if (this.full()) {
       const hero = this.q('.App__now-side');
       this.scrolled.set(box.scrollTop > hero.offsetTop + hero.offsetHeight - 70);
-      this.moved.set(box.scrollTop > 4);
+      this.moved.set(box.scrollTop > 16); // also: a playing video floats as soon as it would slide under the header
     }
     this.ui.panelAtLyrics.set(box.scrollTop >= box.scrollHeight - box.clientHeight - 8);
   }

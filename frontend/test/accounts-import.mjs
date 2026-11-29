@@ -47,13 +47,13 @@ await sleep(200);
 await typeInto('.ytm-auth input[name=username]', user);
 await typeInto('.ytm-auth input[name=password]', "bones-and-beats-42");
 await page.evaluate(`document.querySelector('.ytm-auth button[type=submit]').click()`);
-const loggedIn = await waitFor(`document.querySelector('.ytm-settings')?.innerText.includes('Logged in as ${user}')`, 10000);
+const loggedIn = await waitFor(`document.body.innerText.includes('Logged in as ${user}')`, 10000);
 check("sign up → logged in", !!loggedIn, user);
 const token = await page.evaluate(`localStorage.getItem('marrowTokenLS')`);
 check("token stored", !!token);
 
 // 2. Import a playlist link
-await page.evaluate(`[...document.querySelectorAll('.App__library-item')].find(e => e.textContent.includes('Import playlists')).click()`);
+await page.evaluate(`document.querySelector('#settingsButton').click(); [...document.querySelectorAll('.App__settings-row')].find(b => b.textContent.includes('Import playlists')).click()`); // gear menu (2026-11-28)
 await waitFor(`document.querySelector('.ytm-auth input')`);
 await typeInto(".ytm-auth input", LINK);
 await page.evaluate(`document.querySelector('.ytm-auth button[type=submit]').click()`);

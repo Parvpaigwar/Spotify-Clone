@@ -18,7 +18,9 @@ import { PlaybackModeService } from '../playback/playback-mode.service';
   template: `<!-- Road lane between the page and the player: the vehicle drives along it with the song (ride-lane) -->
 <div app-ride-lane id="rideLane" class="App__ride-lane"></div>
 <div class="function">
-  <div class="music" (click)="musicClick($event)">
+  <!-- The playing song: opens the song details page (phones: the sheet); icons inside keep their own action -->
+  <div class="music" role="button" tabindex="0" [attr.aria-label]="'Open the song page' + (ui.barSong()?.name ? ' for ' + ui.barSong().name : '')" [attr.aria-pressed]="songPageOn()" title="Open the song page"
+       (click)="musicClick($event)" (keydown.enter)="musicKey($event)" (keydown.space)="musicKey($event)">
     <img id="playingBarImage" [attr.src]="ui.barSong()?.image ?? ''" alt="" />
     <div class="details">
       <div id="playingBarName" class="name" [appMarquee]="ui.barSong()?.name"></div>
@@ -103,10 +105,22 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
     return this.view.isOn(tab);
   }
 
-  // Phones: tapping the song in the player bar opens / closes the full Now Playing view
+  /** The song page (desktop) or the expanded sheet (phones) is on screen. */
+  protected songPageOn(): boolean {
+    return this.view.isFullOpen();
+  }
+
+  // Clicking the song (cover / title / artist) opens the song details page, again = back (NowViewService).
+  // The heart and the equalizer bars are not part of it.
   musicClick(event: MouseEvent): void {
-    if ((event.target as Element).closest('.likeButton')) return;
-    if (window.matchMedia('(max-width: 768px)').matches) this.player.toggleNowPanel();
+    if ((event.target as Element).closest('.likeButton, .love, .boneBars')) return;
+    this.view.toggleSongPage();
+  }
+
+  musicKey(event: Event): void {
+    if (event.target !== event.currentTarget) return; // Enter / Space on the heart is the heart's
+    event.preventDefault();
+    this.view.toggleSongPage();
   }
 
   // Progress bar, time labels and seeking, for both the audio and YouTube players. (progressBar.js)

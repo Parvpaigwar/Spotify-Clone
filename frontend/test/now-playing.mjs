@@ -104,6 +104,27 @@ if (!MOBILE) {
   check("player bar button closes it", await page.evaluate(`document.getElementById('youtubeBox').hidden`));
   await click("#nowPanelToggle");
 
+  // The playing song in the player bar (cover / title / artist) opens the song page; again = back
+  const wasHidden = await page.evaluate(`document.getElementById('youtubeBox').hidden`);
+  await click(".function .music .details");
+  await sleep(300);
+  check("player bar song opens the song page", await page.evaluate(`document.getElementById('youtubeBox').classList.contains('is-full') && !document.getElementById('youtubeBox').hidden`));
+  check("player bar song shows it's on", (await page.evaluate(`document.querySelector('.function .music').getAttribute('aria-pressed')`)) === "true");
+  await click(".function .music img");
+  await sleep(300);
+  check("clicking it again goes back", await page.evaluate(`(() => { const b = document.getElementById('youtubeBox'); return !b.classList.contains('is-full') && b.hidden === ${wasHidden}; })()`));
+  await page.evaluate(`document.querySelector('.function .music .likeButton').click()`);
+  await sleep(200);
+  check("the heart in that area doesn't open it", !(await page.evaluate(`document.getElementById('youtubeBox').classList.contains('is-full')`)));
+  await page.evaluate(`document.querySelectorAll('.toast').forEach((t) => t.remove())`);
+  await page.evaluate(`document.querySelector('.function .music').focus()`);
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await sleep(300);
+  check("keyboard: Enter on the player bar song opens the song page", await page.evaluate(`document.getElementById('youtubeBox').classList.contains('is-full')`));
+  await click('.App__now-size[data-size="half"]');
+  await sleep(200);
+
   // Lyrics / Queue buttons in the player bar
   await click(".App__lyrics-button");
   await sleep(300);
@@ -114,14 +135,27 @@ if (!MOBILE) {
 }
 
 // ---------- context queue: Liked Songs ----------
-await page.evaluate(`(document.querySelector('.App__quick-link[data-mix="liked"] .App__quick-link-play') || document.querySelector('.likedSongsPlaylist')).click()`);
+// (set the liked list again right before: the heart test above and the server's likes sync can add songs to it)
+await sleep(1500);
+await page.evaluate(`localStorage.setItem('likedsongDataLS', JSON.stringify([2, 3, 4, 5, 6, 8, 9, 10]))`);
+await page.evaluate(`document.querySelector('.likedSongsPlaylist .App__quick-link-play').click()`);
 check("Liked Songs plays", !!(await waitFor(`(() => { const h = JSON.parse(localStorage.getItem('playSongDataLS')); return String(h[h.length - 1]) === '2'; })()`)));
 
 if (MOBILE) {
   await page.evaluate(`document.querySelector('.function .music').click()`);
   check("phone: tapping the song opens the sheet", !!(await waitFor(`document.getElementById('youtubeBox').classList.contains('is-expanded')`)));
   check("phone: size buttons hidden", !(await page.evaluate(visible(".App__now-sizes"))));
+  check("phone: the sheet opens on the song details", (await page.evaluate(`document.getElementById('youtubeBox').dataset.tab`)) === "song");
+  const phoneDetails = await waitFor(`(() => { const n = document.querySelectorAll('#youtubeBox .App__song-track').length; const m = document.querySelector('#youtubeBox .App__song-more'); return n >= 3 && m.getBoundingClientRect().height > 200 && n; })()`, 30000);
+  check("phone: song details (recommended / popular) in the sheet", !!phoneDetails, `${phoneDetails} tracks`);
+  await page.evaluate(`document.querySelector('#youtubeBox .App__song-more').scrollIntoView()`);
+  await sleep(500);
+  await snap("sheet-song");
+  await click('.App__now-tab[data-tab="lyrics"]');
+  await page.evaluate(`document.getElementById('youtubeBox').scrollTop = 0`);
+  await sleep(300);
   check("phone: Lyrics | Queue switch shown", !!(await page.evaluate(`getComputedStyle(document.querySelector('.App__now-tabs')).display !== 'none'`)));
+  await sleep(800); // the sheet slides up
   await snap("sheet-top");
   await page.evaluate(`document.getElementById('youtubeBox').scrollTop = 99999`);
   await sleep(600);
@@ -190,7 +224,7 @@ check("repeat one shows the 1 badge", await page.evaluate(`document.querySelecto
 const before = await current();
 const historyLen = await page.evaluate(`JSON.parse(localStorage.getItem('playSongDataLS')).length`);
 await endSong();
-await sleep(2500);
+await waitFor(`(() => { const a = document.getElementById('audioPlayer'); return a.currentTime < 5 && !a.paused; })()`, 10000);
 const replay = await page.evaluate(`(() => { const a = document.getElementById('audioPlayer'); return { t: a.currentTime, playing: !a.paused }; })()`);
 check("repeat one replays the same song", (await current()) === before && replay.playing && replay.t < 5, `${before} → ${await current()} t=${replay.t.toFixed(1)}`);
 check("repeat saved", (await page.evaluate(`JSON.parse(localStorage.getItem('marrowPrefsLS')).playback?.repeat`)) === "one");
@@ -237,7 +271,7 @@ if (!MOBILE) {
       const still = await page.evaluate(`document.body.classList.contains('is-playing')`);
       check("video ≥200×200, uncovered and still playing in the full view", fullSize.w >= 200 && fullSize.h >= 200 && fullSize.top && still, JSON.stringify(fullSize));
       await snap("full-video");
-      await page.evaluate(`(() => { const b = document.getElementById('youtubeBox'); b.scrollTop = 900; b.dispatchEvent(new Event('scroll')); })()`);
+      await page.evaluate(`(() => { const b = document.getElementById('youtubeBox'); b.scrollTop = 99999; b.dispatchEvent(new Event('scroll')); })()`);
       await sleep(500);
       const floating = await size();
       check("scrolled song page: the video floats, ≥200×200 and uncovered", floating.w >= 200 && floating.h >= 200 && floating.top, JSON.stringify(floating));
@@ -250,6 +284,20 @@ if (!MOBILE) {
       await click('.App__now-size[data-size="half"]');
     } else check("web: online song plays in the video player", false, "no video (API key / quota?)");
   } else check("web: search found online songs", false);
+}
+
+// Phone, web mode: a video song keeps only a small floating mini video (≥200×200) so the page stays usable
+if (MOBILE) {
+  if (await page.evaluate(`document.getElementById('youtubeBox').classList.contains('is-expanded')`)) await click("#youtubeClose");
+  await page.evaluate(`(() => { const i = document.querySelector('#searchInput, input[type=search]'); i.value = 'arijit singh'; i.dispatchEvent(new Event('input', { bubbles: true })); i.form ? i.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) : i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+  if (await waitFor(`document.querySelectorAll('.App__search-results [data-song-id^="itunes:"]').length > 0`, 30000)) {
+    await page.evaluate(`document.querySelector('.App__search-results [data-song-id^="itunes:"]').click()`);
+    const ok = await waitFor(`(() => { const f = document.querySelector('iframe#ytPlayer'); return f && document.getElementById('youtubeBox').dataset.mode === 'youtube' && document.body.classList.contains('is-playing'); })()`, 30000);
+    await sleep(800);
+    const mini = await page.evaluate(`(() => { const b = document.getElementById('youtubeBox').getBoundingClientRect(); const f = document.querySelector('iframe#ytPlayer'); const r = f ? f.getBoundingClientRect() : { width: 0, height: 0, x: 0, y: 0 }; const hit = f && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === f; return { panelW: Math.round(b.width), panelH: Math.round(b.height), w: Math.round(r.width), h: Math.round(r.height), top: hit }; })()`);
+    check("phone web: collapsed video panel is a small mini player (≥200×200 video)", !!ok && mini.panelW <= 240 && mini.panelH <= 260 && mini.w >= 200 && mini.h >= 200 && mini.top, JSON.stringify(mini));
+    await snap("mini-video");
+  } else check("phone web: search found online songs", false);
 }
 
 // App mode: the song page filled from the music catalog (artist card, recommended, popular tracks, releases / albums)
@@ -271,17 +319,20 @@ if (!MOBILE && process.env.APPMODE !== "0") {
     await snap("app-full-top");
     await page.evaluate(`(() => { const b = document.getElementById('youtubeBox'); b.scrollTop = 1100; b.dispatchEvent(new Event('scroll')); })()`);
     await sleep(800);
+    await page.evaluate(`document.querySelector('#youtubeBox .App__song-card')?.scrollIntoView({ block: 'center' })`);
+    const imgs = await waitFor(`(() => { const all = [...document.querySelectorAll('#youtubeBox .App__song-card img')].slice(0, 4); return all.length && all.every((i) => i.complete && i.naturalWidth > 0) && all.length; })()`, 15000);
+    check("app: release / album covers load", !!imgs);
     await snap("app-full-sections");
     await page.evaluate(`(() => { const b = document.getElementById('youtubeBox'); b.scrollTop = 99999; b.dispatchEvent(new Event('scroll')); })()`);
-    await sleep(800);
+    await sleep(2500);
     await snap("app-full-bottom");
-    // Artist card → the artist page in the main view (side panel again)
-    await page.evaluate(`document.querySelector('#youtubeBox .App__song-artist').click()`);
-    check("app: artist card opens the artist page", !!(await waitFor(`!document.getElementById('youtubeBox').classList.contains('is-full') && getComputedStyle(document.querySelector('.App__main-view')).visibility !== 'hidden'`, 5000)));
     // A recommended track plays
-    await click('.App__now-size[data-size="full"]');
+    await page.evaluate(`document.getElementById('youtubeBox').scrollTop = 0`);
     const rec = await waitFor(`(() => { const t = document.querySelector('#youtubeBox .App__song-section[aria-label="Recommended"] .App__song-track'); if (!t) return null; t.click(); return true; })()`, 20000);
     check("app: a recommended track plays", !!rec && !!(await waitFor(`(() => { const h = JSON.parse(localStorage.getItem('playSongDataLS')); return String(h[h.length - 1]) !== ${JSON.stringify(yt)}; })()`, 10000)));
+    // Artist card → the artist page in the main view (side panel again)
+    await waitFor(`(() => { const a = document.querySelector('#youtubeBox .App__song-artist'); if (!a) return null; a.click(); return true; })()`, 40000);
+    check("app: artist card opens the artist page", !!(await waitFor(`!document.getElementById('youtubeBox').classList.contains('is-full') && getComputedStyle(document.querySelector('.App__main-view')).visibility !== 'hidden'`, 5000)));
   } else check("app: search found catalog songs", false);
   await page.evaluate(`localStorage.setItem('marrowModeLS', 'web')`);
 }

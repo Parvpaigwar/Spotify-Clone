@@ -49,7 +49,7 @@ interface Drag {
         (click)="rowClick(i)" (keydown)="rowKey($event, i)" (pointerdown)="down($event, i, false)">
       <span class="ytm-track-index">
         @if (reorderable()) {<span class="pl-grip" (pointerdown)="down($event, i, true)" aria-hidden="true" title="Drag to reorder"><i class="fa-solid fa-grip-vertical"></i></span>}
-        <span class="pl-num">@if (isCurrent(s)) {<i class="fa-solid fa-volume-high" aria-hidden="true"></i>} @else {{{ i + 1 }}}</span>
+        <span class="pl-num">@if (isCurrent(s)) {<i class="fa-solid fa-volume-high" aria-hidden="true"></i>} @else {{{ numbers()?.[i] ?? i + 1 }}}</span>
       </span>
       @if (showCovers()) {<img class="ytm-track-cover" [src]="s.image || fallback" alt="" loading="lazy" draggable="false" (error)="$any($event.target).src = fallback" />}
       <span class="ytm-track-main">
@@ -111,6 +111,8 @@ export class TrackListComponent {
   /** ⋯ menu per song (playlist pages) instead of the inline Play next / Save / Remove icons. */
   readonly menu = input(false);
   readonly reorderable = input(false);
+  /** Numbers shown next to the songs (a filtered list keeps each song's place in the whole list). */
+  readonly numbers = input<number[] | null>(null);
   readonly removeLabel = input('Remove from this playlist');
   readonly play = output<number>();
   readonly remove = output<SongData>();

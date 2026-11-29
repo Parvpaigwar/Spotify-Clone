@@ -8,6 +8,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { environment } from '../../environments/environment';
 import { SongData } from './models';
+import { FALLBACK_COVER } from './image-fallback';
 import { isApp } from './mode';
 import { DeviceMusic } from './device/device-music.service';
 import { Capacitor } from '@capacitor/core';
@@ -85,9 +86,10 @@ export interface YtHeader {
 export interface LyricsLine { startMs: number; endMs: number | null; text: string; words: { startMs: number; text: string }[] }
 export interface LyricsData { provider: string; syncType: 'RICH_SYNCED' | 'LINE_SYNCED' | 'UNSYNCED'; providerId?: string; lines: LyricsLine[] }
 export interface LyricsResponse { lyrics: LyricsData | null; trace: { provider: string; result: string; ms?: number; sync?: string }[] }
-export interface LocalPlaylist { id: number; title: string; count: number; thumbnail: string; tracks?: YtTrack[] }
+/** `image` = the cover: a skull path ("/theme/...", core/skulls.ts) or an uploaded data:image URL (≤ 400 KB). */
+export interface LocalPlaylist { id: number; title: string; count: number; thumbnail: string; image?: string; tracks?: YtTrack[]; createdAt?: string; starter?: string | null }
 
-export interface MarrowUser { id: number; username: string; email?: string }
+export interface MarrowUser { id: number; username: string; email?: string; emailVerified?: boolean }
 export type SavedKind = 'artist' | 'album' | 'playlist' | 'episode';
 export interface SavedItem { kind: SavedKind; id: string; title: string; subtitle?: string; thumbnails?: string[]; data?: any; savedAt: string }
 export interface ImportItem { title: string; artist: string; album?: string; durationS?: number | null; spotifyUri?: string }
@@ -170,7 +172,7 @@ export const trackToSong = (t: YtTrack, extra: Partial<SongData> = {}): SongData
   id: ytId(t.videoId),
   name: t.title,
   singer: artistNames(t) || 'Unknown artist',
-  image: bestThumb(t.thumbnails),
+  image: bestThumb(t.thumbnails) || FALLBACK_COVER, // no cover at all: the skeleton record
   song: streamUrl(t.videoId, readQuality()),
   duration: t.durationS || undefined,
   videoId: t.videoId,
@@ -307,7 +309,9 @@ export class YtMusicApi {
   unlike = (videoId: string) => this.send('DELETE', `library/liked/${encodeURIComponent(videoId)}`);
   playlists = () => this.get<{ playlists: LocalPlaylist[] }>('library/playlists');
   localPlaylist = (id: number) => this.get<LocalPlaylist>(`library/playlists/${id}`);
-  createPlaylist = (title: string) => this.send<LocalPlaylist>('POST', 'library/playlists', { title });
+  /** No image → the server gives the playlist a random skull (once, stable afterwards). */
+  createPlaylist = (title: string, image?: string | null) =>
+    this.send<LocalPlaylist>('POST', 'library/playlists', image ? { title, image } : { title });
   deletePlaylist = (id: number) => this.send('DELETE', `library/playlists/${id}`);
   addToPlaylist = (id: number, tracks: YtTrack[]) => this.send<LocalPlaylist>('POST', `library/playlists/${id}/items`, { tracks });
   removeFromPlaylist = (id: number, videoId: string) => this.send<LocalPlaylist>('DELETE', `library/playlists/${id}/items/${encodeURIComponent(videoId)}`);
@@ -328,14 +332,31 @@ export class YtMusicApi {
   login = (username: string, password: string) => this.send<{ token: string; user: MarrowUser }>('POST', 'auth/login', { username, password });
   logout = () => this.send('POST', 'auth/logout');
   me = () => this.get<{ user: MarrowUser }>('auth/me');
+  // Email verification: the link in the email opens /?verify=<token> (core/verify-email.service.ts)
+  setEmail = (email: string) => this.send<{ user: MarrowUser }>('POST', 'auth/email', { email });
+  resendVerification = () => this.send<{ sent: boolean; retryAfter: number }>('POST', 'auth/verify/resend');
+  verifyEmail = (token: string) =>
+    this.send<{ user: MarrowUser; starterPlaylists: { id: number; title: string }[] }>('POST', 'auth/verify', { token });
 
   // Preferences (core/preferences.service.ts): one JSON object per user; PATCH merges top-level keys
   preferences = () => this.get<{ preferences: Record<string, unknown> }>('me/preferences');
   savePreferences = (patch: Record<string, unknown>) => this.send<{ preferences: Record<string, unknown> }>('PATCH', 'me/preferences', patch);
+  /** Same, while the page unloads (keepalive: the browser finishes it after the page is gone). */
+  savePreferencesOnExit = (patch: Record<string, unknown>): void => {
+    const token = authToken.get();
+    fetch(`${API}/me/preferences`, {
+      method: 'PATCH',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Token ${token}` } : {}) },
+      body: JSON.stringify(patch),
+    }).catch(() => {});
+  };
 
   // Playlist order (drag to reorder on a playlist page): the full list of videoIds in the new order
   reorderPlaylist = (id: number, videoIds: string[]) => this.send<LocalPlaylist>('PUT', `library/playlists/${id}/order`, { videoIds });
   renamePlaylist = (id: number, title: string) => this.send<LocalPlaylist>('PATCH', `library/playlists/${id}`, { title });
+  /** New cover: a skull path or a data:image URL; null → the server picks a new random skull. */
+  setPlaylistImage = (id: number, image: string | null) => this.send<LocalPlaylist>('PATCH', `library/playlists/${id}`, { image });
 
   // Saved artists / albums / playlists / podcast episodes (Your Library chips, "Your Episodes")
   saved = (kind?: SavedKind) => this.get<{ items: SavedItem[] }>('library/saved', { kind });

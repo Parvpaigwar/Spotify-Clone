@@ -33,6 +33,31 @@ export class AccountService {
     this.done(await this.api.login(username.trim(), password));
   }
 
+  /** Reload the user from the server (after verifying the email, possibly on another tab / device). */
+  async refresh(): Promise<void> {
+    if (!authToken.get()) return;
+    const { user } = await this.api.me();
+    this.user.set(user);
+  }
+
+  /** Add / change the email: unverified again, a new verification email goes out (1 per minute). */
+  async setEmail(email: string): Promise<void> {
+    const { user } = await this.api.setEmail(email.trim());
+    this.user.set(user);
+  }
+
+  resendVerification(): Promise<{ sent: boolean; retryAfter: number }> {
+    return this.api.resendVerification();
+  }
+
+  /** The token from the email link. Works logged out too; when it is this account, the user is updated. */
+  async verifyEmail(token: string): Promise<{ user: MarrowUser; starterPlaylists: { id: number; title: string }[] }> {
+    const res = await this.api.verifyEmail(token);
+    if (this.user()?.id === res.user.id) this.user.set(res.user);
+    else await this.refresh().catch(() => {});
+    return res;
+  }
+
   async logout(): Promise<void> {
     await this.api.logout().catch(() => {}); // the token is forgotten here either way
     authToken.set(null);

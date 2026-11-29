@@ -415,3 +415,85 @@ class SpotifyLinkTests(TestCase):
         with m.patch("providers.spotify_embed.httpx.get", return_value=m.Mock(status_code=404, text="")):
             r = self.client.post(f"{API}/import/spotify/link", json.dumps({"url": "spotify:playlist:0ocfffEa3k0vFjNGLwbkWI"}), content_type="application/json")
         self.assertEqual((r.status_code, r.json()["error"]["code"]), (404, "NOT_FOUND"))
+
+
+class PlaylistImageTests(Base):
+    """Playlist covers: random skull by default, allowed skull paths, uploaded data URLs (<= 400 KB)."""
+
+    PNG = "data:image/png;base64," + __import__("base64").b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 64).decode()
+
+    def create(self, token, **body):
+        return send(self.client, "POST", f"{API}/library/playlists", {"title": "Bones", **body}, token)
+
+    def test_random_default(self):
+        from common.skulls import SKULL_SET
+        a = self.user("alice")
+        r = self.create(a)
+        self.assertEqual(r.status_code, 201)
+        self.assertIn(r.json()["image"], SKULL_SET)
+        listed = get(self.client, f"{API}/library/playlists", a).json()["playlists"][0]
+        self.assertEqual(listed["image"], r.json()["image"])  # stable, same in list + detail
+        detail = get(self.client, f"{API}/library/playlists/{r.json()['id']}", a).json()
+        self.assertEqual(detail["image"], r.json()["image"])
+
+    def test_allowed_path_and_unknown_path(self):
+        a = self.user("alice")
+        r = self.create(a, image="/theme/pins/vinyl-skull.webp")
+        self.assertEqual((r.status_code, r.json()["image"]), (201, "/theme/pins/vinyl-skull.webp"))
+        for bad in ("/theme/../secret.png", "/theme/pins/nope.webp", "https://evil.example/x.png", 5):
+            r = self.create(a, image=bad)
+            self.assertEqual((r.status_code, r.json()["error"]["code"]), (400, "BAD_REQUEST"), bad)
+
+    def test_data_url(self):
+        a = self.user("alice")
+        r = self.create(a, image=self.PNG)
+        self.assertEqual((r.status_code, r.json()["image"]), (201, self.PNG))
+        r = self.create(a, image="data:image/jpeg;base64,!!!notbase64")
+        self.assertEqual(r.status_code, 400)
+        r = self.create(a, image="data:image/jpeg;base64," + __import__("base64").b64encode(b"not a jpeg").decode())
+        self.assertEqual(r.status_code, 400)
+        r = self.create(a, image="data:image/svg+xml;base64,PHN2Zz4=")
+        self.assertEqual(r.status_code, 400)
+
+    def test_too_big(self):
+        import base64
+        a = self.user("alice")
+        big = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + b"\0" * (400 * 1024)).decode()
+        r = self.create(a, image=big)
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (413, "PAYLOAD_TOO_LARGE"))
+        ok = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + b"\0" * (400 * 1024 - 3)).decode()
+        self.assertEqual(self.create(a, image=ok).status_code, 201)
+
+    def test_patch(self):
+        from common.skulls import SKULL_SET
+        a = self.user("alice")
+        pid = self.create(a, image="/theme/boombox.png").json()["id"]
+        url = f"{API}/library/playlists/{pid}"
+        r = send(self.client, "PATCH", url, {"image": self.PNG}, a)
+        self.assertEqual((r.status_code, r.json()["image"], r.json()["title"]), (200, self.PNG, "Bones"))
+        r = send(self.client, "PATCH", url, {"image": None}, a)
+        self.assertIn(r.json()["image"], SKULL_SET)
+        r = send(self.client, "PATCH", url, {"title": "Ribs", "image": "/theme/walkman.png"}, a)
+        self.assertEqual((r.json()["title"], r.json()["image"]), ("Ribs", "/theme/walkman.png"))
+        r = send(self.client, "PATCH", url, {"title": "Spine"}, a)  # title only keeps the cover
+        self.assertEqual((r.json()["title"], r.json()["image"]), ("Spine", "/theme/walkman.png"))
+        self.assertEqual(send(self.client, "PATCH", url, {"image": "/theme/nope.png"}, a).status_code, 400)
+        self.assertEqual(send(self.client, "PATCH", url, {}, a).status_code, 400)
+        self.assertEqual(get(self.client, url, a).json()["image"], "/theme/walkman.png")
+
+    def test_import_gets_covers(self):
+        from common.skulls import SKULL_SET
+        a = self.user("alice")
+        r = send(self.client, "POST", f"{API}/library/import", {"playlists": [
+            {"title": "One", "tracks": [TRACK]}, {"title": "Two", "tracks": [], "image": "/theme/skeleton.png"}]}, a)
+        self.assertEqual(r.status_code, 201)
+        images = {p["title"]: p["image"] for p in get(self.client, f"{API}/library/playlists", a).json()["playlists"]}
+        self.assertIn(images["One"], SKULL_SET)
+        self.assertEqual(images["Two"], "/theme/skeleton.png")
+
+    def test_other_user_404(self):
+        a, b = self.user("alice"), self.user("bob")
+        pid = self.create(a, image="/theme/boombox.png").json()["id"]
+        r = send(self.client, "PATCH", f"{API}/library/playlists/{pid}", {"image": "/theme/walkman.png"}, b)
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(get(self.client, f"{API}/library/playlists/{pid}", a).json()["image"], "/theme/boombox.png")

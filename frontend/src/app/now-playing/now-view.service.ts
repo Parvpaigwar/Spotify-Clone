@@ -10,7 +10,7 @@ import { PlayerService } from '../playback/player.service';
 import { ViewService } from '../browse/view.service';
 
 export type NowSize = 'half' | 'full';
-export type NowTab = 'lyrics' | 'queue';
+export type NowTab = 'lyrics' | 'queue' | 'song';
 
 @Injectable({ providedIn: 'root' })
 export class NowViewService {
@@ -92,6 +92,27 @@ export class NowViewService {
       },
       { injector: this.injector },
     );
+  }
+
+  /** Before the song page was opened from the player bar: what to go back to. */
+  private before: 'hidden' | 'half' = 'half';
+
+  /** Player bar song (cover / title / artist): open the song details page, or go back to what was there before.
+   *  Phones: the expanded sheet on its Song pane (tap again collapses it). */
+  toggleSongPage(): void {
+    if (this.isPhone()) {
+      if (this.isFullOpen()) return this.player.closeNowPanel();
+      this.ui.nowTab.set('song');
+      this.player.openNowPanel();
+      return;
+    }
+    if (this.isFullOpen()) {
+      this.setSize('half');
+      if (this.before === 'hidden') this.player.closeNowPanel();
+      return;
+    }
+    this.before = this.ui.panelHidden() ? 'hidden' : 'half';
+    this.setSize('full');
   }
 
   showTab(tab: NowTab): void {

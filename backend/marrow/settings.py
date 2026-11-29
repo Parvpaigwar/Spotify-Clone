@@ -174,6 +174,20 @@ YOUTUBE_PIPELINE = env_bool("YOUTUBE_PIPELINE", True)
 # (local: on, so the app works without logging in; Fly: off -> 401 AUTH_REQUIRED).
 ALLOW_GUEST = env_bool("ALLOW_GUEST", DEBUG)
 
+# Email verification (services/email_verification.py). Links point at the frontend: FRONTEND_URL + "/?verify=<token>".
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:4280")
+# No EMAIL_HOST -> console backend (the email is printed in the runserver log). On Fly: SMTP from `fly secrets`.
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND") or (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 15
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "Marrow <bones@marrow.invalid>")
+
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "marrow"}}
 
 # Feature flags (≈ SimpMusic's Full/FOSS build variants): a disabled provider is skipped in every chain.

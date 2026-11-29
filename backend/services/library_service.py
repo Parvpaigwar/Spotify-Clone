@@ -1,9 +1,14 @@
 """Songs, likes and local playlists in the ORM (≈ SimpMusic SongRepository / LocalPlaylistRepository).
 Songs are a shared catalog; likes and playlists always belong to one user (`user` argument)."""
 
+import base64
+import binascii
+import re
+
 from django.db import transaction
 from django.utils import timezone
 
+from common.skulls import SKULL_SET, random_skull
 from common.text import best_thumbnail
 from domain.interfaces import UpstreamError
 from domain.models import Track
@@ -97,14 +102,47 @@ def playlists(user) -> list[dict]:
     return [playlist_json(p, with_items=False) for p in LocalPlaylist.objects.filter(user=user).order_by("-created_at")]
 
 
-def create_playlist(user, title: str) -> LocalPlaylist:
+MAX_IMAGE_BYTES = 400 * 1024
+_DATA_URL = re.compile(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=\s]+)", re.S)
+_MAGIC = {"jpeg": (b"\xff\xd8\xff",), "png": (b"\x89PNG\r\n\x1a\n",), "webp": (b"RIFF",)}
+
+
+def clean_image(value) -> str:
+    """A playlist cover from a request: None/"" -> a random skull; a "/theme/..." path must be in the skull list;
+    a data:image/(jpeg|png|webp);base64 URL must decode to a real image of at most 400 KB."""
+    if value is None or value == "":
+        return random_skull()
+    if not isinstance(value, str):
+        raise UpstreamError("BAD_REQUEST", "image must be a string", status=400, source="marrow")
+    if value.startswith("/theme/"):
+        if value not in SKULL_SET:
+            raise UpstreamError("BAD_REQUEST", "Unknown cover", status=400, source="marrow")
+        return value
+    if len(value) > MAX_IMAGE_BYTES * 4 // 3 + 4096:  # too big before decoding anything
+        raise UpstreamError("PAYLOAD_TOO_LARGE", "Cover image must be at most 400 KB", status=413, source="marrow")
+    m = _DATA_URL.fullmatch(value)
+    if not m:
+        raise UpstreamError("BAD_REQUEST", "image must be a skull path or a JPEG/PNG/WebP data URL", status=400, source="marrow")
+    try:
+        raw = base64.b64decode(re.sub(r"\s", "", m.group(2)), validate=True)
+    except (binascii.Error, ValueError):
+        raise UpstreamError("BAD_REQUEST", "Cover image is not valid base64", status=400, source="marrow") from None
+    if len(raw) > MAX_IMAGE_BYTES:
+        raise UpstreamError("PAYLOAD_TOO_LARGE", "Cover image must be at most 400 KB", status=413, source="marrow")
+    if not raw.startswith(_MAGIC[m.group(1)]) or (m.group(1) == "webp" and raw[8:12] != b"WEBP"):
+        raise UpstreamError("BAD_REQUEST", "Cover image is not a valid image", status=400, source="marrow")
+    return "data:image/%s;base64,%s" % (m.group(1), base64.b64encode(raw).decode())
+
+
+def create_playlist(user, title: str, image=None) -> LocalPlaylist:
     title = (title or "").strip() or f"My Playlist #{LocalPlaylist.objects.filter(user=user).count() + 1}"
-    return LocalPlaylist.objects.create(user=user, title=title[:255])
+    return LocalPlaylist.objects.create(user=user, title=title[:255], image=clean_image(image))
 
 
 def playlist_json(p: LocalPlaylist, with_items=True) -> dict:
     items = list(p.items.select_related("song", "song__album")) if with_items else None
-    data = {"id": p.id, "title": p.title, "createdAt": p.created_at, "count": p.items.count()}
+    data = {"id": p.id, "title": p.title, "image": p.image, "createdAt": p.created_at, "count": p.items.count(),
+            "starter": p.starter_key or None}  # "graveyard-shift", ... = given at email verification
     if with_items:
         mine = liked_ids(p.user_id, [i.song_id for i in items])
         data["tracks"] = [song_json(i.song, liked=i.song_id in mine) for i in items]
@@ -135,7 +173,10 @@ def import_playlists(user, playlists_in: list[dict], max_playlists: int = 500, m
     """Create the user's playlists in one transaction. Tracks without a videoId, duplicates inside a playlist
     and anything past the caps are counted in `skipped`."""
     created, skipped, budget = [], 0, max_tracks
-    for i, pl in enumerate(p for p in playlists_in if isinstance(p, dict)):
+    # validate every cover first so a bad one fails the whole import before anything is written
+    dicts = [p for p in playlists_in if isinstance(p, dict)]
+    images = [clean_image(p.get("image")) for p in dicts[:max_playlists]]
+    for i, pl in enumerate(dicts):
         tracks = pl.get("tracks") if isinstance(pl.get("tracks"), list) else []
         if i >= max_playlists:
             skipped += len(tracks)
@@ -146,7 +187,8 @@ def import_playlists(user, playlists_in: list[dict], max_playlists: int = 500, m
             skipped += len(valid) - budget
             valid = valid[:budget]
         budget -= len(valid)
-        p = LocalPlaylist.objects.create(user=user, title=(str(pl.get("title") or "").strip() or "Imported playlist")[:255])
+        p = LocalPlaylist.objects.create(user=user, title=(str(pl.get("title") or "").strip() or "Imported playlist")[:255],
+                                         image=images[i])
         added = add_to_playlist(p, valid)
         skipped += len(valid) - added
         created.append({"id": p.id, "title": p.title, "count": added})

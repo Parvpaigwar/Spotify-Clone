@@ -30,6 +30,10 @@ class User(AbstractUser):
     avatar_url = models.URLField(max_length=500, blank=True)
     bio = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Email verification (services/email_verification.py): set when the link in the email is opened; cleared again
+    # when the email changes. `starter_playlists_at`: when the 3 bone starter playlists were given (once, ever).
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    starter_playlists_at = models.DateTimeField(null=True, blank=True)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]

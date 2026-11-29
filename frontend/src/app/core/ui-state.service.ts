@@ -15,6 +15,8 @@ export class UiStateService {
   readonly barSong = signal<{ name: string; singer: string; image: string } | null>(null);
 
   /** Now Playing panel <aside id="youtubeBox">: [hidden], data-mode, .is-expanded (phone sheet), .is-at-lyrics. */
+  /** Phones: the Your Library sidebar shown as a drawer (opened by the → button in the top bar). */
+  readonly libraryDrawerOpen = signal(false);
   readonly panelHidden = signal(true);
   readonly panelMode = signal<PanelMode>('audio');
   readonly panelExpanded = signal(false);
@@ -28,7 +30,7 @@ export class UiStateService {
    *  expanded sheet). Persisted in PreferencesService `nowPlayingSize` by NowViewService. */
   readonly nowPlayingSize = signal<'half' | 'full'>('half');
   /** Which pane the full view shows where lyrics and queue share one slot (narrow screens, phone sheet). */
-  readonly nowTab = signal<'lyrics' | 'queue'>('lyrics');
+  readonly nowTab = signal<'lyrics' | 'queue' | 'song'>('lyrics'); // 'song' = song details (phone sheet)
 
   /** Playback modes (PreferencesService `playback`, kept in sync by PlaybackModeService). */
   readonly shuffle = signal(false);

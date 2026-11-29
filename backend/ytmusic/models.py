@@ -97,6 +97,11 @@ class LikedSong(models.Model):
 class LocalPlaylist(models.Model):
     user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="ytm_playlists")
     title = models.CharField(max_length=255)
+    # Cover: a skull path from common.skulls ("/theme/...") or an uploaded data:image/... URL (<= 400 KB decoded).
+    image = models.TextField(blank=True, default="")
+    # "" = the listener's own playlist; a key from common/default_playlists.json ("graveyard-shift", ...) = a starter
+    # playlist given when the email was verified (still a normal playlist: rename / reorder / edit all work).
+    starter_key = models.CharField(max_length=32, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

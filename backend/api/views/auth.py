@@ -12,7 +12,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from api.auth import bearer_token, with_user
 from api.errors import error, handle_errors
-from services import auth_service
+from services import auth_service, email_verification
 
 
 def _body(request) -> dict:
@@ -41,6 +41,8 @@ def config(request):
 def signup(request):
     b = _body(request)
     user, token = auth_service.signup(b.get("username", ""), b.get("password", ""), b.get("email") or "", _ua(request))
+    if email_verification.has_real_email(user):
+        email_verification.send(user, quiet=True)  # signup never fails on the email; "Send again" in Settings
     return JsonResponse({"token": token, "user": auth_service.user_json(user)}, status=201)
 
 
@@ -75,3 +77,44 @@ def me(request):
 @with_user
 def _me(request):
     return JsonResponse({"user": auth_service.user_json(request.marrow_user)})
+
+
+# ---------- email verification (services/email_verification.py) ----------
+@csrf_exempt
+@require_POST
+@handle_errors
+def set_email(request):
+    if not bearer_token(request):
+        return error("AUTH_REQUIRED", "Log in to Marrow first", 401)
+    return _set_email(request)
+
+
+@with_user
+def _set_email(request):
+    user = email_verification.set_email(request.marrow_user, _body(request).get("email") or "")
+    return JsonResponse({"user": auth_service.user_json(user)})
+
+
+@csrf_exempt
+@require_POST
+@handle_errors
+def verify_resend(request):
+    if not bearer_token(request):
+        return error("AUTH_REQUIRED", "Log in to Marrow first", 401)
+    return _verify_resend(request)
+
+
+@with_user
+def _verify_resend(request):
+    email_verification.send(request.marrow_user)
+    return JsonResponse({"sent": True, "retryAfter": email_verification.RESEND_SECONDS})
+
+
+@csrf_exempt
+@require_POST
+@handle_errors
+def verify(request):
+    """No login needed: the link may be opened on another device. The signed token names the user."""
+    user, created = email_verification.verify(str(_body(request).get("token") or ""))
+    return JsonResponse({"user": auth_service.user_json(user),
+                         "starterPlaylists": [{"id": p.id, "title": p.title} for p in created]})

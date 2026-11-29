@@ -25,7 +25,7 @@ export class TopBarComponent {
   protected readonly modeHint = MODES.find((m) => m.id === MODE)?.hint;
   protected readonly setMode = setMode;
   private readonly document = inject(DOCUMENT);
-  private readonly ui = inject(UiStateService);
+  protected readonly ui = inject(UiStateService);
   protected readonly search = inject(SearchService);
   protected readonly views = inject(ViewService);
   private readonly toast = inject(ToastService);

@@ -107,6 +107,35 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
             ["Back from the dead", "Tap to keep playing {name} from {time}."],
         ],
     },
+    emailVerified: {
+        art: [theme("pinkskull"), theme("walkman"), theme("boombox")],
+        lines: [
+            ["Bones dug up", "Email verified. Graveyard Shift, Bone Lounge and Skeleton Party are in your library."],
+            ["Risen from the grave", "Email verified. Three starter playlists just crawled into your library."],
+            ["The crypt knows your name", "Email verified. Your starter playlists are waiting in the library."],
+        ],
+    },
+    emailVerifiedAgain: {
+        art: [pin("sunglasses-headphones"), theme("skeleton")],
+        lines: [
+            ["Signed in blood (well, bone)", "Email verified."],
+            ["Confirmed by the crypt", "Your email is verified."],
+        ],
+    },
+    verifyFailed: {
+        art: [pin("headache-headphones"), pin("hooded-headphones")],
+        lines: [
+            ["That link crumbled to dust", "{name} Send a new one from Settings."],
+            ["The grave stayed shut", "{name} Ask for a fresh link in Settings."],
+        ],
+    },
+    verifySent: {
+        art: [pin("candle-turntable"), theme("walkman")],
+        lines: [
+            ["A letter from the crypt", "Check {name} for the link (and the spam folder)."],
+            ["Raven dispatched", "The verification link is on its way to {name}."],
+        ],
+    },
     error: {
         art: [pin("headache-headphones"), pin("vinyl-skull")],
         lines: [
@@ -150,7 +179,7 @@ export class ToastService {
     img.alt = '';
     const copy = document.createElement('div');
     const strong = document.createElement('strong');
-    strong.textContent = title;
+    strong.textContent = title.replace('{name}', name || 'This song').replace('{time}', time);
     const span = document.createElement('span');
     span.textContent = text.replace('{name}', name || 'This song').replace('{time}', time);
     copy.append(strong, span);

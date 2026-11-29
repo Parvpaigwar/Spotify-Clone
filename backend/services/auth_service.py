@@ -41,7 +41,8 @@ def hash_token(raw: str) -> str:
 
 def user_json(user) -> dict:
     email = "" if (user.email or "").endswith(NO_EMAIL_DOMAIN) or user.email == GUEST_EMAIL else user.email
-    return {"id": user.id, "username": user.username, "email": email}
+    return {"id": user.id, "username": user.username, "email": email,
+            "emailVerified": bool(email and getattr(user, "email_verified_at", None))}
 
 
 def issue_token(user, user_agent: str = "") -> str:

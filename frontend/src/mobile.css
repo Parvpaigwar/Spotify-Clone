@@ -1,0 +1,46 @@
+/* ---------- Phones: Your Library as a drawer (shell/library.component.ts). The → button that opens it is the
+   first chip of the home chips row (main-view, 2026-11-29; it used to sit next to the logo in the top bar). ---------- */
+.m-lib-open, .m-lib-close { display: none; }
+@media (max-width: 768px) {
+  .chip.m-lib-open {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .07);
+    color: #d9d2e6;
+    font-size: 14px;
+  }
+  .m-lib-close { display: grid; }
+  .App__nav-bar {
+    display: flex !important;
+    flex-direction: column;
+    position: fixed !important;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(86vw, 360px);
+    z-index: 80;
+    margin: 0;
+    border-radius: 0 16px 16px 0;
+    padding-top: env(safe-area-inset-top);
+    background: #121212;
+    box-shadow: 8px 0 40px rgba(0, 0, 0, .6);
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform .28s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .28s;
+  }
+  .App__nav-bar.is-drawer-open {
+    transform: none;
+    visibility: visible;
+    transition: transform .28s cubic-bezier(.2, .8, .2, 1);
+  }
+  /* the page beside the open drawer is dimmed (a huge shadow isn't clipped by the drawer's own overflow) */
+  .App__nav-bar.is-drawer-open { box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .58), 8px 0 40px rgba(0, 0, 0, .6); }
+  @media (prefers-reduced-motion: reduce) {
+    .App__nav-bar, .App__nav-bar.is-drawer-open { transition: none; }
+  }
+}

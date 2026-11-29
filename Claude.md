@@ -72,6 +72,15 @@ is the same web pipeline). Backend = Django on Fly.io (`backend/Dockerfile`, `ba
 on a volume, `YOUTUBE_PIPELINE=false`, `ALLOW_GUEST=false`; steps in `backend/README.md`). App = Capacitor build
 pointing `MARROW_API_URL` at the Fly URL; no frontend hosting needed for it.
 
+**Deployed 2026-11-29:** Fly app `marrow-bones-api` (`marrow-api` was taken) → https://marrow-bones-api.fly.dev/api/v1,
+region `sin` (Singapore; Fly no longer offers Mumbai `bom`), 1 machine shared-cpu-1x 512 MB, SQLite on the encrypted
+1 GB volume `marrow_data` (daily snapshots, 5 kept), `SECRET_KEY` as a Fly secret, health check passing. Fly account:
+the user's personal org (another app, real-time-fraud-detect-console, lives there too; separate machines). The Fly CLI
+is project-local: `backend/fly.sh` → `backend/.tools/fly/bin/flyctl` with config in `backend/.tools/fly-config`
+(git-ignored; nothing installed system-wide, no ~/.fly). Redeploy: `cd backend && ./fly.sh deploy --ha=false`.
+Postgres: supported via `DATABASE_URL` (+ uncomment `psycopg[binary]` in requirements.txt); not used yet (SQLite is
+enough for research; Fly Managed Postgres starts at $38/month).
+
 Marrow accounts (Django users, token auth `Authorization: Token <t>`, localStorage `marrowTokenLS`): sign up / log in
 on the Settings page (`core/account.service.ts`). Every like, playlist, event, search and import is per user; without
 a login the server uses a shared "guest" only when `ALLOW_GUEST` is on (local dev).
@@ -89,6 +98,67 @@ video player can't load paused, so the bar shows the song and the first Play sta
 (PlayerService.toggle is wrapped once). Test: `frontend/test/resume.mjs` (uses a throwaway account, not "guest").
 User preferences (`core/preferences.service.ts`, `GET/PATCH /api/v1/me/preferences`, localStorage `marrowPrefsLS`):
 keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resume.
+
+## 2026-11-28 batch: every button works (built by parallel agents)
+- Home (`browse/main-view.*`, `online-rows.service.ts`): "Picked for your bones" + online rows FIRST, Marrow's 5 own
+  rows AFTER in a random order per load (songs still appear once per page). Chips All / Music / Podcasts (podcasts:
+  catalog filters `podcasts`/`episodes` in app mode, iTunes podcast search in web mode; web episode ids `pod:<n>`,
+  saved with `data.song`; episodes never autoplay into songs). Quick links open playlist pages.
+- Top bar: bell = What's new (new releases of top artists, dot until `whatsNewSeenAt`; first-seen times in
+  localStorage `marrowReleasesSeenLS`), Friends (find / follow Marrow users, "Listening now"; needs a login), folder =
+  Browse (catalog Moods & genres + charts in app mode; curated tiles in web mode). On phones they're in the gear menu.
+- Your style (`now-playing/style-picker.component.ts`, `moods.service.ts`): ride + colour mood or Automatic (default,
+  per-song vibe). Set → songs no longer change it; the pill cycles and saves. Preference key `style`.
+- Playlist pages (`browse/playlist-page/`, `mixes.service.ts`): `views.open({kind:'mix', id})` for liked, daily-mix,
+  discover-weekly, for-you, bollywood-trending, lofi, graveyard-shift, episodes, and `'local-playlist'` for the user's
+  own. Drag to reorder (mouse/touch/Alt+↑↓; mixes → preference `playlistOrders`, own playlists → `PUT
+  library/playlists/<id>/order`), Play / Shuffle, search inside (Ctrl/Cmd+F; drag off while filtering; a filtered
+  click plays the full list from that song), rename / delete inline (no browser dialogs). Mixes cached per day
+  (Discover Weekly per week) in `marrowMixesLS`.
+- Library sidebar (`shell/library.*`, `library-items.service.ts`): chips Playlists / Artists / Albums / Podcasts
+  (saved items: Follow on artist pages, Save on album / playlist pages), search, sort (Recents `marrowLibRecentLS` /
+  Alphabetical / Creator), + creates, → opens the Your Library grid.
+- Sidebar = ONLY the listener's own things (user decision): Liked Songs (pinned), their playlists, saved artists /
+  albums / playlists, and Your Episodes once an episode is saved. The made-for-you mixes are on Home's quick links
+  only; Import playlists / Listening stats / Research panel are in the ⚙️ gear menu.
+- Phones (≤768px): the Your Library sidebar is a DRAWER: the → button next to the logo slides it in from the left
+  (`ui.libraryDrawerOpen`, `.App__nav-bar.is-drawer-open`, `src/mobile.css`); the page beside it is dimmed; a tap
+  there, ✕, Escape, or opening anything from it closes it. (A Home · Search · Your Library tab row was tried first
+  and removed at the user's request.)
+- Playlist covers (`core/skulls.ts`, `browse/cover-picker.component.ts`, `src/covers.css`; backend
+  `LocalPlaylist.image`, `common/skulls.py`, `library_service.clean_image`): optional cover = an uploaded picture
+  (cropped to 400×400 JPEG in the browser, stored as a data URL ≤ 400 KB) or one of the 25 skull images; none
+  chosen → a random skull assigned at creation. Click the cover on your playlist page / "Choose cover" in create forms.
+- Now Playing (`now-playing/now-view.service.ts`, `song-details.*`, `queue.component.ts`, `device-picker.component.ts`,
+  `playback/playback-mode.service.ts`, `src/now-playing.css`): two sizes (header icons, preference `nowPlayingSize`):
+  side panel (Lyrics | Queue switch, ">" chevron hides it; the player bar's button brings it back) and the big
+  scrollable SONG PAGE (user's design: cover + "Song" + huge title + meta, Play / + / like / ⋯, lyrics with Show more,
+  artist card, Recommended, Popular tracks / releases / albums, sticky compact bar). Clicking the player bar's song
+  area opens the song page (again = back). Phones: sheet with Song | Lyrics | Queue panes; web-mode mini video
+  bottom-right. Shuffle (reorders the rest of the context queue; Play-next picks untouched) and Repeat off/all/one
+  (preference `playback`). Queue: jump / remove / drag. Output device via setSinkId. No "via <provider>" on screen
+  (kept as `#lyricsBody[data-provider]` + console). Only one lyrics renderer runs.
+- Preferences survive a quick reload: unsent keys are kept in `marrowPrefsUnsyncedLS` and win over the server's
+  copy until confirmed; sent with keepalive on pagehide.
+- Email verification + starter playlists (`services/email_verification.py`, `services/starter_playlists.py`,
+  `common/default_playlists.json`, `core/verify-email.service.ts`): signup with an email (or `POST auth/email`) sends a
+  link `FRONTEND_URL/?verify=<token>` (TimestampSigner, 3 days; resend 1/min). Verifying gives the user ONCE EVER 3
+  bone playlists (Graveyard Shift / Bone Lounge / Skeleton Party, skull covers, 6 of Marrow's own songs each), normal
+  editable playlists (`starter` key). Locally the email is printed in the runserver log (console backend); on Fly set
+  FRONTEND_URL + EMAIL_HOST / EMAIL_PORT / EMAIL_HOST_USER / EMAIL_HOST_PASSWORD / EMAIL_USE_TLS / DEFAULT_FROM_EMAIL.
+- Home quick links = Liked Songs + the user's own playlists (starters first), up to 8 (user decision: no more 8
+  built-in mix tiles). No playlists yet → a "Verify your email to get 3 starter playlists" / "Make a playlist" tile.
+- Browse page (`browse/browse-page.component.ts`, `src/browse.css`): bone-vibe cards, each with a cut-out skeleton
+  climbing over the card edge; art in `public/theme/browse/` = public-domain / CC0 / CC BY 4.0 prints (Posada
+  calaveras, Wellcome Collection etchings, recoloured bone-white on purple; sources + licences in
+  `public/theme/browse/CREDITS.md` — keep it updated when adding art; only reuse-licensed images).
+- Back button (`.ytm-back`) sits above page heroes (z-index): the playlist hero used to swallow its clicks.
+- Covers: `core/image-fallback.ts` (one capture listener for every <img>): a failing cover is retried once at another
+  size, then shows the skeleton record (`img.is-cover-fallback`). Image servers sometimes refuse bursts (big playlists).
+- Import also takes public Spotify playlist / album / track LINKS (`POST import/spotify/link`, read from Spotify's
+  public embed page by the server, `providers/spotify_embed.py`; private playlists → 404 "make it public").
+- Tests: `test/home.mjs`, `test/playlists.mjs`, `test/now-playing.mjs`, `test/covers.mjs`, `test/resume.mjs`. Run
+  agent-style dev servers with `--live-reload false --hmr false` when several people edit at once.
 
 Backend for the modes (`backend/README.md` has the full contract):
 - `GET /api/v1/config` → `{youtubePipeline, allowGuest, features}` (also the Fly health check).

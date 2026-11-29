@@ -7,6 +7,8 @@ import { LibraryActionsService } from '../library-actions.service';
 import { View, ViewService } from '../view.service';
 import { TrackListComponent, TrackMove } from '../track-list.component';
 import { MixId, MixesService, mixInfo } from '../mixes.service';
+import { CoverPickerComponent } from '../cover-picker.component';
+import { playlistCover } from '../../core/skulls';
 
 /** "1 hr 12 min" / "34 min 10 sec" */
 export const totalTime = (seconds: number): string => {
@@ -15,6 +17,9 @@ export const totalTime = (seconds: number): string => {
   const m = Math.floor((seconds % 3600) / 60);
   return h ? `${h} hr ${m} min` : `${m} min ${Math.floor(seconds % 60)} sec`;
 };
+
+/** Case- and accent-insensitive text for the playlist search (NFD drops Latin accents; Devanagari stays as typed). */
+const fold = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase();
 
 const moved = <T,>(list: T[], { from, to }: TrackMove): T[] => {
   const next = [...list];
@@ -30,8 +35,8 @@ const moved = <T,>(list: T[], { from, to }: TrackMove): T[] => {
 // into a new order (track-list.component.ts).
 @Component({
   selector: 'div[app-playlist-page]',
-  host: { class: 'pl-page' },
-  imports: [TrackListComponent],
+  host: { class: 'pl-page', '(document:keydown)': 'findKey($event)' },
+  imports: [TrackListComponent, CoverPickerComponent],
   templateUrl: './playlist-page.component.html',
 })
 export class PlaylistPageComponent {
@@ -52,8 +57,14 @@ export class PlaylistPageComponent {
 
   protected readonly mix = computed(() => (this.view().kind === 'mix' ? mixInfo(this.view().id) ?? null : null));
   protected readonly title = computed(() => this.mix()?.title ?? this.local()?.title ?? this.view().title ?? 'Playlist');
-  protected readonly cover = computed(() => this.mix()?.image ?? (this.local()?.thumbnail || '/theme/pins/vinyl-hands.webp'));
-  protected readonly coverClass = computed(() => this.mix()?.coverClass ?? (this.local()?.thumbnail ? '' : 'cover--pin'));
+  // own playlists: the chosen cover (skull or upload) → the first song's thumbnail → a skull (core/skulls.ts)
+  private readonly localCover = computed(() => {
+    const pl = this.local();
+    return pl ? playlistCover(pl) : { image: '/theme/pins/vinyl-hands.webp', coverClass: 'cover--pin' };
+  });
+  protected readonly cover = computed(() => this.mix()?.image ?? this.localCover().image);
+  protected readonly coverClass = computed(() => this.mix()?.coverClass ?? this.localCover().coverClass);
+  protected readonly pickingCover = signal(false);
   protected readonly owner = computed(() => (this.mix() ? 'Marrow' : this.account.user()?.username || 'You'));
   protected readonly total = computed(() => {
     const list = this.songs();
@@ -61,6 +72,44 @@ export class PlaylistPageComponent {
     const sum = known.reduce((t, s) => t + (s.duration || 0), 0);
     return sum ? `${known.length < list.length ? 'about ' : ''}${totalTime(sum)}` : '';
   });
+  // ---------- search in this playlist ----------
+  protected readonly searchOpen = signal(false);
+  protected readonly query = signal('');
+  protected readonly filtering = computed(() => !!fold(this.query()).trim());
+  /** Positions (in the full list) of the songs that match, in list order. */
+  private readonly matches = computed(() => {
+    const words = fold(this.query()).split(/\s+/).filter(Boolean);
+    return this.songs()
+      .map((s, i) => ({ s, i, text: fold(`${s.name} ${s.singer} ${(s.artists || []).map((a: any) => a.name).join(' ')} ${s.album?.name || ''}`) }))
+      .filter((x) => words.every((w) => x.text.includes(w)))
+      .map((x) => x.i);
+  });
+  protected readonly shown = computed(() => (this.filtering() ? this.matches().map((i) => this.songs()[i]) : this.songs()));
+  protected readonly numbers = computed(() => this.matches().map((i) => i + 1));
+
+  protected openSearch(): void {
+    this.searchOpen.set(true);
+    setTimeout(() => document.querySelector<HTMLInputElement>('.pl-search input')?.focus());
+  }
+
+  protected closeSearch(): void {
+    this.query.set('');
+    this.searchOpen.set(false);
+  }
+
+  /** Ctrl / Cmd + F on a playlist page: the playlist's own search box. */
+  protected findKey(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f' && this.songs().length) {
+      event.preventDefault();
+      this.openSearch();
+    }
+  }
+
+  /** A click in a filtered list plays that song with the whole playlist as the queue. */
+  protected playShown(index: number): void {
+    this.playFrom(this.filtering() ? this.matches()[index] : index);
+  }
+
   protected readonly unit = computed(() => (this.mix()?.id === 'episodes' ? 'episode' : 'song'));
   protected readonly removable = computed(() => !this.mix() || !!this.mix()!.removeLabel);
   protected readonly removeLabel = computed(() => this.mix()?.removeLabel || 'Remove from this playlist');
@@ -107,10 +156,12 @@ export class PlaylistPageComponent {
     this.menuOpen.set(false);
     this.renaming.set(false);
     this.confirmDelete.set(false);
+    this.pickingCover.set(false);
     if (spinner) {
       this.loading.set(true);
       this.songs.set([]);
       this.local.set(null);
+      this.closeSearch();
     }
     try {
       let songs: SongData[];
@@ -247,6 +298,22 @@ export class PlaylistPageComponent {
     }
   }
 
+  /** Cover picker → Save: show it at once, store it on the server, put it back if that fails. */
+  protected async setCover(image: string): Promise<void> {
+    this.pickingCover.set(false);
+    const pl = this.local();
+    if (!pl || image === pl.image) return;
+    this.local.set({ ...pl, image });
+    try {
+      const r = await this.api.setPlaylistImage(pl.id, image);
+      if (this.local()?.id === pl.id) this.local.set({ ...this.local()!, image: r.image ?? image });
+      this.syncSidebar({ ...r, image: r.image ?? image });
+    } catch (e: any) {
+      if (this.local()?.id === pl.id) this.local.set({ ...this.local()!, image: pl.image });
+      this.toast.showToast(e?.status === 413 || e?.code === 'PAYLOAD_TOO_LARGE' ? 'error' : 'serverDown');
+    }
+  }
+
   protected async deletePlaylist(): Promise<void> {
     const pl = this.local();
     if (!pl) return;
@@ -265,7 +332,7 @@ export class PlaylistPageComponent {
     if (!r || id === undefined) return;
     const count = r.tracks ? r.tracks.length : r.count;
     this.actions.playlists.update((list) =>
-      list.map((p) => (p.id === id ? { ...p, title: r.title ?? p.title, count: count ?? p.count, thumbnail: r.thumbnail ?? p.thumbnail } : p)),
+      list.map((p) => (p.id === id ? { ...p, title: r.title ?? p.title, count: count ?? p.count, thumbnail: r.thumbnail ?? p.thumbnail, image: r.image ?? p.image } : p)),
     );
   }
 
