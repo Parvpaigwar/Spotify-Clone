@@ -4,6 +4,9 @@
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finePointer = matchMedia('(pointer: fine)').matches;
+const phoneMQ = matchMedia('(max-width: 760px)');
+// Low-end / small screens: fewer particles, no canvas shadows, fewer equalizer bars (keeps phones at 60fps).
+const lite = () => innerWidth < 768 || (navigator.hardwareConcurrency || 8) <= 4;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
@@ -44,23 +47,41 @@ tabs.forEach((btn, i) => {
 let autoTabs = !reduce;
 let tabTimer = 0;
 
-// ---------- APK: real link if the file exists, otherwise "coming soon" ----------
-(async () => {
-  const links = $$('[data-apk]');
-  let ok = false;
+// ---------- APK: GitHub Releases (Actions attaches a signed marrow.apk to every version tag) ----------
+// /download/marrow.apk on our domain redirects to the latest release asset (Caddyfile). Whether a release exists is
+// asked from GitHub's API (anonymous + CORS; 404 = no release yet), cached in sessionStorage for 10 minutes because
+// GitHub allows 60 anonymous requests per hour per IP. No release / no marrow.apk asset → "Coming soon" stays.
+const RELEASE_API = 'https://api.github.com/repos/Parvpaigwar/Spotify-Clone/releases/latest';
+const RELEASE_KEY = 'marrowApkReleaseSS';
+async function latestApk() {
   try {
-    const r = await fetch('/download/marrow.apk', { method: 'HEAD', cache: 'no-store' });
-    const type = r.headers.get('content-type') || '';
-    ok = r.ok && !/text\/html/i.test(type); // an SPA fallback would answer 200 with HTML
-  } catch { ok = false; }
-  for (const a of links) {
-    if (ok) continue;
-    a.classList.add('is-soon');
-    a.removeAttribute('href');
-    a.removeAttribute('download');
-    a.setAttribute('role', 'button');
-    a.setAttribute('aria-disabled', 'true');
-    a.tabIndex = 0;
+    const hit = JSON.parse(sessionStorage.getItem(RELEASE_KEY) || 'null');
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.apk;
+  } catch { /* storage blocked: just ask GitHub */ }
+  let apk = null;
+  try {
+    const r = await fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
+    if (r.ok) {
+      const rel = await r.json();
+      const asset = (rel.assets || []).find((a) => a.name === 'marrow.apk');
+      if (asset) apk = { tag: rel.tag_name || '', size: asset.size || 0 };
+    }
+  } catch { apk = null; }
+  try { sessionStorage.setItem(RELEASE_KEY, JSON.stringify({ at: Date.now(), apk })); } catch { /* ignore */ }
+  return apk;
+}
+(async () => {
+  const apk = await latestApk();
+  if (!apk) return; // the markup starts in the "Coming soon" state
+  const mb = apk.size ? ` · ${Math.max(1, Math.round(apk.size / 1048576))} MB` : '';
+  for (const a of $$('[data-apk]')) {
+    a.classList.remove('is-soon');
+    a.href = '/download/marrow.apk';
+    a.removeAttribute('role');
+    a.removeAttribute('aria-disabled');
+    a.removeAttribute('tabindex');
+    const label = a.querySelector('[data-apk-label]');
+    if (label) label.textContent = `Download ${apk.tag}${mb}`.replace('Download  ·', 'Download ·');
   }
 })();
 
@@ -108,7 +129,7 @@ function sizeDust() {
   DW = hero.clientWidth; DH = hero.clientHeight;
   dust.width = DW * DPR; dust.height = DH * DPR;
   dctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const n = Math.round(Math.min(90, (DW * DH) / 14000));
+  const n = Math.round(Math.min(lite() ? 26 : 90, (DW * DH) / (lite() ? 22000 : 14000)));
   motes.length = 0;
   for (let i = 0; i < n; i++) motes.push(newMote(true));
 }
@@ -141,7 +162,7 @@ function drawDust(t) {
     if (m.bone) { drawBone(m); continue; }
     dctx.beginPath(); dctx.arc(m.x, m.y, m.r, 0, 7);
     dctx.fillStyle = `rgba(${m.hue},${m.o})`;
-    dctx.shadowColor = `rgba(${m.hue},0.9)`; dctx.shadowBlur = m.r * 4;
+    if (!liteMode) { dctx.shadowColor = `rgba(${m.hue},0.9)`; dctx.shadowBlur = m.r * 4; }
     dctx.fill();
   }
   dctx.shadowBlur = 0;
@@ -151,16 +172,20 @@ function drawDust(t) {
 const eq = $('.stage__eq');
 const ectx = eq.getContext('2d');
 let EW = 0;
-const BARS = 120;
-const levels = new Float32Array(BARS);
+let liteMode = lite();
+const MAX_BARS = 120;
+let BARS = liteMode ? 72 : MAX_BARS;
+const levels = new Float32Array(MAX_BARS);
 function sizeEq() {
+  liteMode = lite(); BARS = liteMode ? 72 : MAX_BARS;
   const s = eq.clientWidth; EW = s;
   eq.width = s * DPR; eq.height = s * DPR;
   ectx.setTransform(DPR, 0, 0, DPR, 0, 0);
 }
 function drawEq(t) {
   ectx.clearRect(0, 0, EW, EW);
-  const c = EW / 2, R = EW * 0.335;
+  // the ring hugs the record: phones show it bigger and less tilted (see the phone layer in landing.css)
+  const ph = phoneMQ.matches, c = EW / 2, R = EW * (ph ? 0.375 : 0.335), fl = ph ? 0.9 : 0.78;
   // a fake but musical-looking signal: a beat every ~0.48 s + a few rolling waves
   const beat = Math.pow(Math.max(0, Math.sin((t / 480) * Math.PI)), 12);
   for (let i = 0; i < BARS; i++) {
@@ -169,12 +194,12 @@ function drawEq(t) {
       : 0.18 + 0.32 * Math.abs(Math.sin(p * 9 + t / 700)) * Math.abs(Math.cos(p * 4 - t / 1100))
         + 0.5 * beat * Math.abs(Math.sin(p * Math.PI * 4)) + 0.12 * Math.random();
     levels[i] = reduce ? target : levels[i] + (target - levels[i]) * 0.18;
-    const a = p * Math.PI * 2 - Math.PI / 2, len = 6 + levels[i] * EW * 0.1;
-    const x1 = c + Math.cos(a) * R, y1 = c + Math.sin(a) * R * 0.78;
-    const x2 = c + Math.cos(a) * (R + len), y2 = c + Math.sin(a) * (R + len) * 0.78;
+    const a = p * Math.PI * 2 - Math.PI / 2, len = 6 + levels[i] * EW * (ph ? 0.085 : 0.1);
+    const x1 = c + Math.cos(a) * R, y1 = c + Math.sin(a) * R * fl;
+    const x2 = c + Math.cos(a) * (R + len), y2 = c + Math.sin(a) * (R + len) * fl;
     const g = ectx.createLinearGradient(x1, y1, x2, y2);
     g.addColorStop(0, 'rgba(155,92,255,0.15)'); g.addColorStop(1, p > 0.4 && p < 0.6 ? 'rgba(255,92,170,0.9)' : 'rgba(195,155,255,0.85)');
-    ectx.strokeStyle = g; ectx.lineWidth = Math.max(2, EW / 190); ectx.lineCap = 'round';
+    ectx.strokeStyle = g; ectx.lineWidth = Math.max(2, EW / (liteMode ? 150 : 190)); ectx.lineCap = 'round';
     ectx.beginPath(); ectx.moveTo(x1, y1); ectx.lineTo(x2, y2); ectx.stroke();
   }
 }
@@ -185,6 +210,17 @@ if (finePointer && !reduce) {
   addEventListener('pointermove', (e) => {
     const nx = e.clientX / innerWidth - 0.5, ny = e.clientY / innerHeight - 0.5;
     mouse.vx = (nx - mouse.tx) * 400; mouse.tx = nx; mouse.ty = ny;
+  }, { passive: true });
+}
+// Touch screens: tilt from the device orientation, but only where it needs no permission prompt (Android).
+// iOS asks for permission (DeviceOrientationEvent.requestPermission): skipped on purpose.
+if (!finePointer && !reduce && 'DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestPermission !== 'function') {
+  let base = null;
+  addEventListener('deviceorientation', (e) => {
+    if (e.beta == null || e.gamma == null) return;
+    if (!base) base = { b: e.beta, g: e.gamma };
+    mouse.tx = Math.max(-0.5, Math.min(0.5, (e.gamma - base.g) / 50));
+    mouse.ty = Math.max(-0.5, Math.min(0.5, (e.beta - base.b) / 60));
   }, { passive: true });
 }
 const floats = $$('.float');
@@ -232,6 +268,60 @@ function scrollTilt() {
   devicesInner.style.setProperty('--sp', p.toFixed(3));
 }
 
+// ---------- phone carousels (tour, features, starter playlists): dots + depth ----------
+const carousels = $$('[data-carousel]').map((track) => {
+  const slides = [...track.children];
+  let dotsBox = track.nextElementSibling;
+  if (!dotsBox || !dotsBox.matches('[data-dots]')) dotsBox = track.parentElement.querySelector(':scope > [data-dots]');
+  const dots = slides.map((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-label', `Show ${i + 1} of ${slides.length}`);
+    b.addEventListener('click', () => {
+      track.scrollTo({ left: s.offsetLeft - (track.clientWidth - s.offsetWidth) / 2, behavior: reduce ? 'auto' : 'smooth' });
+    });
+    if (dotsBox) dotsBox.appendChild(b);
+    return b;
+  });
+  const depth = track.classList.contains('pcar__track');
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const mid = track.scrollLeft + track.clientWidth / 2;
+    let best = 0, bestD = Infinity;
+    slides.forEach((s, i) => {
+      const d = Math.abs(s.offsetLeft + s.offsetWidth / 2 - mid);
+      if (d < bestD) { bestD = d; best = i; }
+      if (depth) s.style.setProperty('--dist', Math.min(1, d / (s.offsetWidth + 14)).toFixed(3));
+    });
+    dots.forEach((b, i) => b.setAttribute('aria-current', String(i === best)));
+  };
+  track.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+  update();
+  return update;
+});
+
+// ---------- phones: sticky "Open the web player" bar between the hero and the closing call to action ----------
+const dock = $('#dock');
+const dockLink = dock ? dock.querySelector('a') : null;
+const finalSec = $('.final');
+const getSec = $('#get');
+let heroGone = false, finalIn = false, getIn = false;
+const setDock = () => {
+  if (!dock) return;
+  // hidden while the hero, the "Two ways to listen" cards or the closing call to action already show the button
+  const on = phoneMQ.matches && heroGone && !finalIn && !getIn;
+  dock.classList.toggle("is-on", on);
+  document.documentElement.classList.toggle("dock-on", on);
+  if (dockLink) dockLink.tabIndex = on ? 0 : -1;
+  dock.setAttribute('aria-hidden', String(!on));
+};
+new IntersectionObserver(([e]) => { heroGone = !e.isIntersecting; setDock(); }, { threshold: 0, rootMargin: '-40% 0px 0px 0px' }).observe(hero);
+if (finalSec) new IntersectionObserver(([e]) => { finalIn = e.isIntersecting; setDock(); }).observe(finalSec);
+if (getSec) new IntersectionObserver(([e]) => { getIn = e.isIntersecting; setDock(); }, { rootMargin: '-30% 0px -30% 0px' }).observe(getSec);
+if (phoneMQ.addEventListener) phoneMQ.addEventListener('change', setDock);
+setDock();
+
 // ---------- main loop ----------
 let running = false;
 function frame(t) {
@@ -261,7 +351,7 @@ function frame(t) {
 }
 function start() { if (!running && !document.hidden) { running = true; requestAnimationFrame(frame); } }
 
-function resize() { sizeDust(); sizeEq(); sizeRide(); }
+function resize() { sizeDust(); sizeEq(); sizeRide(); carousels.forEach((u) => u()); }
 addEventListener('resize', () => { resize(); if (reduce) { drawDust(0); drawEq(0); } }, { passive: true });
 resize();
 [hero, kLines[0]?.parentElement, devices].filter(Boolean).forEach((el) => visIO.observe(el));

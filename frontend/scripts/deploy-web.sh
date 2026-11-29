@@ -13,13 +13,7 @@ cp -R dist/frontend/browser deploy-web/site
 # stay behind). The app itself is served at /listen and every other path.
 rsync -a --exclude out --exclude '*.md' landing/ deploy-web/site/landing/
 cp landing/CREDITS.md deploy-web/site/landing/CREDITS.md
-# Android APK (optional): MARROW_APK=/path/to/marrow.apk ./scripts/deploy-web.sh → /download/marrow.apk.
-# Without it the landing page shows "Coming soon" on the download button.
-if [ -n "$MARROW_APK" ]; then
-  mkdir -p deploy-web/site/download
-  cp "$MARROW_APK" deploy-web/site/download/marrow.apk
-  echo "APK included: /download/marrow.apk"
-fi
+# The Android APK is not part of the site: /download/marrow.apk redirects to the latest GitHub release (Caddyfile).
 if grep -q "cloudinaryCloudName: '[^']" src/environments/env.generated.ts 2>/dev/null || grep -q '"cloudinaryCloudName": "[^"]' src/environments/env.generated.ts 2>/dev/null; then
   rm -rf deploy-web/site/songs
   echo "Cloudinary is set: local MP3s left out of the site."

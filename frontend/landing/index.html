@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Marrow · music you feel in your bones</title>
   <meta name="description" content="Marrow is a music player with a purple skeleton soul: full songs, synced karaoke lyrics, endless radio and skull-covered playlists. Open the web player or sideload the Android app." />
   <meta name="theme-color" content="#08050d" />
@@ -49,7 +49,8 @@
           <span class="line"><span>feel in your</span></span>
           <span class="line"><span class="grad">bones.</span></span>
         </h1>
-        <p class="hero__sub">Marrow digs up full songs, karaoke lyrics and radio that never runs dry, all wrapped in a purple crypt of headphone-wearing skeletons.</p>
+        <p class="hero__sub hero__sub--long">Marrow digs up full songs, karaoke lyrics and radio that never runs dry, all wrapped in a purple crypt of headphone-wearing skeletons.</p>
+        <p class="hero__sub hero__sub--short">Full songs · karaoke lyrics · endless radio.<br />All wrapped in a purple crypt.</p>
         <div class="hero__ctas">
           <a class="btn btn--primary btn--big" href="/listen">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
@@ -130,7 +131,7 @@
               <span class="browser__url"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 00-5 5v3H6a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2v-8a2 2 0 00-2-2h-1V7a5 5 0 00-5-5zm-3 8V7a3 3 0 016 0v3z" fill="currentColor"/></svg>marrow.fly.dev/listen</span>
             </div>
             <div class="browser__screen" id="screen-panel" role="tabpanel" aria-live="polite">
-              <img class="shot is-on" data-shot="home" src="/landing/assets/shot-home-desktop.webp" width="1800" height="1125" alt="Marrow on a desktop: the Home page with skull playlists, the Bone Lounge strip of skeleton art, song mixes and the Now playing panel with lyrics." />
+              <img class="shot is-on" data-shot="home" src="/landing/assets/shot-home-desktop.webp" width="1800" height="1125" loading="lazy" alt="Marrow on a desktop: the Home page with skull playlists, the Bone Lounge strip of skeleton art, song mixes and the Now playing panel with lyrics." />
               <img class="shot" data-shot="song" src="/landing/assets/shot-song-desktop.webp" width="1800" height="1125" loading="lazy" alt="The song page: big title, album cover on a vinyl, mood pills and synced lyrics." />
               <img class="shot" data-shot="playlist" src="/landing/assets/shot-playlist-desktop.webp" width="1800" height="1125" loading="lazy" alt="A playlist page called Graveyard Shift with a pink skull cover and a track list." />
               <img class="shot" data-shot="browse" src="/landing/assets/shot-browse-desktop.webp" width="1800" height="1125" loading="lazy" alt="The Browse page: Dig by mood and genre, with tiles illustrated by old skeleton etchings." />
@@ -146,6 +147,17 @@
             <figcaption class="sr-only">Phone lyrics sheet</figcaption>
           </figure>
         </div>
+      </div>
+
+      <!-- phones: a swipeable set of phone screens instead of the laptop frame -->
+      <div class="pcar" aria-roledescription="carousel" aria-label="Marrow on a phone">
+        <ul class="pcar__track snap-track" data-carousel>
+          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-home-phone.webp" width="786" height="1704" loading="lazy" alt="Phone home screen: Speed dial with skull playlist tiles and song mixes." /></div></figure><p class="pslide__cap"><b>Home</b> Your skulls on speed dial</p></li>
+          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-song-phone.webp" width="786" height="1704" loading="lazy" alt="The Now playing sheet: album cover on a vinyl, mood pills and recommendations." /></div></figure><p class="pslide__cap"><b>Now playing</b> The song, on a spinning record</p></li>
+          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-lyrics-phone.webp" width="786" height="1704" loading="lazy" alt="Karaoke lyrics lighting up word by word, with a hanging skeleton." /></div></figure><p class="pslide__cap"><b>Lyrics</b> Lighting up as they're sung</p></li>
+          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-playlist-phone.webp" width="786" height="1704" loading="lazy" alt="The Graveyard Shift playlist with a pink skull cover." /></div></figure><p class="pslide__cap"><b>Playlists</b> Every one gets a skull</p></li>
+        </ul>
+        <div class="dots" data-dots></div>
       </div>
     </section>
 
@@ -189,7 +201,7 @@
         <p class="lede">The small things that make a music player feel alive, or at least undead.</p>
       </header>
 
-      <div class="bento">
+      <div class="bento snap-track" data-carousel>
         <article class="tile tile--lyrics reveal" data-glow>
           <div class="tile__text">
             <h3>Karaoke lyrics</h3>
@@ -301,6 +313,7 @@
           </div>
         </article>
       </div>
+      <div class="dots dots--phone" data-dots></div>
     </section>
 
     <!-- ============ GET IT ============ -->
@@ -331,11 +344,11 @@
             <li>Keeps playing with the screen off</li>
             <li>The app fetches music on the phone itself, over your own connection</li>
           </ul>
-          <a class="btn btn--pink btn--big apk" href="/download/marrow.apk" download data-apk>
-            <span class="apk__ready"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Download the APK</span>
+          <a class="btn btn--pink btn--big apk is-soon" role="button" aria-disabled="true" tabindex="0" data-apk>
+            <span class="apk__ready"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> <span data-apk-label>Download the APK</span></span>
             <span class="apk__soon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h11l-2 3H6zM9 13v3M6 19h9M14 10l6-3v6l-6-3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Coming soon · the APK is being forged</span>
           </a>
-          <p class="fine">Android 8 or newer. Sideload only: not on the Play Store yet. Your phone may ask you to allow installs from your browser.</p>
+          <p class="fine">Android 6.0 or newer. Sideload only: not on the Play Store yet. Your phone may ask you to allow installs from your browser.</p>
         </article>
       </div>
     </section>
@@ -347,7 +360,7 @@
         <h2 id="starters-title">Three playlists rise from the grave.</h2>
         <p class="lede">Make an account, verify your email, and these are waiting in your library. Rename them, reorder them, fill them with your own songs.</p>
       </header>
-      <div class="starters__grid">
+      <div class="starters__grid snap-track" data-carousel>
         <article class="starter reveal" data-glow style="--c:#ff5caa">
           <img src="/theme/pinkskull.png" alt="" width="200" height="200" loading="lazy" />
           <h3>Graveyard Shift</h3>
@@ -364,6 +377,7 @@
           <p>Loud and upbeat. Rattle until sunrise.</p>
         </article>
       </div>
+      <div class="dots dots--phone" data-dots></div>
     </section>
 
     <!-- ============ FINAL CTA ============ -->
@@ -397,5 +411,12 @@
       <p>Screenshots show music catalog artwork belonging to its owners, shown as it appears inside the app.</p>
     </details>
   </footer>
+
+  <!-- phones: a sticky "open the player" bar once the hero has scrolled away -->
+  <div class="dock" id="dock">
+    <img src="/landing/assets/logo.webp" alt="" width="34" height="34" loading="lazy" />
+    <span class="dock__text"><b>Marrow</b> Music you feel in your bones</span>
+    <a class="btn btn--primary" href="/listen" tabindex="-1">Open the web player</a>
+  </div>
 </body>
 </html>
