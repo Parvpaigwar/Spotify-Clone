@@ -2,6 +2,9 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { FALLBACK_IMAGE } from '../core/media';
 import { YtCollection, bestThumb } from '../core/ytmusic';
 import { ViewService } from './view.service';
+import { LibraryActionsService } from './library-actions.service';
+import { albumSongs } from '../core/itunes';
+import { YoutubeService } from '../core/youtube.service';
 
 // An album / playlist / artist from YouTube Music, as a card in the same grid as the song cards
 // (.App__section-grid-item). Artists get a round picture. Click = open its page.
@@ -20,6 +23,8 @@ import { ViewService } from './view.service';
 })
 export class CollectionCardComponent {
   private readonly views = inject(ViewService);
+  private readonly actions = inject(LibraryActionsService);
+  private readonly youtube = inject(YoutubeService);
   readonly item = input.required<YtCollection>();
   readonly broken = signal(false);
   readonly image = computed(() => (this.broken() ? FALLBACK_IMAGE : bestThumb(this.item().thumbnails, 400) || FALLBACK_IMAGE));
@@ -27,6 +32,13 @@ export class CollectionCardComponent {
 
   open(): void {
     const c = this.item();
+    // website (iTunes albums, home "Dig into these" / "New releases"): no album pages there, so the card plays it
+    if (c.browseId?.startsWith('itunes-album:')) {
+      albumSongs(Number(c.browseId.slice(13)), this.youtube.youtubeEnabled)
+        .then((songs) => songs.length && this.actions.playAll(songs, 0, `Album · ${c.title}`))
+        .catch(() => {});
+      return;
+    }
     this.views.open({ kind: c.kind, id: c.browseId, title: c.title });
   }
 }

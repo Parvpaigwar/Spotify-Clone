@@ -1,10 +1,11 @@
 import { Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { UiStateService } from '../core/ui-state.service';
+import { PreferencesService } from '../core/preferences.service';
 import { PlayerService } from '../playback/player.service';
 import { LyricsService } from './lyrics.service';
 import { MoodsService } from './moods.service';
 
-import { SOURCES } from '../playback/now-panel.service';
 import { isWeb } from '../core/mode';
 import { RadioService } from '../playback/radio.service';
 import { PlaySongService } from '../playback/play-song.service';
@@ -15,9 +16,11 @@ import { NowViewService } from './now-view.service';
 import { QueueComponent } from './queue.component';
 import { NavigationService } from '../playback/navigation.service';
 import { SongDetailsComponent } from './song-details.component';
+import { VisualizerComponent } from './visualizer/visualizer.component';
 import { SongDetailsService } from './song-details.service';
 import { SongData } from '../core/models';
 import { videoIdOf } from '../core/ytmusic';
+import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 
 // Now Playing panel: the video (web mode) or cover + spinning record, song info (artist / album link to their pages), where it plays from,
 // the ride pill, Up next (radio / album / playlist queue) and the lyrics.
@@ -31,7 +34,7 @@ import { videoIdOf } from '../core/ytmusic';
 // Phones: the expanded sheet is the full view.
 @Component({
   selector: 'aside[app-now-panel]',
-  imports: [QueueComponent, SongDetailsComponent],
+  imports: [QueueComponent, SongDetailsComponent, NgTemplateOutlet, VisualizerComponent],
   encapsulation: ViewEncapsulation.None,
   host: {
     id: 'youtubeBox',
@@ -46,6 +49,7 @@ import { videoIdOf } from '../core/ytmusic';
     '[class.is-moved]': 'full() && moved()',
     '[class.is-video-float]': "full() && moved() && ui.panelMode() === 'youtube'",
     '[class.is-lyrics-open]': 'lyricsOpen()',
+    '[class.is-viz-hero]': 'ui.vizHero()',
     '(scroll)': 'markLyricsReached()',
     '(document:pointerdown)': 'closeMenu($event)',
   },
@@ -61,6 +65,8 @@ import { videoIdOf } from '../core/ytmusic';
       <b>{{ ui.nowSong()?.songName }}</b>
     </div>
     <div class="App__now-head-tools">
+      <!-- Bone Beats: the rhythm game to this song (games/bone-beats) -->
+      <button type="button" class="App__now-game" aria-label="Play Bone Beats to this song" title="Bone Beats: play to this song" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i></button>
       <!-- Size: side panel | song page (NowViewService, saved in preferences) -->
       <div class="App__now-sizes" role="group" aria-label="Now Playing size">
         <button type="button" class="App__now-size" data-size="half" [class.is-active]="!full()" [attr.aria-pressed]="!full()" aria-label="Side panel" title="Side panel" (click)="view.setSize('half')">
@@ -85,6 +91,8 @@ import { videoIdOf } from '../core/ytmusic';
     <div class="App__now-art">
       <div class="App__now-vinyl" aria-hidden="true"><img src="/theme/pins/vinyl-skull.webp" alt="" /></div>
       <img id="nowCover" class="App__now-cover" src="" alt="" />
+      <!-- Song page: the visualizer as the full-bleed hero instead of the cover (src/visualizer.css) -->
+      <button type="button" class="App__viz-toggle" (click)="ui.vizHero.set(true)" aria-label="Show the visualizer" title="Visualizer"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
     </div>
   </div>
 
@@ -107,8 +115,9 @@ import { videoIdOf } from '../core/ytmusic';
       </p>
     }
     <div class="App__now-pills">
-      <p id="nowSource" class="App__now-panel-source"></p>
-      <button id="nowVibe" class="App__now-vibe" (click)="moods.cycleVibe()"></button>
+      <!-- (no "Full song / 30s preview" source pill: user decision 2026-11-29; the ride pill only while the style is
+           Automatic: a listener who picked their own style in Settings doesn't need it here) -->
+      @if (!prefs.value().style) {<button id="nowVibe" class="App__now-vibe" (click)="moods.cycleVibe()"></button>}
       @if (ui.nowSong()) {<button class="App__now-vibe ytm-save" (click)="actions.addCurrentToPlaylist($event)" title="Save to a playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save</button>}
     </div>
   </div>
@@ -120,6 +129,7 @@ import { videoIdOf } from '../core/ytmusic';
     <button type="button" class="App__song-play" [attr.aria-label]="ui.isPlaying() ? 'Pause' : 'Play'" [title]="ui.isPlaying() ? 'Pause' : 'Play'" (click)="navigation.pauseButton()"><i [class]="ui.isPlaying() ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
     <button type="button" class="App__song-action App__song-save" (click)="actions.addCurrentToPlaylist($event)" aria-label="Save to a playlist" title="Save to a playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
     <button type="button" class="App__song-action" [class.is-liked]="liked()" (click)="likeClick()" [attr.aria-pressed]="liked()" [attr.aria-label]="liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" [title]="liked() ? 'In Liked Songs' : 'Add to Liked Songs'"><i [class]="liked() ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" aria-hidden="true"></i></button>
+    <button type="button" class="App__song-action App__song-viz" [class.is-on]="ui.vizHero()" (click)="ui.vizHero.set(!ui.vizHero())" [attr.aria-pressed]="ui.vizHero()" aria-label="Visualizer" title="Visualizer"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
     <div class="App__song-menu-wrap">
       <button type="button" class="App__song-action App__song-dots" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-label="More options" title="More options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
       @if (menuOpen()) {
@@ -127,6 +137,7 @@ import { videoIdOf } from '../core/ytmusic';
           <button type="button" role="menuitem" (click)="menuPlayNext()"><i class="fa-solid fa-list" aria-hidden="true"></i> Play next</button>
           @if (meta().artist?.view) {<button type="button" role="menuitem" (click)="openPage(meta().artist.view)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to artist</button>}
           @if (meta().albumView) {<button type="button" role="menuitem" (click)="openPage(meta().albumView)"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Go to album</button>}
+          <button type="button" role="menuitem" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i> Bone Beats</button>
           <button type="button" role="menuitem" (click)="share()"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Share · copy link' }}</button>
         </div>
       }
@@ -145,12 +156,17 @@ import { videoIdOf } from '../core/ytmusic';
     </section>
   }
 
-  <!-- Side panel / phone sheet: Lyrics and Queue share one pane -->
+  <!-- Side panel: Lyrics | Queue switch above the lyrics. Phones: lyrics first, the switch below them (user decision) -->
+  <ng-template #nowTabs>
   <div class="App__now-tabs" role="tablist" aria-label="Lyrics, queue or song details">
     <button type="button" role="tab" class="App__now-tab" data-tab="song" [class.is-active]="ui.nowTab() === 'song'" [attr.aria-selected]="ui.nowTab() === 'song'" (click)="view.showTab('song')"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Song</button>
     <button type="button" role="tab" class="App__now-tab" data-tab="lyrics" [class.is-active]="ui.nowTab() === 'lyrics'" [attr.aria-selected]="ui.nowTab() === 'lyrics'" (click)="view.showTab('lyrics')"><i class="fa-solid fa-microphone" aria-hidden="true"></i> Lyrics</button>
     <button type="button" role="tab" class="App__now-tab" data-tab="queue" [class.is-active]="ui.nowTab() === 'queue'" [attr.aria-selected]="ui.nowTab() === 'queue'" (click)="view.showTab('queue')"><i class="fa-solid fa-list" aria-hidden="true"></i> Queue @if (queueCount()) {<small>{{ queueCount() }}</small>}</button>
+    <button type="button" role="tab" class="App__now-tab" data-tab="viz" [class.is-active]="ui.nowTab() === 'viz'" [attr.aria-selected]="ui.nowTab() === 'viz'" (click)="view.showTab('viz')"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i> Visualizer</button>
   </div>
+
+  </ng-template>
+  @if (!phone()) {<ng-container [ngTemplateOutlet]="nowTabs" />}
 
   <!-- Lyrics (SimpMusic chain: SimpMusic → LRCLIB → BetterLyrics on the backend, YouTube Music on the device), synced when timed -->
   <section class="App__lyrics" aria-label="Lyrics">
@@ -197,6 +213,11 @@ import { videoIdOf } from '../core/ytmusic';
     <button type="button" class="App__lyrics-more" (click)="lyricsOpen.set(!lyricsOpen())" [attr.aria-expanded]="lyricsOpen()">{{ lyricsOpen() ? 'Show less' : '…Show more' }}</button>
   </section>
 
+  <!-- Visualizer: the "Visualizer" tab (side panel / phone sheet) and the song page's hero; one element, CSS places it -->
+  <section app-visualizer></section>
+
+  @if (phone()) {<ng-container [ngTemplateOutlet]="nowTabs" />}
+
   <!-- Song page: artist, recommended, popular tracks, releases, albums -->
   <div app-song-details></div>
 
@@ -207,6 +228,10 @@ export class NowPanelComponent {
   protected readonly ui = inject(UiStateService);
   protected readonly player = inject(PlayerService);
   protected readonly moods = inject(MoodsService);
+  protected readonly prefs = inject(PreferencesService);
+  /** Phones (≤768px): the Song | Lyrics | Queue switch goes below the lyrics. */
+  private readonly phoneQuery = window.matchMedia('(max-width: 768px)');
+  protected readonly phone = signal(this.phoneQuery.matches);
   private readonly lyrics = inject(LyricsService);
   protected readonly radio = inject(RadioService);
   protected readonly views = inject(ViewService);
@@ -290,6 +315,14 @@ export class NowPanelComponent {
     this.views.open(view);
   }
 
+  private readonly boneBeats = inject(BoneBeatsService);
+  /** Bone Beats to this song: the game opens in the main view, so the song page makes room (side panel). */
+  protected openGame(): void {
+    this.menuOpen.set(false);
+    this.view.setSize('half');
+    this.boneBeats.open();
+  }
+
   protected menuPlayNext(): void {
     this.menuOpen.set(false);
     const song = this.current();
@@ -349,22 +382,14 @@ export class NowPanelComponent {
       this.q('#nowPanelSinger').textContent = song.songSinger;
     });
 
-    // setNowSource (nowPanel.js)
-    afterRenderEffect(() => {
-      const kind = this.ui.nowSource();
-      if (kind === null) return;
-      const sourceEl = this.q('#nowSource');
-      const [icon, text] = SOURCES[kind] || SOURCES['library'];
-      sourceEl.dataset['source'] = kind;
-      sourceEl.innerHTML = `<i class="${icon}" aria-hidden="true"></i> `;
-      sourceEl.append(text);
-    });
-
     // Ride pill (moods.js show())
+    this.phoneQuery.addEventListener('change', (e) => this.phone.set(e.matches));
     afterRenderEffect(() => {
       const pill = this.moods.pill();
+      this.prefs.value(); // the pill comes back when the style is set to Automatic again
       if (!pill) return;
       const el = this.q('#nowVibe');
+      if (!el) return; // hidden: the listener set their own style
       el.innerHTML = `<i class="${pill.icon}" aria-hidden="true"></i> `;
       el.append(pill.text);
       el.title = pill.title;

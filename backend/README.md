@@ -179,6 +179,7 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
 | POST | `auth/login` | `{username, password}` (`username` may be the email) | 200 `{token, user}` | 401 `INVALID_CREDENTIALS` |
 | POST | `auth/logout` | — (token in header) | 204 | 401 `AUTH_REQUIRED` |
 | GET | `auth/me` | — | 200 `{user}` | 401 `AUTH_REQUIRED` (no header, also in guest mode) / `INVALID_TOKEN` |
+| POST | `auth/avatar` | `{avatar}`: a skull path from `common/skulls.py`, a JPEG/PNG/WebP data URL ≤ 400 KB, or `null` to clear (validated by `library_service.clean_image`, same as playlist covers) | 200 `{user}` (`user.avatar` = the picture or `null`; also in signup/login/me) | 400 `BAD_REQUEST`, 413 `PAYLOAD_TOO_LARGE`, 403 `LOGIN_REQUIRED` (guest: the frontend keeps it in localStorage `marrowAvatarLS`), 401 |
 | POST | `auth/email` | `{email}` (token) | 200 `{user}`: email set/changed, unverified again, a verification email is sent | 400 `INVALID_EMAIL`, 409 `EMAIL_TAKEN`, 429 `RATE_LIMITED`, 401 |
 | POST | `auth/verify/resend` | — (token) | 200 `{sent: true, retryAfter: 60}` | 400 `NO_EMAIL`, 409 `ALREADY_VERIFIED`, 429 `RATE_LIMITED` (1 email/minute/user, cache), 502 `EMAIL_FAILED`, 401 |
 | POST | `auth/verify` | `{token}` (no login needed) | 200 `{user, starterPlaylists: [{id, title}]}` (empty when already given) | 400 `INVALID_TOKEN` (tampered / other purpose / older email) / `TOKEN_EXPIRED` |

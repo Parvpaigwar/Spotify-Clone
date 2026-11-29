@@ -5,29 +5,35 @@ import { SKULLS, coverClassFor, imageFileToCover, randomSkull } from '../core/sk
 // the browser, core/skulls.ts imageFileToCover) or pick one of the skulls, or roll a random skull. Previews the
 // choice; Save emits the chosen cover (a "/theme/..." skull path or a data:image URL), Cancel / Escape / backdrop
 // emit `cancel`. The host moves itself to <body> so no sidebar overflow / transform can clip the overlay.
+// mode="avatar": the same dialog picks the listener's profile picture (round preview, "Remove" → `remove`,
+// optional `hint` under the buttons, e.g. "Log in to keep it on every device").
 @Component({
   selector: 'app-cover-picker',
-  host: { class: 'cover-picker', '(keydown.escape)': 'escape($event)' },
+  host: { class: 'cover-picker', '[class.is-avatar]': "mode() === 'avatar'", '(keydown.escape)': 'escape($event)' },
   template: `
     <div class="cover-picker-backdrop" (click)="cancel.emit()"></div>
     <div class="cover-picker-box" role="dialog" aria-modal="true" aria-labelledby="coverPickerTitle" (click)="$event.stopPropagation()">
       <div class="cover-picker-head">
-        <span class="cover-picker-preview cover--art" [class]="coverClassFor(choice())"><img [src]="choice()" alt="Chosen cover" /></span>
+        <span class="cover-picker-preview cover--art" [class]="coverClassFor(choice())"><img [src]="choice()" [alt]="mode() === 'avatar' ? 'Chosen profile picture' : 'Chosen cover'" /></span>
         <div class="cover-picker-intro">
           <h2 id="coverPickerTitle">{{ heading() }}</h2>
-          <p>Dress your playlist in your own picture or one of Marrow's skulls.</p>
+          <p>@if (mode() === 'avatar') {Show your face, or wear one of Marrow's skulls.} @else {Dress your playlist in your own picture or one of Marrow's skulls.}</p>
           <div class="cover-picker-actions">
             <label class="ytm-pill cover-picker-upload">
               <i class="fa-solid fa-upload" aria-hidden="true"></i> Upload a picture
               <input type="file" accept="image/*" (change)="upload($event)" />
             </label>
             <button class="ytm-pill cover-picker-random" type="button" (click)="roll()"><i class="fa-solid fa-dice" aria-hidden="true"></i> Random skull</button>
+            @if (mode() === 'avatar' && current()) {
+              <button class="ytm-pill cover-picker-remove" type="button" (click)="remove.emit()"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Remove</button>
+            }
           </div>
+          @if (hint()) {<p class="cover-picker-hint">{{ hint() }}</p>}
           @if (status()) {<p class="cover-picker-status" [class.is-error]="failed()" role="status">{{ status() }}</p>}
         </div>
       </div>
       <p class="cover-picker-label">Skull library</p>
-      <div class="cover-picker-grid" role="listbox" aria-label="Skull covers">
+      <div class="cover-picker-grid" role="listbox" [attr.aria-label]="mode() === 'avatar' ? 'Skull pictures' : 'Skull covers'">
         @for (s of skulls; track s) {
           <button type="button" role="option" class="cover-picker-skull cover--art" [class]="coverClassFor(s)" [class.is-picked]="choice() === s"
                   [attr.aria-selected]="choice() === s" [attr.aria-label]="name(s)" [title]="name(s)" (click)="pick(s)">
@@ -46,6 +52,10 @@ export class CoverPickerComponent implements OnInit, OnDestroy {
   /** The cover shown first (the playlist's current one); none → a random skull. */
   readonly current = input<string | null | undefined>(null);
   readonly heading = input('Choose a cover');
+  /** 'avatar' = profile picture: round preview + Remove (only when one is set). */
+  readonly mode = input<'cover' | 'avatar'>('cover');
+  readonly hint = input('');
+  readonly remove = output<void>();
   readonly save = output<string>();
   readonly cancel = output<void>();
 

@@ -1,4 +1,4 @@
-import { Component, afterNextRender, inject, effect, untracked } from '@angular/core';
+import { Component, NgZone, afterNextRender, inject, effect, untracked } from '@angular/core';
 import { IonApp } from '@ionic/angular/standalone';
 import songs from './data/songs.json';
 import songs2 from './data/songs2.json';
@@ -63,7 +63,10 @@ export class App {
     // More rows below: YouTube Music (Home feed + genre rows) through Marrow's backend (+ the "Picked for your bones" row)
     this.onlineRows.loadOnlineRows(new Set(localSongs.map((song) => String(song.id))), true);
 
-    installImageFallback(); // broken / missing covers → retry once, then the skeleton cover
+    // broken / missing covers → retry once, then the skeleton cover. Outside Angular's zone: it only touches the
+    // <img>, and inside the zone every cover that loads (dozens while scrolling the home) ran change detection
+    // for the whole app (measured 2026-11-29: ~30 full checks per home scroll, long tasks on phones).
+    inject(NgZone).runOutsideAngular(() => installImageFallback());
     inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + starter playlists + toast
 
     // After the first render, so #audioPlayer exists

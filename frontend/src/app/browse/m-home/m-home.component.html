@@ -10,7 +10,7 @@
 <!-- Speed dial: Liked Songs + own playlists (+ latest plays), 3×3, paged sideways -->
 <section class="App__section App__quick-links m-dial" [hidden]="h.chip() === 'podcasts'" aria-label="Speed dial">
   <div class="m-head">
-    <span class="m-head-avatar m-head-avatar--me" aria-hidden="true">{{ initial() }}</span>
+    <span class="App__figure m-head-avatar m-head-avatar--me" app-avatar aria-hidden="true"></span>
     <div class="m-head-titles">
       <span class="m-overline">{{ userName() || 'Your bones' }}</span>
       <h2>Speed dial</h2>
@@ -71,9 +71,15 @@
     </div>
     @if (listSongs(row.songs()); as list) {
       @if (list.length) {
-        <div class="songRow m-list" [class.m-list--short]="list.length < 4">
-          @for (song of list; track song.id) {<div app-m-song [song]="song" (menu)="openMenu($event)"></div>}
-        </div>
+        @switch (viz.format(row)) {
+          @case ('flow') {<div app-cover-flow [songs]="list" (menu)="songMenu.open($event)"></div>}
+          @case ('chart') {<div app-bone-chart [songs]="list" (menu)="songMenu.open($event)"></div>}
+          @default {
+            <div class="songRow m-list" [class.m-list--short]="list.length < 4">
+              @for (song of list; track song.id) {<div app-m-song [song]="song" (menu)="songMenu.open($event)"></div>}
+            </div>
+          }
+        }
       }
     }
     @if (episodes(row.songs()).length || row.collections().length) {
@@ -123,13 +129,21 @@
     <button class="m-banner" (click)="openBrowse()">
       <span class="m-banner-text">
         <span class="m-overline">Dig through the crypt</span>
-        <span class="m-banner-title">{{ isApp ? 'Moods, genres & charts' : 'Moods & genres' }}</span>
+        <span class="m-banner-title">Moods &amp; genres</span>
         <span class="m-banner-sub">Something for every kind of skeleton</span>
       </span>
       <img class="m-banner-art" src="/theme/boombox.png" alt="" aria-hidden="true" loading="lazy" />
       <span class="m-banner-go" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>
     </button>
   </section>
+  <section app-bone-beats-tile [hidden]="h.chip() === 'podcasts'"></section>
+</ng-template>
+
+<!-- Songs played before but not lately, as headstones (home-viz/graveyard.component.ts) -->
+<ng-template #graveyard>
+  @if (viz.graveSongs(); as graves) {
+    @if (graves.length) {<section app-graveyard class="m-grave" [songs]="graves" [hidden]="h.chip() === 'podcasts'" (menu)="songMenu.open($event)"></section>}
+  }
 </ng-template>
 
 <div id="tasteRow">
@@ -141,6 +155,8 @@
     <ng-container *ngTemplateOutlet="row; context: { $implicit: r }" />
     @if (r === communityAfter()) {<ng-container *ngTemplateOutlet="communityCard" />}
     @if (r === bannerAfter()) {<ng-container *ngTemplateOutlet="banner" />}
+    @if (r === viz.graveAfter()) {<ng-container *ngTemplateOutlet="graveyard" />}
+    @if (r === viz.timeAfter()) {<section app-time-dial class="m-time" [hidden]="h.chip() === 'podcasts'"></section>}
   }
   @if (h.onlineLoading() && h.chip() !== 'podcasts') {<p class="App__search-status mw-online-status">Digging up fresh rows for you…</p>}
 </div>
@@ -160,11 +176,16 @@
       <div class="m-head-titles"><span class="m-overline">Marrow's crypt</span><h2>{{ r.title }}</h2></div>
       <button class="m-playall" (click)="playAll(r.songs, r.title, $event)"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
     </div>
-    <div [id]="r.containerId" class="songRow m-list">
-      @for (song of r.songs; track song.id) {<div app-m-song [song]="song" (menu)="openMenu($event)"></div>}
-    </div>
+    @if (r === viz.cloudRow()) {
+      <div app-song-cloud [id]="r.containerId" [songs]="r.songs" (menu)="songMenu.open($event)"></div>
+    } @else {
+      <div [id]="r.containerId" class="songRow m-list">
+        @for (song of r.songs; track song.id) {<div app-m-song [song]="song" (menu)="songMenu.open($event)"></div>}
+      </div>
+    }
   </section>
 }
+@if (!viz.graveAfter()) {<ng-container *ngTemplateOutlet="graveyard" />}
 @if (!bannerAfter()) {<ng-container *ngTemplateOutlet="banner" />}
 
 <footer class="App__bottom m-bottom">
@@ -175,18 +196,5 @@
   </div>
 </footer>
 
-<!-- ⋮ menu of a song row -->
-@if (menuAt(); as m) {
-  <div class="pl-menu m-menu" role="menu" [attr.aria-label]="'Actions for ' + m.song.name" [class.is-up]="m.up" [style.left.px]="m.x" [style.top.px]="m.y" (click)="$event.stopPropagation()">
-    <div class="m-menu-song">
-      <img [src]="img(m.song.image)" alt="" />
-      <span class="m-song-text"><span class="m-song-title">{{ m.song.name }}</span><span class="m-song-sub">{{ m.song.singer }}</span></span>
-    </div>
-    <button role="menuitem" (click)="menuPlayNext(m.song)"><i class="fa-solid fa-list" aria-hidden="true"></i> {{ isQueued(m.song) ? 'Remove from Play next' : 'Play next' }}</button>
-    <button role="menuitem" (click)="menuSave($event, m.song)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save to playlist</button>
-    <button role="menuitem" (click)="menuLike(m.song)"><i [class]="actions.isLiked(m.song.id) ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" aria-hidden="true"></i> {{ actions.isLiked(m.song.id) ? 'Remove from Liked Songs' : 'Add to Liked Songs' }}</button>
-    @if (artistOf(m.song); as a) {
-      <button role="menuitem" (click)="menuArtist(m.song)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to {{ a.name }}</button>
-    }
-  </div>
-}
+<!-- ⋮ menu of a song (rows and visuals), home-viz/song-menu.component.ts -->
+<div app-song-menu #songMenu></div>

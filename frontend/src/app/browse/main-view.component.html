@@ -68,25 +68,46 @@
   </div>
   <div class="App__lounge-window"><div app-bone-lounge></div></div>
 </section>
+<!-- Bone Beats: the rhythm game's one Home entry (games/bone-beats) -->
+<section app-bone-beats-tile [hidden]="chip() === 'podcasts'"></section>
 
 <!-- One online / personal row (taste, catalog Home shelves, genre rows, podcasts). A row shows under the chip of its kind. -->
 <ng-template #onlineRow let-row>
-  <section class="App__section App__your-shows" [class.App__section--expanded]="row.expanded()" [hidden]="row.hidden() || !shows(row.kind())" [attr.data-row-kind]="row.kind()">
+  @let format = viz.format(row);
+  <section class="App__section App__your-shows" [class.App__section--expanded]="row.expanded()" [class.hv-row]="format !== 'list'" [hidden]="row.hidden() || !shows(row.kind())" [attr.data-row-kind]="row.kind()">
     <div class="App__section-header">
       <div class="App__section-title"><h2><img class="App__section-skull" alt="" aria-hidden="true" [src]="row.skull" /><span>{{ row.title }}</span></h2><span class="App__search-note">{{ row.note }}</span></div>
-      <button class="seeall" (click)="row.expanded.set(!row.expanded())">{{ row.expanded() ? 'Show less' : 'Show all' }}</button>
-    </div>
-    <div class="App__section-grid-container songRow">
-      @for (song of row.songs(); track $index) {
-        @if (song.episode) {<div app-episode-card [song]="song"></div>} @else {<div app-song-card [song]="song"></div>}
+      @if (format === 'list') {
+        <button class="seeall" (click)="row.expanded.set(!row.expanded())">{{ row.expanded() ? 'Show less' : 'Show all' }}</button>
+      } @else {
+        <button class="seeall hv-playall" (click)="playRow(row.songs(), row.title)"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
       }
-      @for (item of row.collections(); track item.browseId) {<div app-collection-card [item]="item"></div>}
     </div>
+    <!-- the first song row: cover flow; the 4th: bone chart (home-viz/, which row gets which: home-viz.service.ts) -->
+    @switch (format) {
+      @case ('flow') {<div app-cover-flow [songs]="viz.listSongs(row.songs())" (menu)="songMenu.open($event)"></div>}
+      @case ('chart') {<div app-bone-chart [songs]="viz.listSongs(row.songs())" (menu)="songMenu.open($event)"></div>}
+      @default {
+        <div class="App__section-grid-container songRow">
+          @for (song of row.songs(); track $index) {
+            @if (song.episode) {<div app-episode-card [song]="song"></div>} @else {<div app-song-card [song]="song"></div>}
+          }
+          @for (item of row.collections(); track item.browseId) {<div app-collection-card [item]="item"></div>}
+        </div>
+      }
+    }
   </section>
 </ng-template>
 
 <!-- Home order (2026-11-28): the listener's own rows first, then the online rows, then Marrow's own songs.
      Every song shows once on the page (online rows skip Marrow's own songs), so "next song" never loops. -->
+<!-- Songs played before but not lately, as headstones (home-viz/graveyard.component.ts) -->
+<ng-template #graveyard>
+  @if (viz.graveSongs(); as graves) {
+    @if (graves.length) {<section app-graveyard [songs]="graves" [hidden]="chip() === 'podcasts'" (menu)="songMenu.open($event)"></section>}
+  }
+</ng-template>
+
 <!-- Personal row: "Picked for your bones" (taste service), shown once there is some listening to go on -->
 <div id="tasteRow">
   @for (row of online.tasteRows(); track row) {<ng-container *ngTemplateOutlet="onlineRow; context: { $implicit: row }" />}
@@ -94,7 +115,11 @@
 
 <!-- Online rows (app: the catalog's Home shelves + genre rows; website: iTunes genre rows): online-rows.service.ts -->
 <div id="onlineRows">
-  @for (row of online.rows(); track row) {<ng-container *ngTemplateOutlet="onlineRow; context: { $implicit: row }" />}
+  @for (row of online.rows(); track row) {
+    <ng-container *ngTemplateOutlet="onlineRow; context: { $implicit: row }" />
+    @if (row === viz.graveAfter()) {<ng-container *ngTemplateOutlet="graveyard" />}
+    @if (row === viz.timeAfter()) {<section app-time-dial [hidden]="chip() === 'podcasts'"></section>}
+  }
   @if (onlineLoading() && chip() !== 'podcasts') {<p class="App__search-status mw-online-status">Digging up fresh rows for you…</p>}
 </div>
 
@@ -108,6 +133,16 @@
 
 <!-- Marrow's own 5 rows, after the online ones, in a random order (home-songs.service.ts) -->
 @for (row of home.rows(); track row.containerId) {
+  @if (row === viz.cloudRow()) {
+    <!-- one of them as the song cloud (bigger = more yours) -->
+    <section class="App__section App__your-shows mw-local-row hv-row" [hidden]="chip() === 'podcasts'">
+      <div class="App__section-header">
+        <h2><img class="App__section-skull" [src]="row.skull" alt="" aria-hidden="true" />{{ row.title }}</h2>
+        <button class="seeall hv-playall" (click)="playRow(row.songs, row.title)"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
+      </div>
+      <div app-song-cloud [id]="row.containerId" [songs]="row.songs" (menu)="songMenu.open($event)"></div>
+    </section>
+  } @else {
   <section class="App__section App__your-shows mw-local-row" [class.App__section--expanded]="row.expanded()" [hidden]="chip() === 'podcasts'">
     <div class="App__section-header">
       <h2><img class="App__section-skull" [src]="row.skull" alt="" aria-hidden="true" />{{ row.title }}</h2>
@@ -117,7 +152,9 @@
       @for (song of row.songs; track $index) {<div app-song-card [song]="song"></div>}
     </div>
   </section>
+  }
 }
+@if (!viz.graveAfter()) {<ng-container *ngTemplateOutlet="graveyard" />}
 
 <!-- Theme: end of the page -->
 <footer class="App__bottom">
@@ -128,4 +165,6 @@
   </div>
   <img class="App__bottom-boombox" src="/theme/boombox.png" alt="" loading="lazy" aria-hidden="true" />
 </footer>
+<!-- ⋮ menu of the visuals' songs -->
+<div app-song-menu #songMenu></div>
 }

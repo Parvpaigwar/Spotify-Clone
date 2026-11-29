@@ -1251,3 +1251,11 @@
     animation: none;
   }
 }
+
+/* Ride lane glide (ride-lane.component.ts): the vehicle moves by transform, the driven trail by clip-path */
+.App__ride-car { left: 0 !important; will-change: transform; }
+.App__ride-driven { width: 100% !important; will-change: clip-path; clip-path: inset(-14px 100% -14px -14px); }
+
+/* A hidden Now Playing panel is hidden in every size: `.is-full { display: block }` used to beat [hidden], so the
+   › chevron on the song page left the page on screen while the grid dropped its column (layout broke). */
+.App__now-panel[hidden] { display: none !important; }

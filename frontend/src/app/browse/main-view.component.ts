@@ -19,6 +19,15 @@ import { LibraryActionsService } from './library-actions.service';
 import { MHomeComponent } from './m-home/m-home.component';
 import { isApp } from '../core/mode';
 import { DeviceMusic } from '../core/device/device-music.service';
+import { SongData } from '../core/models';
+import { HomeVizService } from './home-viz/home-viz.service';
+import { CoverFlowComponent } from './home-viz/cover-flow.component';
+import { BoneChartComponent } from './home-viz/bone-chart.component';
+import { SongCloudComponent } from './home-viz/song-cloud.component';
+import { GraveyardComponent } from './home-viz/graveyard.component';
+import { TimeDialComponent } from './home-viz/time-dial.component';
+import { SongMenuComponent } from './home-viz/song-menu.component';
+import { BoneBeatsTileComponent } from '../games/bone-beats/bone-beats-tile.component';
 
 export type HomeChip = 'all' | 'music' | 'podcasts';
 
@@ -57,7 +66,10 @@ const LIKED_TILE: QuickLink = { key: 'liked', kind: 'liked', name: 'Liked Songs'
 // Old <template id="songTemplate"> is not rendered: cards are SongCardComponent (div[app-song-card]).
 @Component({
   selector: 'main[app-main-view]',
-  imports: [SongCardComponent, EpisodeCardComponent, BoneLoungeComponent, CollectionCardComponent, YtmViewComponent, NgTemplateOutlet, MHomeComponent],
+  imports: [
+    SongCardComponent, EpisodeCardComponent, BoneLoungeComponent, CollectionCardComponent, YtmViewComponent, NgTemplateOutlet, MHomeComponent,
+    CoverFlowComponent, BoneChartComponent, SongCloudComponent, GraveyardComponent, SongMenuComponent, TimeDialComponent, BoneBeatsTileComponent,
+  ],
   host: { class: 'App__main-view', '[class.is-detail]': '!!views.current()', '[class.is-phone]': 'phone()', '[attr.data-chip]': 'chip()' },
   templateUrl: './main-view.component.html',
 })
@@ -72,6 +84,8 @@ export class MainViewComponent {
   readonly search = inject(SearchService);
   readonly online = inject(OnlineRowsService);
   readonly views = inject(ViewService);
+  /** Which rows get a visual (cover flow, bone chart, song cloud) and the graveyard's songs (home-viz/). */
+  readonly viz = inject(HomeVizService);
 
   private readonly device = isApp ? inject(DeviceMusic) : null;
 
@@ -186,6 +200,12 @@ export class MainViewComponent {
     const songs = this.mixes.withDurations((pl?.tracks || []).map((t) => this.mixes.serverTrackToSong(t)));
     if (!songs.length) return this.openQuick(q);
     this.actions.playAll(songs, 0, `Playlist · ${pl.title}`);
+  }
+
+  /** "Play all" on a visual's header: the row's songs as a queue (episodes never join). */
+  playRow(songs: SongData[], title: string): void {
+    const list = this.viz.listSongs(songs);
+    if (list.length) this.actions.playAll(list, 0, title);
   }
 
   // Footer "Dig up more songs" → search box (focused by the top bar)

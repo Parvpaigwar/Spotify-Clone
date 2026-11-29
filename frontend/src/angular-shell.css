@@ -7,12 +7,18 @@
 @import "./browse.css";
 /* Now Playing sizes, queue view, device picker, shuffle / repeat (now-playing/*) */
 @import "./now-playing.css";
+/* Now Playing visualizer: the Visualizer tab + the song page hero (now-playing/visualizer/*) */
+@import "./visualizer.css";
 @import "./playlists.css";
 /* Playlist covers + the cover picker (browse/cover-picker.component.ts) */
 @import "./covers.css";
 @import "./mobile.css";
 /* Phone home (≤768px): speed dial, list carousels, medium cards, community card (browse/m-home/*) */
 @import "./mobile-home.css";
+/* Home visuals, phone + desktop: cover flow, bone chart, song cloud, graveyard, song menu (browse/home-viz/*) */
+@import "./home-viz.css";
+/* Bone Beats: the rhythm game page + its Home tile + the Now Playing button (games/bone-beats/*) */
+@import "./bone-beats.css";
 @import "./auth.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */

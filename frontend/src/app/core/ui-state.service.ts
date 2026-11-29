@@ -30,7 +30,9 @@ export class UiStateService {
    *  expanded sheet). Persisted in PreferencesService `nowPlayingSize` by NowViewService. */
   readonly nowPlayingSize = signal<'half' | 'full'>('half');
   /** Which pane the full view shows where lyrics and queue share one slot (narrow screens, phone sheet). */
-  readonly nowTab = signal<'lyrics' | 'queue' | 'song'>('lyrics'); // 'song' = song details (phone sheet)
+  readonly nowTab = signal<'lyrics' | 'queue' | 'song' | 'viz'>('lyrics'); // 'song' = song details (phone sheet), 'viz' = the visualizer
+  /** Song page (desktop full size): the visualizer as the full-bleed hero instead of the cover (toggle on the cover). */
+  readonly vizHero = signal(false);
 
   /** Playback modes (PreferencesService `playback`, kept in sync by PlaybackModeService). */
   readonly shuffle = signal(false);

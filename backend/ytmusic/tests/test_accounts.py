@@ -302,3 +302,66 @@ class AdminFlagTests(TestCase):
         u.is_staff = True
         u.save()
         self.assertTrue(user_json(u)["isAdmin"])
+
+
+@override_settings(ALLOW_GUEST=True)
+class AvatarTests(TestCase):
+    """Profile pictures (POST auth/avatar): validated exactly like playlist covers (skull path or data URL <= 400 KB)."""
+
+    PNG = "data:image/png;base64," + __import__("base64").b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 64).decode()
+    SKULL = "/theme/pins/vinyl-skull.webp"
+
+    def signup(self, username):
+        r = post(self.client, "/api/v1/auth/signup", {"username": username, "password": PASSWORD})
+        self.assertEqual(r.status_code, 201)
+        self.assertIsNone(r.json()["user"]["avatar"])
+        return r.json()["token"]
+
+    def set(self, value, token=None):
+        return post(self.client, "/api/v1/auth/avatar", {"avatar": value}, token)
+
+    def test_skull_data_url_and_clear(self):
+        t = self.signup("bones")
+        r = self.set(self.SKULL, t)
+        self.assertEqual((r.status_code, r.json()["user"]["avatar"]), (200, self.SKULL))
+        self.assertEqual(get(self.client, "/api/v1/auth/me", t).json()["user"]["avatar"], self.SKULL)
+        r = self.set(self.PNG, t)
+        self.assertEqual((r.status_code, r.json()["user"]["avatar"]), (200, self.PNG))
+        login = post(self.client, "/api/v1/auth/login", {"username": "bones", "password": PASSWORD}).json()
+        self.assertEqual(login["user"]["avatar"], self.PNG)
+        r = self.set(None, t)
+        self.assertEqual((r.status_code, r.json()["user"]["avatar"]), (200, None))
+        self.assertIsNone(get(self.client, "/api/v1/auth/me", t).json()["user"]["avatar"])
+
+    def test_invalid_values(self):
+        import base64
+
+        t = self.signup("bones")
+        self.set(self.SKULL, t)
+        for bad in ["/theme/pins/nope.webp", "/etc/passwd", "https://example.com/a.png",
+                    "data:image/svg+xml;base64,PHN2Zz4=", "data:image/jpeg;base64,!!!notbase64",
+                    "data:image/jpeg;base64," + base64.b64encode(b"not a jpeg").decode(), 42]:
+            r = self.set(bad, t)
+            self.assertEqual((r.status_code, r.json()["error"]["code"]), (400, "BAD_REQUEST"), bad)
+        big = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + b"\0" * (400 * 1024)).decode()
+        r = self.set(big, t)
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (413, "PAYLOAD_TOO_LARGE"))
+        r = post(self.client, "/api/v1/auth/avatar", {}, t)
+        self.assertEqual(r.status_code, 400)
+        # nothing invalid was stored
+        self.assertEqual(get(self.client, "/api/v1/auth/me", t).json()["user"]["avatar"], self.SKULL)
+
+    def test_guest_cannot_and_users_are_isolated(self):
+        r = self.set(self.SKULL)  # no token = the shared guest user
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (403, "LOGIN_REQUIRED"))
+        a, b = self.signup("alpha"), self.signup("beta")
+        self.set(self.SKULL, a)
+        self.assertIsNone(get(self.client, "/api/v1/auth/me", b).json()["user"]["avatar"])
+        self.set(self.PNG, b)
+        self.assertEqual(get(self.client, "/api/v1/auth/me", a).json()["user"]["avatar"], self.SKULL)
+        r = self.set(self.SKULL, "not-a-token")
+        self.assertEqual(r.status_code, 401)
+
+    @override_settings(ALLOW_GUEST=False)
+    def test_no_login_without_guest_mode(self):
+        self.assertEqual(self.set(self.SKULL).status_code, 401)

@@ -372,6 +372,22 @@ class ResumePreferenceTests(TestCase):
         self.assertEqual(self.client.get(f"{API}/me/preferences").json()["preferences"]["resume"]["time"], 83.5)
 
 
+@override_settings(ALLOW_GUEST=True)
+class BoneBeatsPreferenceTests(TestCase):
+    """Bone Beats (the rhythm game) keeps the best score per song in the "boneBeats" preference key."""
+
+    def test_bone_beats_key_round_trip_and_merge(self):
+        first = {"boneBeats": {"yt:abcdefghijk": {"best": 41200, "acc": 93.4, "at": 1}}}
+        r = self.client.patch(f"{API}/me/preferences", json.dumps(first), content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        # the whole key is replaced on each PATCH (the client sends its merged map)
+        both = {"boneBeats": {**first["boneBeats"], "src:3": {"best": 9000, "acc": 71.0, "at": 2}}}
+        self.client.patch(f"{API}/me/preferences", json.dumps(both), content_type="application/json")
+        prefs = self.client.get(f"{API}/me/preferences").json()["preferences"]
+        self.assertEqual(prefs["boneBeats"]["yt:abcdefghijk"]["best"], 41200)
+        self.assertEqual(prefs["boneBeats"]["src:3"]["acc"], 71.0)
+
+
 class SpotifyLinkTests(TestCase):
     """Spotify links (public playlist / album / track) read from the embed page; no network in tests."""
 

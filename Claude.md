@@ -168,6 +168,12 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   `LocalPlaylist.image`, `common/skulls.py`, `library_service.clean_image`): optional cover = an uploaded picture
   (cropped to 400×400 JPEG in the browser, stored as a data URL ≤ 400 KB) or one of the 25 skull images; none
   chosen → a random skull assigned at creation. Click the cover on your playlist page / "Choose cover" in create forms.
+- Profile pictures (2026-11-29): `accounts.User.avatar` (migration 0003), `POST auth/avatar {avatar|null}` validated
+  by the same `clean_image` (guest → 403 LOGIN_REQUIRED); `avatar` in every user JSON. Frontend: `ui/avatar.component.ts`
+  (`span.App__figure[app-avatar]`: picture or the initial; top bar `.App__user` + gear menu header row),
+  `browse/profile-picture.component.ts` (Settings → Your Marrow account: "Change picture" opens the cover picker in
+  `mode="avatar"`: round preview, Remove), `AccountService.avatar/setAvatar`. Logged out / guest → localStorage
+  `marrowAvatarLS` only ("Log in to keep it on every device"). CSS at the end of `src/covers.css`. Test: `test/avatar.mjs`.
 - Now Playing (`now-playing/now-view.service.ts`, `song-details.*`, `queue.component.ts`, `device-picker.component.ts`,
   `playback/playback-mode.service.ts`, `src/now-playing.css`): two sizes (header icons, preference `nowPlayingSize`):
   side panel (Lyrics | Queue switch, ">" chevron hides it; the player bar's button brings it back) and the big
@@ -191,6 +197,30 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   climbing over the card edge; art in `public/theme/browse/` = public-domain / CC0 / CC BY 4.0 prints (Posada
   calaveras, Wellcome Collection etchings, recoloured bone-white on purple; sources + licences in
   `public/theme/browse/CREDITS.md` — keep it updated when adding art; only reuse-licensed images).
+- Phone home (≤768px; `browse/m-home/*`, `src/mobile-home.css`): the user-approved "4280" version (commit b3dc1b8):
+  → chip + All / Music / Podcasts + mood chips, compact greeting, "YOUR BONES · Speed dial" 3×3 grid (unchanged),
+  Bone Lounge strip, 4-row list carousels, medium cards, "Dug up for you" community card, Browse banner, ⋮ on every
+  song. The later ribcage / cassette / vinyl-crate / headstone-row redesign was rejected ("that is shit") and removed.
+- Home visuals v3 (2026-11-29, phone AND desktop, `browse/home-viz/*`, `src/home-viz.css`): a few sections get their
+  own look, the rest stays rows/cards. Which section gets which: `home-viz.service.ts` — 1st song row = cover flow
+  (CSS scroll-driven 3D turn, `animation-timeline: view(inline)`, flat fallback), 4th song row = bone chart (top 10
+  as equalizer bars by rank), after the 7th online row = graveyard "Back from the grave" (old plays that are in no
+  row, ≥ 3, headstones in a CSS night scene; stones are NOT autoplay markers), after the 9th online row = "Dig
+  through time" (`time-dial.component.ts`, from a reel the user sent: one canvas, record grooves pre-rendered
+  offscreen, a jagged dark eclipse, centre disc year counter 2020 → 1950; drag / ‹ › = ⅓ turn per decade, settles
+  on a decade; its songs (search "<decade>s hindi songs", both modes) orbit as glowing mini covers, tap = play,
+  "Play this decade"; rAF only while dragging/settling and on screen, DPR ≤ 2), Marrow's 2nd own row = song cloud
+  (≤ 24 covers, size = taste + recency + liked). Shared caption ▶ / ⋮; ⋮ menu = `song-menu.component.ts` (both
+  homes). Perf rules: transform/opacity only, loops only under `.is-live` (IntersectionObserver), reduced-motion
+  off, scroll listeners outside Angular's zone, `content-visibility:auto` on desktop rows only (slower on the phone
+  home). Measure: `test/home-perf.mjs` (PROFILE=1 shows what triggers change detection). Found 2026-11-29: the
+  document `load`/`error` capture listener of `core/image-fallback.ts` ran inside Angular's zone, so every cover
+  that loaded while scrolling ran change detection for the whole app; it is installed outside the zone now (app.ts).
+- ONE UI for both modes (user rule 2026-11-29): Web and App mode render the same home sections in the same order;
+  only the data source differs (`online-rows.service.ts loadOnlineRows`: Quick picks · Dig into these · Bollywood ·
+  Punjabi · Arijit · Hip-Hop · New releases · Lo-fi · EDM · Pop; app = catalog Home feed / searches, web = iTunes;
+  web album cards `itunes-album:<id>` play the album since the website has no album pages). Podcast rows are the
+  same in both (web fills "shows" rows with episodes). `test/mobile-home.mjs` compares the section lists.
 - Back button (`.ytm-back`) sits above page heroes (z-index): the playlist hero used to swallow its clicks.
 - Covers: `core/image-fallback.ts` (one capture listener for every <img>): a failing cover is retried once at another
   size, then shows the skeleton record (`img.is-cover-fallback`). Image servers sometimes refuse bursts (big playlists).
@@ -228,6 +258,67 @@ playlist-link + Spotify import, per-user isolation, log out; leaves an `e2e_*` u
 (device engine: parser parity with the Python parsers on every fixture + live checks), backend
 `venv/bin/python manage.py test` (80). Results 2026-11-28 (both with and without the proxy): modes 15/15, ytmusic 25/25, accounts-import 8/8,
 device 30/30, backend 80/80.
+
+## UI rule: ONE UI for Web and App mode (user decision 2026-11-29)
+Web and App mode must look the same: same pages, sections, layouts and visual formats. Only the FUNCTIONALITY
+(data source: iTunes + video API vs on-device YouTube Music) differs. Never hide a section or switch layout on
+`isWeb`; fill it from the mode's own source (iTunes has albums / artists / new releases too) or Marrow's own rows.
+(Older notes above that say "web mode: hidden / no …" describe the state before this rule; fix them when touched.)
+
+## Smooth animations rule
+Anything that moves continuously (ride lane, lyrics, visualizers) runs in requestAnimationFrame OUTSIDE Angular
+(NgZone.runOutsideAngular), reads the exact time each frame (PlayerService.getPlaybackTime), and animates only
+transform / opacity / clip-path. The player's timeupdate / video poll also run outside Angular (their listeners
+touch the DOM or signals directly), so they don't trigger app-wide change detection 4×/s.
+
+## Now Playing visualizer (2026-11-29)
+`now-playing/visualizer/*`, `core/audio-analysis.service.ts` (+ `audio-analysis-track.ts`, `audio-route.ts`),
+`src/visualizer.css`, `test/visualizer.mjs`. A "Visualizer" tab next to Lyrics / Queue, and a full-bleed hero on the
+song page: groove rings (pre-rendered), a dark radial spectrum sweep, the cover disc with a countdown, queue songs
+orbiting (tap to jump), beat ripples. Sound sources: Marrow's own / Cloudinary / iTunes previews = live AnalyserNode
+(the player gets crossOrigin='anonymous' for those CORS hosts; routed only after the visualizer is first opened);
+app-mode catalog songs = the same URL fetched separately in 1 MB ranges (googlevideo throttles unranged reads to ~play
+speed), decoded + analysed in a Worker (56 bands × 30 fps, onset + beats), cached for 6 songs, never touching the
+playing element; web mode (video player) = a seeded synthetic reaction. The service API (`acquire()` → frame(),
+beats(), tempo(), release()) is shared with games. Untested on a real phone: the native fetch path and screen-off
+playback after routing.
+
+## Bone Beats rhythm game (built 2026-11-29)
+`games/bone-beats/*` (`bone-beats.component.ts` page + loop, `-engine.ts` chart / judging / score, `-renderer.ts`
+canvas, `.service.ts` open / settings / best scores, `-tile.component.ts` Home tile), `src/bone-beats.css`,
+`test/bone-beats.mjs`. View kind `'bone-beats'` (ytm-view). Entry points: Home tile (desktop after the Bone Lounge,
+phone after the Browse banner), gear menu row `#boneBeatsMenuRow`, Now Playing header bone icon `.App__now-game` +
+song ⋮ menu (`BoneBeatsService.open()` collapses the phone sheet / song page, never pauses).
+- From a reel the user sent: comets (bone-white heads, mood-colour tails) spiral in on the song's beats
+  (`AudioAnalysisService.beats()`; live = re-charted every 0.5 s beyond the comets' lead) to the disc's ring; tap /
+  click / Space / F J D K / ← →. ±60 ms Perfect, ±120 Good, ±250 Miss, untapped = Miss; 300 / 100 × combo (up to
+  2.5×). Centre counter = bones (notes) left. Easy = every 2nd beat, Normal = beats, Hard = + strong onsets
+  (precomputed: onset strength read ahead; live / synthetic: off-beats). Background = the visualizer's VizRenderer
+  used as is (hits fire its glow + ripple + dust). Results = star ring (accuracy arc), Dig again (song from 0),
+  Next song. Seeks / hidden page skip notes (not missed); seeking back restarts the round.
+- The game only reads playback (`getPlaybackTime` smoothed per frame; inputs timed by `event.timeStamp`); it changes
+  playback only via its own Play / Dig again / Next buttons. Audio delay setting −150…+150 ms (`boneBeatsOffsetLS`)
+  + tap-to-calibrate (median of 8 taps vs the beat grid). Difficulty `boneBeatsDiffLS`.
+- Best per song: device `boneBeatsLS` + preference key `boneBeats` {songKey: {best, acc, at}} (≤ 150 songs; backend
+  ALLOWED_KEYS has it). Saved only when the round reached the song's end.
+- Measured (test/bone-beats.mjs, headless): 60 fps everywhere, draw p95 0.6 ms desktop / 2.2 ms phone at 4× CPU
+  throttle, input handled < 3 ms, input → feedback frame median ≈ 7 ms.
+
+## Theme art workflow (any feature that needs images: follow this)
+Marrow's art = skeletons / skulls WITH MUSIC (headphones, records, cassettes, instruments, dancing), cut out (no
+background) and in the bone duotone (bone-white on deep purple) or the pins' own colours. Full how-to + tools in
+`scripts/theme-art/README.md`:
+1. Find only reusable images: public domain / CC0 / CC BY(-SA). Wikimedia Commons (`scripts/theme-art/commons-search.sh
+   "posada calavera music"` lists only reusable files), The Met open access (`met-search.sh`), Wellcome Collection,
+   Rijksmuseum, openclipart. Great fits: José Guadalupe Posada calaveras, danse macabre / Holbein, Wellcome skeleton
+   etchings. Never Pinterest/stock scraping or unknown licences (`public/theme/pins/` is the one exception: the user
+   had the artists' permission). Download into the scratchpad, not the repo.
+2. Remove the background + recolour with macOS Vision: `swiftc -O scripts/theme-art/bone.swift -o <scratch>/bone`, then
+   `bone cut in.jpg out.png --mode duo --maxw 360` (`--crop`, `--inst largest`, `--mode ink|keep`, `bone sheet` for
+   contact sheets). No installs needed (Swift + Vision ship with macOS).
+3. `cwebp -q 82` → ~360 px, < ~80 KB, into `public/theme/<feature>/`.
+4. Credit every file in that folder's `CREDITS.md` (source URL, author, licence, changes).
+Agents briefed on UI work must be told to use this flow for any new image.
 
 # Project overview
 

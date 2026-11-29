@@ -184,3 +184,30 @@ button.pl-cover--edit:focus-visible .pl-cover-edit { opacity: 1; }
   .cover-picker-actions { justify-content: center; }
   .cover-picker-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 }
+
+/* ---------- profile pictures (ui/avatar.component.ts, browse/profile-picture.component.ts) ----------
+   The same picker in mode="avatar" (round preview + Remove); the picture sits in the round .App__figure of the
+   top bar, the gear menu and Settings: skull art on Marrow's dark gradient, photos fill the circle. */
+.mw-avatar { overflow: hidden; }
+.mw-avatar.has-pic { background: #0d0714; }
+.mw-avatar-pic { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.mw-avatar-pic img { display: block; }
+.cover-picker.is-avatar .cover-picker-preview,
+.cover-picker.is-avatar .cover-picker-skull { border-radius: 50%; }
+.cover-picker-hint { margin-top: 8px; font-size: 13px; color: var(--text-sub); }
+.cover-picker-hint::before { content: "\f023"; font-family: "Font Awesome 6 Free"; font-weight: 900; margin-right: 6px; }
+.cover-picker-remove { color: #ff9d9d; }
+
+.mw-menu-profile > span { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-weight: 700; }
+.mw-menu-profile .App__figure { width: 28px; height: 28px; flex: none; font-size: 13px; }
+
+.mw-profile-pic { display: flex; align-items: center; gap: 18px; margin: 4px 0 18px; }
+.mw-profile-pic-btn { flex: none; border-radius: 50%; transition: transform 0.15s; }
+.mw-profile-pic-btn:hover { transform: scale(1.04); }
+.mw-profile-pic-btn:focus-visible { outline: 2px solid var(--ytm-accent, #b98cff); outline-offset: 3px; }
+.mw-profile-pic-figure.App__figure { width: 96px; height: 96px; font-size: 40px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55); }
+.mw-profile-pic-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+@media (max-width: 768px) {
+  .mw-profile-pic { gap: 14px; }
+  .mw-profile-pic-figure.App__figure { width: 76px; height: 76px; font-size: 32px; }
+}

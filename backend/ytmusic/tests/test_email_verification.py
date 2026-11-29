@@ -47,7 +47,7 @@ class EmailVerificationTests(TestCase):
         self.assertIn("Dig up your bones", m.body)
         self.assertIn("http://front.test/?verify=", m.body)
         self.assertEqual(m.alternatives[0][1], "text/html")
-        self.assertEqual(self.me(token), {"id": user.id, "username": "bones", "email": "bones@example.com", "emailVerified": False, "isAdmin": False})
+        self.assertEqual(self.me(token), {"id": user.id, "username": "bones", "email": "bones@example.com", "emailVerified": False, "isAdmin": False, "avatar": None})
         self.assertFalse(LocalPlaylist.objects.filter(user=user).exists())
 
         r = self.verify(self.token_from_last_mail())

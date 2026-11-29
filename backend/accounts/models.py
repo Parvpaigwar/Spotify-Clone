@@ -34,6 +34,9 @@ class User(AbstractUser):
     # when the email changes. `starter_playlists_at`: when the 3 bone starter playlists were given (once, ever).
     email_verified_at = models.DateTimeField(null=True, blank=True)
     starter_playlists_at = models.DateTimeField(null=True, blank=True)
+    # Profile picture (services/auth_service.set_avatar): "" = none (the frontend shows the initial), a skull path
+    # from common/skulls.py, or an uploaded JPEG/PNG/WebP data URL <= 400 KB. Validated like playlist covers.
+    avatar = models.TextField(blank=True, default="")
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]

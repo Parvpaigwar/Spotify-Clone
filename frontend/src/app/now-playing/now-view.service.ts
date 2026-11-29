@@ -10,7 +10,7 @@ import { PlayerService } from '../playback/player.service';
 import { ViewService } from '../browse/view.service';
 
 export type NowSize = 'half' | 'full';
-export type NowTab = 'lyrics' | 'queue' | 'song';
+export type NowTab = 'lyrics' | 'queue' | 'song' | 'viz';
 
 @Injectable({ providedIn: 'root' })
 export class NowViewService {

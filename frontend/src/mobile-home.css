@@ -528,22 +528,7 @@
     font-size: 13px;
   }
 
-  /* ---------- ⋮ menu ---------- */
-  .m-menu.pl-menu {
-    width: 232px;
-    z-index: 75;
-    background: #1c1027;
-  }
-  .m-menu-song {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 8px 8px;
-    margin-bottom: 4px;
-    border-bottom: 1px solid #3a2156;
-  }
-  .m-menu-song img { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; }
-  .m-menu > button { min-height: 42px; font-size: 14px; }
+  /* ---------- ⋮ menu: global now, src/home-viz.css (the desktop visuals use it too) ---------- */
 
   /* ---------- footer ---------- */
   .m-bottom.App__bottom { margin: 18px 14px 0; padding: 12px 0 0; gap: 10px; }
