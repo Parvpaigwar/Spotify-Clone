@@ -29,7 +29,9 @@ class EmailVerificationTests(TestCase):
         return r.json()["token"], get_user_model().objects.get(username=username)
 
     def token_from_last_mail(self) -> str:
-        return TOKEN_RE.search(mail.outbox[-1].body).group(1)
+        # the newest VERIFICATION email (a welcome email may have arrived after it)
+        m = next(m for m in reversed(mail.outbox) if TOKEN_RE.search(m.body))
+        return TOKEN_RE.search(m.body).group(1)
 
     def me(self, token):
         return get(self.client, "/api/v1/auth/me", token).json()["user"]
@@ -53,6 +55,16 @@ class EmailVerificationTests(TestCase):
         self.assertTrue(r.json()["user"]["emailVerified"])
         self.assertEqual([p["title"] for p in r.json()["starterPlaylists"]], ["Graveyard Shift", "Bone Lounge", "Skeleton Party"])
         self.assertTrue(self.me(token)["emailVerified"])
+
+        # the themed emails: verification HTML has the Marrow art, and a welcome email follows the first verification
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertIn("/email/logo.png", html)
+        self.assertIn("/email/hero-skeleton.png", html)
+        for title in ("Graveyard Shift", "Bone Lounge", "Skeleton Party"):
+            self.assertIn(title, html)
+        welcome = [m for m in mail.outbox if m.subject.startswith("Welcome to the crypt")]
+        self.assertEqual(len(welcome), 1)
+        self.assertIn("http://front.test", welcome[0].body)
 
         lists = get(self.client, "/api/v1/library/playlists", token).json()
         lists = lists.get("playlists", lists) if isinstance(lists, dict) else lists

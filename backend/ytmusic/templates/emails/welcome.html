@@ -1,0 +1,22 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<tr><td align="center" style="padding:18px 0 0 0;background:#140a26;background-image:radial-gradient(circle at 50% 70%,#4b2390 0%,#140a26 62%);">
+  <img class="m-hero-img" src="{{ assets }}/email/hero-skeleton.png" width="220" alt="" style="display:block;border:0;width:220px;max-width:100%;height:auto;">
+</td></tr>
+<tr><td class="m-pad" style="padding:8px 36px 0 36px;">
+  <p style="margin:0 0 10px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:#b07cff;">You're in</p>
+  <h1 class="m-h1" style="margin:0 0 12px 0;font-family:Arial,Helvetica,sans-serif;font-size:34px;line-height:38px;font-weight:900;color:#ffffff;letter-spacing:-0.5px;">Welcome to the crypt, {{ name }}.</h1>
+  <p style="margin:0 0 18px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:25px;color:#cbbfe0;">
+    Your email is verified. Three starter playlists are already in your library: play them, rename them, and fill them with your own songs.
+  </p>
+</td></tr>
+{% include "emails/_starters.html" %}
+<tr><td class="m-pad" style="padding:0 36px 26px 36px;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+    <td align="center" bgcolor="#a46cff" style="border-radius:999px;background:#a46cff;background-image:linear-gradient(135deg,#c39bff,#9b5cff);">
+      <a href="{{ site }}" target="_blank" style="display:inline-block;padding:15px 34px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:800;color:#120720;text-decoration:none;border-radius:999px;">Open Marrow &rarr;</a>
+    </td>
+  </tr></table>
+</td></tr>
+{% endblock %}
+{% block footnote %}You got this email because you verified this address on Marrow.{% endblock %}
