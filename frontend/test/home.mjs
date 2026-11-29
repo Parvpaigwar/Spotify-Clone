@@ -73,7 +73,7 @@ const start = async (mode, token = null, extra = {}) => {
   await waitFor(`document.querySelector('.mw-local-row')`);
 };
 const localOrder = () => page.evaluate(`[...document.querySelectorAll('.mw-local-row h2')].map(h => h.textContent.trim()).join(' > ')`);
-// Home button: closes an open page (on the home page itself it would reload the page)
+// Home button: closes an open page (on the home page itself it scrolls to the top)
 const goHome = async () => {
   await page.evaluate(`(() => { const v = document.querySelector('section.ytm-view'); if (v && !v.hidden) document.querySelector('#homebutton').click(); })()`);
   await waitFor(`!!document.querySelector('.likedSongsPlaylist')?.offsetParent`, 10000);

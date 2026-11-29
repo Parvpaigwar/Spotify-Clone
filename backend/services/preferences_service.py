@@ -7,7 +7,8 @@ from django.db import transaction
 from domain.interfaces import UpstreamError
 from ytmusic.models import UserPreferences
 
-ALLOWED_KEYS = ("style", "playback", "playlistOrders", "home", "whatsNewSeenAt", "nowPlayingSize", "resume")  # resume: {id, time, at, song}
+ALLOWED_KEYS = ("style", "playback", "playlistOrders", "home", "whatsNewSeenAt", "nowPlayingSize", "resume", "boneBeats")
+# resume: {id, time, at, song}; boneBeats: {songKey: {best, acc, at}} (Bone Beats rhythm game, best score per song)
 MAX_BYTES = 64 * 1024
 
 

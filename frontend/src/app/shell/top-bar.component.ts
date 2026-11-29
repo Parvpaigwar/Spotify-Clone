@@ -9,6 +9,7 @@ import { MOODS, MoodsService } from '../now-playing/moods.service';
 import { VEHICLES } from '../now-playing/vehicles.service';
 import { AccountService } from '../core/account.service';
 import { AvatarComponent } from '../ui/avatar.component';
+import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 
 // Top bar (old index.html lines 17-66) + its wiring from main.js / search.js.
 // Host = <header class="App__top-bar">.
@@ -59,14 +60,23 @@ export class TopBarComponent {
   }
 
   // Home: closes an open page; on the home page itself it reloads (as before)
+  // Home: close any open page; on the home page itself scroll back to the top (it used to reload the page, which
+  // stopped the music).
   home(): void {
     if (this.views.current()) return this.views.home();
-    location.reload();
+    this.document.querySelector('.App__main-view')?.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   openPage(kind: ViewKind): void {
     this.settingsOpen.set(false);
     this.views.open({ kind });
+  }
+
+  private readonly boneBeats = inject(BoneBeatsService);
+  /** Gear menu → the Bone Beats rhythm game. */
+  openGame(): void {
+    this.settingsOpen.set(false);
+    this.boneBeats.open();
   }
 
   // Search as you type (after a short pause) and on Enter

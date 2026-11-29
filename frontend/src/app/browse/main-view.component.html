@@ -68,6 +68,8 @@
   </div>
   <div class="App__lounge-window"><div app-bone-lounge></div></div>
 </section>
+<!-- Bone Beats: the rhythm game's one Home entry (games/bone-beats) -->
+<section app-bone-beats-tile [hidden]="chip() === 'podcasts'"></section>
 
 <!-- One online / personal row (taste, catalog Home shelves, genre rows, podcasts). A row shows under the chip of its kind. -->
 <ng-template #onlineRow let-row>

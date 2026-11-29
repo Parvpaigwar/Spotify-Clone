@@ -7,6 +7,7 @@
 //   home           { ... }                                      — home page options
 //   whatsNewSeenAt number (ms)                                  — last time the bell's page was opened
 //   nowPlayingSize 'half' | 'full'
+//   boneBeats      { [songKey: string]: { best, acc, at } }    — Bone Beats best score per song (games/bone-beats)
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { AccountService } from './account.service';
 import { YtMusicApi } from './ytmusic';
@@ -18,6 +19,7 @@ export interface Preferences {
   home?: Record<string, unknown>;
   whatsNewSeenAt?: number;
   nowPlayingSize?: 'half' | 'full';
+  boneBeats?: Record<string, { best: number; acc: number; at: number }>;
   [key: string]: unknown;
 }
 

@@ -20,6 +20,7 @@ import { VisualizerComponent } from './visualizer/visualizer.component';
 import { SongDetailsService } from './song-details.service';
 import { SongData } from '../core/models';
 import { videoIdOf } from '../core/ytmusic';
+import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 
 // Now Playing panel: the video (web mode) or cover + spinning record, song info (artist / album link to their pages), where it plays from,
 // the ride pill, Up next (radio / album / playlist queue) and the lyrics.
@@ -64,6 +65,8 @@ import { videoIdOf } from '../core/ytmusic';
       <b>{{ ui.nowSong()?.songName }}</b>
     </div>
     <div class="App__now-head-tools">
+      <!-- Bone Beats: the rhythm game to this song (games/bone-beats) -->
+      <button type="button" class="App__now-game" aria-label="Play Bone Beats to this song" title="Bone Beats: play to this song" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i></button>
       <!-- Size: side panel | song page (NowViewService, saved in preferences) -->
       <div class="App__now-sizes" role="group" aria-label="Now Playing size">
         <button type="button" class="App__now-size" data-size="half" [class.is-active]="!full()" [attr.aria-pressed]="!full()" aria-label="Side panel" title="Side panel" (click)="view.setSize('half')">
@@ -134,6 +137,7 @@ import { videoIdOf } from '../core/ytmusic';
           <button type="button" role="menuitem" (click)="menuPlayNext()"><i class="fa-solid fa-list" aria-hidden="true"></i> Play next</button>
           @if (meta().artist?.view) {<button type="button" role="menuitem" (click)="openPage(meta().artist.view)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to artist</button>}
           @if (meta().albumView) {<button type="button" role="menuitem" (click)="openPage(meta().albumView)"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Go to album</button>}
+          <button type="button" role="menuitem" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i> Bone Beats</button>
           <button type="button" role="menuitem" (click)="share()"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Share · copy link' }}</button>
         </div>
       }
@@ -309,6 +313,14 @@ export class NowPanelComponent {
     if (!view) return;
     this.view.setSize('half');
     this.views.open(view);
+  }
+
+  private readonly boneBeats = inject(BoneBeatsService);
+  /** Bone Beats to this song: the game opens in the main view, so the song page makes room (side panel). */
+  protected openGame(): void {
+    this.menuOpen.set(false);
+    this.view.setSize('half');
+    this.boneBeats.open();
   }
 
   protected menuPlayNext(): void {

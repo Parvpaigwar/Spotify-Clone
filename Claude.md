@@ -244,12 +244,26 @@ playing element; web mode (video player) = a seeded synthetic reaction. The serv
 beats(), tempo(), release()) is shared with games. Untested on a real phone: the native fetch path and screen-off
 playback after routing.
 
-## Planned: "Bone Beats" rhythm game (user request 2026-11-29)
-A separate section/page (from a reel the user sent; frames in the session scratchpad `reel/`): comets fly in on the
-playing song's real beats, tap / Space when one reaches the glowing ring, hits drop the counter + flash the ring,
-combo / misses, the song's radial wave sweeps behind, a star-ring score screen at the end; the current song keeps
-playing. Same UI on web and app. Built on the shared sound-analysis service from the Now Playing visualizer
-(`frame()`, `beats()`, `source` live / precomputed / synthetic; web mode = synthetic, see the visualizer notes).
+## Bone Beats rhythm game (built 2026-11-29)
+`games/bone-beats/*` (`bone-beats.component.ts` page + loop, `-engine.ts` chart / judging / score, `-renderer.ts`
+canvas, `.service.ts` open / settings / best scores, `-tile.component.ts` Home tile), `src/bone-beats.css`,
+`test/bone-beats.mjs`. View kind `'bone-beats'` (ytm-view). Entry points: Home tile (desktop after the Bone Lounge,
+phone after the Browse banner), gear menu row `#boneBeatsMenuRow`, Now Playing header bone icon `.App__now-game` +
+song ⋮ menu (`BoneBeatsService.open()` collapses the phone sheet / song page, never pauses).
+- From a reel the user sent: comets (bone-white heads, mood-colour tails) spiral in on the song's beats
+  (`AudioAnalysisService.beats()`; live = re-charted every 0.5 s beyond the comets' lead) to the disc's ring; tap /
+  click / Space / F J D K / ← →. ±60 ms Perfect, ±120 Good, ±250 Miss, untapped = Miss; 300 / 100 × combo (up to
+  2.5×). Centre counter = bones (notes) left. Easy = every 2nd beat, Normal = beats, Hard = + strong onsets
+  (precomputed: onset strength read ahead; live / synthetic: off-beats). Background = the visualizer's VizRenderer
+  used as is (hits fire its glow + ripple + dust). Results = star ring (accuracy arc), Dig again (song from 0),
+  Next song. Seeks / hidden page skip notes (not missed); seeking back restarts the round.
+- The game only reads playback (`getPlaybackTime` smoothed per frame; inputs timed by `event.timeStamp`); it changes
+  playback only via its own Play / Dig again / Next buttons. Audio delay setting −150…+150 ms (`boneBeatsOffsetLS`)
+  + tap-to-calibrate (median of 8 taps vs the beat grid). Difficulty `boneBeatsDiffLS`.
+- Best per song: device `boneBeatsLS` + preference key `boneBeats` {songKey: {best, acc, at}} (≤ 150 songs; backend
+  ALLOWED_KEYS has it). Saved only when the round reached the song's end.
+- Measured (test/bone-beats.mjs, headless): 60 fps everywhere, draw p95 0.6 ms desktop / 2.2 ms phone at 4× CPU
+  throttle, input handled < 3 ms, input → feedback frame median ≈ 7 ms.
 
 ## Theme art workflow (any feature that needs images: follow this)
 Marrow's art = skeletons / skulls WITH MUSIC (headphones, records, cassettes, instruments, dancing), cut out (no

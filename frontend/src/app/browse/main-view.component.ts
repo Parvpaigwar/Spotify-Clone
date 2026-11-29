@@ -27,6 +27,7 @@ import { SongCloudComponent } from './home-viz/song-cloud.component';
 import { GraveyardComponent } from './home-viz/graveyard.component';
 import { TimeDialComponent } from './home-viz/time-dial.component';
 import { SongMenuComponent } from './home-viz/song-menu.component';
+import { BoneBeatsTileComponent } from '../games/bone-beats/bone-beats-tile.component';
 
 export type HomeChip = 'all' | 'music' | 'podcasts';
 
@@ -67,7 +68,7 @@ const LIKED_TILE: QuickLink = { key: 'liked', kind: 'liked', name: 'Liked Songs'
   selector: 'main[app-main-view]',
   imports: [
     SongCardComponent, EpisodeCardComponent, BoneLoungeComponent, CollectionCardComponent, YtmViewComponent, NgTemplateOutlet, MHomeComponent,
-    CoverFlowComponent, BoneChartComponent, SongCloudComponent, GraveyardComponent, SongMenuComponent, TimeDialComponent,
+    CoverFlowComponent, BoneChartComponent, SongCloudComponent, GraveyardComponent, SongMenuComponent, TimeDialComponent, BoneBeatsTileComponent,
   ],
   host: { class: 'App__main-view', '[class.is-detail]': '!!views.current()', '[class.is-phone]': 'phone()', '[attr.data-chip]': 'chip()' },
   templateUrl: './main-view.component.html',

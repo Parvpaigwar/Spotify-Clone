@@ -21,6 +21,7 @@ import { MODE, MODES, MODE_SWITCH, setMode } from '../core/mode';
 import { WhatsNewPageComponent } from './whats-new-page.component';
 import { FriendsPageComponent } from './friends-page.component';
 import { BrowsePageComponent } from './browse-page.component';
+import { BoneBeatsComponent } from '../games/bone-beats/bone-beats.component';
 import { StylePickerComponent } from '../now-playing/style-picker.component';
 import { CoverChooseComponent } from './cover-picker.component';
 import { ProfilePictureComponent } from './profile-picture.component';
@@ -42,7 +43,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view' },
-  imports: [SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, DecimalPipe, DatePipe, KeyValuePipe, NgTemplateOutlet],
+  imports: [SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, DecimalPipe, DatePipe, KeyValuePipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -192,6 +193,7 @@ export class YtmViewComponent {
         case 'whats-new':
         case 'friends':
         case 'browse':
+        case 'bone-beats':
           this.data.set({});
           break;
       }

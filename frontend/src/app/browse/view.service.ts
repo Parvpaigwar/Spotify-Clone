@@ -3,7 +3,7 @@
 // The top bar's ‹ › arrows walk this history; Home closes every page.
 import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 
-export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'research' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse';
+export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'research' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse' | 'bone-beats';
 export interface View {
   kind: ViewKind;
   id?: string | number;
