@@ -64,7 +64,9 @@ async function latestApk() {
     if (r.ok) {
       const rel = await r.json();
       const asset = (rel.assets || []).find((a) => a.name === 'marrow.apk');
-      if (asset) apk = { tag: rel.tag_name || '', size: asset.size || 0 };
+      // digest = "sha256:<hex>" (GitHub computes it for every release asset); missing → no checksum shown
+      const m = /^sha256:([0-9a-f]{64})$/i.exec(asset && asset.digest ? String(asset.digest) : '');
+      if (asset) apk = { tag: rel.tag_name || '', size: asset.size || 0, sha256: m ? m[1].toLowerCase() : '' };
     }
   } catch { apk = null; }
   try { sessionStorage.setItem(RELEASE_KEY, JSON.stringify({ at: Date.now(), apk })); } catch { /* ignore */ }
@@ -83,6 +85,32 @@ async function latestApk() {
     const label = a.querySelector('[data-apk-label]');
     if (label) label.textContent = `Download ${apk.tag}${mb}`.replace('Download  ·', 'Download ·');
   }
+  // version, size and checksum under the button (only from the API answer, never hard-coded)
+  const box = $('[data-apk-meta]');
+  if (!box) return;
+  const ver = $('[data-apk-ver]', box);
+  ver.textContent = [apk.tag, apk.size ? `${(apk.size / 1048576).toFixed(1)} MB` : ''].filter(Boolean).join(' · ');
+  const sumRow = $('[data-apk-sum]', box);
+  if (apk.sha256) {
+    $('code', sumRow).textContent = `SHA-256: ${apk.sha256.slice(0, 16)}…`;
+    $('code', sumRow).title = apk.sha256;
+    const btn = $('button', sumRow);
+    btn.addEventListener('click', async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(apk.sha256); ok = true; } catch {
+        // older browsers / no permission: select-and-copy fallback
+        const ta = Object.assign(document.createElement('textarea'), { value: apk.sha256 });
+        ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        ta.remove();
+      }
+      btn.textContent = ok ? 'Copied' : 'Copy failed';
+      btn.classList.toggle('is-done', ok);
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-done'); }, 1800);
+    });
+    sumRow.hidden = false;
+  }
+  box.hidden = false;
 })();
 
 // ---------- cursor light on tiles / cards ----------

@@ -651,3 +651,37 @@ p { margin: 0; }
   .apk.is-soon .apk__soon { gap: 8px; }
   .apk svg { width: 18px; height: 18px; }
 }
+
+/* ---------- APK version + checksum (filled from the GitHub release) ---------- */
+.apk-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 12px; font: 500 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--bone-dim); }
+.apk-meta[hidden], .apk-meta__sum[hidden] { display: none; }
+.apk-meta__sum { display: inline-flex; align-items: center; gap: 8px; }
+.apk-meta__sum code { font: inherit; color: var(--violet-2); }
+.apk-meta__sum button { appearance: none; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(195,155,255,.3); background: rgba(176,124,255,.1); color: var(--bone); font: 600 12px/1 var(--body); cursor: pointer; transition: background .2s, border-color .2s; }
+.apk-meta__sum button:hover { border-color: var(--violet-2); background: rgba(176,124,255,.2); }
+.apk-meta__sum button.is-done { border-color: #b4f07a; color: #b4f07a; }
+
+/* ---------- new-feature tiles: Bone Beats + visualizer (real screenshots) ---------- */
+.tile--beats { grid-column: span 3; }
+.tile--viz { grid-column: span 3; flex-direction: row !important; align-items: center; }
+.tile--viz > * { flex: 1 1 0; min-width: 0; }
+.tile__shot { border-radius: 16px; overflow: hidden; border: 1px solid rgba(195,155,255,.22); box-shadow: 0 24px 50px -20px rgba(0,0,0,.9), 0 0 50px -16px rgba(155,92,255,.6); background: #0b0712; }
+.tile__shot img { width: 100%; height: auto; display: block; transition: transform .8s cubic-bezier(.2,.8,.2,1); }
+.tile:hover .tile__shot img { transform: scale(1.04); }
+.tile__shot--tall { max-width: 220px; margin: 0 auto; }
+.covers__face { position: absolute; right: 6%; bottom: 0; width: 62px; height: 62px; border-radius: 50%; padding: 3px; background: var(--grad); box-shadow: 0 10px 24px -6px rgba(0,0,0,.8); z-index: 2; }
+.covers__face img { position: static; width: 100% !important; height: 100% !important; padding: 0 !important; border-radius: 50% !important; border: 2px solid #12091f !important; object-fit: cover !important; transform: none !important; background: #2a1350 !important; }
+@media (max-width: 760px) {
+  .tile--viz { flex-direction: column !important; }
+  .tile__shot--tall { max-width: 170px; }
+}
+
+/* new tiles in the 2-column grid: Bone Beats stacks its shot under the text, the visualizer sits side by side */
+.tile--beats { justify-content: flex-start; }
+.tile--beats .tile__shot { margin-top: auto; }
+.tile--covers, .tile--import, .tile--radio, .tile--ride, .tile--pocket, .tile--style { min-height: 260px; }
+@media (max-width: 760px) {
+  /* 9 feature cards: one row of dots; each dot keeps a 44px-tall target and is never narrower than 36px */
+  .dots { flex-wrap: nowrap; max-width: 100%; }
+  .dots button { flex: 0 1 44px; min-width: 36px; width: auto; }
+}
