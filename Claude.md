@@ -81,13 +81,23 @@ is project-local: `backend/fly.sh` → `backend/.tools/fly/bin/flyctl` with conf
 Postgres: supported via `DATABASE_URL` (+ uncomment `psycopg[binary]` in requirements.txt); not used yet (SQLite is
 enough for research; Fly Managed Postgres starts at $38/month).
 
-**Website on Fly (2026-11-29):** the Angular app (Web mode) runs at https://marrow.fly.dev (Fly app `marrow`; first deployed as `marrow-web`,
+**Website on Fly (2026-11-29):** the Angular app (Web mode) runs at https://marrow.fly.dev/listen (Fly app `marrow`; first deployed as `marrow-web`,
 `frontend/deploy-web/`: Caddy serving the production build, SPA fallback, auto-stop when idle; local MP3s left out
 because media comes from Cloudinary). Deploy: `cd frontend && ./scripts/deploy-web.sh` (builds with
 `MARROW_API_URL=https://marrow-bones-api.fly.dev/api/v1`, uses `backend/fly.sh`). The old vanilla site stays on
 Netlify (https://parvspotify.netlify.app), untouched. The YouTube Data API key must allow the new domain (referrers). Its quota is 10,000 units/day = ~100 new full
 songs/day (search = 100 units); when exhausted (429) web mode plays 30 s previews until midnight Pacific. Don't run
 web-mode tests against the real key; ask Google for more quota for real use.
+
+**Landing page (2026-11-29):** https://marrow.fly.dev/ = `frontend/landing/` (static index.html + landing.css +
+landing.js, no framework; Unbounded + Inter; CSS/canvas 3D skull vinyl, parallax pins, bone dust; real screenshots in
+device frames; 2 demo videos recorded from the app with CDP screencast + ffmpeg; features grid; "Two ways to listen";
+research section; `DESIGN.md`, `CREDITS.md`). The web player moved to **/listen** (Caddy in `frontend/deploy-web`:
+exactly `/` without `?verify` → landing, `/download/marrow.apk` → the APK if deployed with
+`MARROW_APK=/path ./scripts/deploy-web.sh`, else 404 → the page shows "Coming soon", everything else → the app).
+Email links: `FRONTEND_URL=https://marrow.fly.dev/listen`, images from `EMAIL_ASSET_BASE=https://marrow.fly.dev`.
+APK: not built yet (no Android SDK/Java on this Mac; the user will build it in Android Studio). Expected size
+~15–18 MB without the local MP3s (they come from Cloudinary).
 
 **No account, no music (user decision):** `shell/auth-screen.component.ts` + `src/auth.css` = full-screen Log in /
 Sign up (split skeleton art + form card; stacked on phones). `AccountService.locked` = login required (always in

@@ -1,15 +1,49 @@
-# Static Angular app: unknown paths fall back to index.html (client-side pages), hashed bundles cached for a year.
+# marrow.fly.dev: the landing page at "/", the Angular app (Web mode) at /listen and every other path.
+#   /                      → landing page (/srv/landing/index.html; its files live under /landing/…)
+#   /?verify=<token>       → the app (old verification emails linked to "/?verify="; new ones use /listen/?verify=)
+#   /download/marrow.apk   → the Android APK when deploy-web.sh copied one in, else 404 (the landing page then
+#                            shows "Coming soon")
+#   anything else          → a real file if it exists, else the app's index.html (SPA fallback; its bundles are
+#                            absolute /main-*.js etc., so serving index.html at /listen works)
+# Hashed bundles are cached for a year; HTML is always revalidated.
 :8080 {
 	root * /srv
 	encode zstd gzip
-	@hashed path_regexp \-[A-Z0-9]{8}\.(js|css)$
-	header @hashed Cache-Control "public, max-age=31536000, immutable"
-	header /index.html Cache-Control "no-cache"
+
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
-	try_files {path} /index.html
-	file_server
+	@hashed path_regexp \-[A-Z0-9]{8}\.(js|css)$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	header /index.html Cache-Control "no-cache"
+	header /landing/assets/* Cache-Control "public, max-age=604800"
+	header /landing/landing.* Cache-Control "public, max-age=600"
+
+	@apk path /download/marrow.apk
+	handle @apk {
+		@present file
+		header @present Content-Type application/vnd.android.package-archive
+		header @present Content-Disposition "attachment; filename=\"marrow.apk\""
+		header @present Cache-Control "no-cache"
+		file_server
+	}
+
+	@landing {
+		path /
+		not query verify=*
+	}
+	handle @landing {
+		header Cache-Control "no-cache"
+		rewrite * /landing/index.html
+		file_server
+	}
+
+	handle {
+		@page not file
+		header @page Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
 }

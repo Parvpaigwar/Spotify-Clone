@@ -185,3 +185,21 @@ class EmailVerificationTests(TestCase):
         self.assertFalse(self.me(token)["emailVerified"])
         r = post(self.client, "/api/v1/auth/verify/resend", token=token)
         self.assertEqual((r.status_code, r.json()["error"]["code"]), (502, "EMAIL_FAILED"))
+
+
+@override_settings(ALLOW_GUEST=False, FRONTEND_URL="https://marrow.fly.dev/listen", EMAIL_ASSET_BASE="https://marrow.fly.dev")
+class HostedLinkTests(TestCase):
+    """Production layout: "/" is the landing page, the app lives at /listen, email images stay at /email/…"""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_verify_link_opens_the_app_and_images_come_from_the_site_root(self):
+        r = post(self.client, "/api/v1/auth/signup", {"username": "lander", "password": PASSWORD, "email": "lander@example.com"})
+        self.assertEqual(r.status_code, 201)
+        m = mail.outbox[-1]
+        self.assertIn("https://marrow.fly.dev/listen/?verify=", m.body)
+        html = m.alternatives[0][0]
+        self.assertIn("https://marrow.fly.dev/listen/?verify=", html)
+        self.assertIn("https://marrow.fly.dev/email/logo.png", html)
+        self.assertNotIn("/listen/email/", html)

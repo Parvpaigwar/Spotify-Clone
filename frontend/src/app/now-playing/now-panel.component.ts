@@ -304,7 +304,7 @@ export class NowPanelComponent {
     const id = String(s.id);
     const url = videoId
       ? `https://music.youtube.com/watch?v=${videoId}`
-      : id.startsWith('itunes:') ? `https://music.apple.com/in/song/${id.slice(7)}` : location.origin;
+      : id.startsWith('itunes:') ? `https://music.apple.com/in/song/${id.slice(7)}` : `${location.origin}/listen`; // the player (the site root is the landing page)
     try {
       await navigator.clipboard.writeText(url);
       this.copied.set(true);
