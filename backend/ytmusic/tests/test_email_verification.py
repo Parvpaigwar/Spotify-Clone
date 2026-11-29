@@ -31,9 +31,11 @@ class EmailVerificationTests(TestCase):
         return r.json()["token"], get_user_model().objects.get(username=username)
 
     def token_from_last_mail(self) -> str:
-        # the newest VERIFICATION email (a welcome email may have arrived after it)
-        m = next(m for m in reversed(mail.outbox) if TOKEN_RE.search(m.body))
-        return TOKEN_RE.search(m.body).group(1)
+        # Emails carry only the 6-digit code now (user decision), but links from older emails still verify:
+        # build the same signed link for the recipient of the newest verification email.
+        m = next(m for m in reversed(mail.outbox) if m.subject.startswith("Your Marrow code"))
+        user = get_user_model().objects.get(email__iexact=m.to[0])
+        return email_verification.make_token(user)
 
     def me(self, token):
         return get(self.client, "/api/v1/auth/me", token).json()["user"]
@@ -47,7 +49,7 @@ class EmailVerificationTests(TestCase):
         m = mail.outbox[0]
         self.assertEqual(m.to, ["bones@example.com"])
         self.assertIn("Dig up your bones", m.body)
-        self.assertIn("http://front.test/?verify=", m.body)
+        self.assertNotIn("?verify=", m.body)  # code only, no link
         self.assertEqual(m.alternatives[0][1], "text/html")
         self.assertEqual(self.me(token), {"id": user.id, "username": "bones", "email": "bones@example.com", "emailVerified": False, "isAdmin": False, "avatar": None})
         self.assertFalse(LocalPlaylist.objects.filter(user=user).exists())
@@ -200,9 +202,10 @@ class HostedLinkTests(TestCase):
         r = post(self.client, "/api/v1/auth/signup", {"username": "lander", "password": PASSWORD, "email": "lander@example.com"})
         self.assertEqual(r.status_code, 201)
         m = mail.outbox[-1]
-        self.assertIn("https://marrow.fly.dev/listen/?verify=", m.body)
+        self.assertNotIn("?verify=", m.body)  # code only, no link
         html = m.alternatives[0][0]
-        self.assertIn("https://marrow.fly.dev/listen/?verify=", html)
+        self.assertNotIn("?verify=", html)
+        self.assertEqual(email_verification.link("t"), "https://marrow.fly.dev/listen/?verify=t")  # old links' target
         self.assertIn("https://marrow.fly.dev/email/logo.png", html)
         self.assertNotIn("/listen/email/", html)
 
@@ -244,7 +247,7 @@ class EmailCodeTests(TestCase):
         self.assertIn(f">{code}</td>", html)  # one plain text node: copies as the 6 digits
         self.assertIn(f"Your code is {code}", html)  # preheader
         self.assertIn("Valid for 10 minutes", html)
-        self.assertIn("http://front.test/?verify=", html)  # the link fallback
+        self.assertNotIn("?verify=", html)  # code only (user decision): no link in the email
         self.assertIn("/email/hero-skeleton.png", html)
         row = EmailCode.objects.get(user=user)
         self.assertNotIn(code, row.code_hash)
@@ -356,7 +359,7 @@ class EmailCodeTests(TestCase):
 
     def test_link_still_works_and_clears_the_code(self):
         token, user = self.signup()
-        r = post(self.client, "/api/v1/auth/verify", {"token": TOKEN_RE.search(mail.outbox[0].body).group(1)})
+        r = post(self.client, "/api/v1/auth/verify", {"token": email_verification.make_token(user)})  # an older email's link
         self.assertEqual(r.status_code, 200)
         self.assertEqual(len(r.json()["starterPlaylists"]), 3)
         self.assertFalse(EmailCode.objects.filter(user=user).exists())

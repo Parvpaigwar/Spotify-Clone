@@ -7,9 +7,6 @@ Your Marrow verification code:
 Valid for {{ minutes }} minutes. Type it in Marrow to confirm your email, and three starter playlists rise from the grave in your library:
 {% for p in starters %}  - {{ p.title }}: {{ p.vibe }}
 {% endfor %}
-Or verify with this link (works for 3 days):
-{{ url }}
-
 Didn't sign up for Marrow? Ignore this email and nothing happens.
 
 -- Marrow, music you feel in your bones (a research project)
