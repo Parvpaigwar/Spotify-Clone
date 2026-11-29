@@ -130,6 +130,8 @@ const scrubMessage = (message: string) =>
     .replace(/^the music service/, 'The music service');
 
 export class ApiError extends Error {
+  /** Extra fields of the server's error JSON (e.g. attemptsLeft for CODE_INVALID). */
+  details: Record<string, unknown> = {};
   constructor(public code: string, message: string, public status = 0) {
     super(scrubMessage(message));
   }
@@ -292,7 +294,12 @@ export class YtMusicApi {
     }
     if (res.status === 204) return null as T;
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new ApiError(data?.error?.code || 'HTTP', data?.error?.message || `Server error ${res.status}`, res.status);
+    if (!res.ok) {
+      const err = new ApiError(data?.error?.code || 'HTTP', data?.error?.message || `Server error ${res.status}`, res.status);
+      const { code: _c, message: _m, source: _s, ...details } = data?.error || {};
+      err.details = details;
+      throw err;
+    }
     return scrubNames(data) as T;
   }
 
@@ -358,11 +365,15 @@ export class YtMusicApi {
   logout = () => this.send('POST', 'auth/logout');
   me = () => this.get<{ user: MarrowUser }>('auth/me');
   setAvatar = (avatar: string | null) => this.send<{ user: MarrowUser }>('POST', 'auth/avatar', { avatar });
-  // Email verification: the link in the email opens /?verify=<token> (core/verify-email.service.ts)
+  // Email verification: the email carries a 6-digit code (shell/otp-code.component.ts) and a fallback link that
+  // opens /?verify=<token> (core/verify-email.service.ts)
   setEmail = (email: string) => this.send<{ user: MarrowUser }>('POST', 'auth/email', { email });
   resendVerification = () => this.send<{ sent: boolean; retryAfter: number }>('POST', 'auth/verify/resend');
   verifyEmail = (token: string) =>
     this.send<{ user: MarrowUser; starterPlaylists: { id: number; title: string }[] }>('POST', 'auth/verify', { token });
+  // ... or the 6-digit code from the same email (logged in; max 5 wrong tries per code, 10 minutes)
+  verifyCode = (code: string) =>
+    this.send<{ user: MarrowUser; starterPlaylists: { id: number; title: string }[] }>('POST', 'auth/verify-code', { code });
 
   // Preferences (core/preferences.service.ts): one JSON object per user; PATCH merges top-level keys
   preferences = () => this.get<{ preferences: Record<string, unknown> }>('me/preferences');

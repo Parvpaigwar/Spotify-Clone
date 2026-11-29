@@ -132,8 +132,8 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
     verifySent: {
         art: [pin("candle-turntable"), theme("walkman")],
         lines: [
-            ["A letter from the crypt", "Check {name} for the link (and the spam folder)."],
-            ["Raven dispatched", "The verification link is on its way to {name}."],
+            ["A letter from the crypt", "Check {name} for your 6-digit code (and the spam folder)."],
+            ["Raven dispatched", "A fresh code is on its way to {name}."],
         ],
     },
     error: {

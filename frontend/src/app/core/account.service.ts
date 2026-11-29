@@ -26,8 +26,12 @@ export class AccountService {
   /** No music without an account (user decision 2026-11-29): always on the live website and the app (production
    *  builds); in local development only when the server refuses guests (ALLOW_GUEST off). */
   readonly loginRequired = computed(() => !isDevMode() || this.config()?.allowGuest === false);
-  /** The Log in / Sign up screen covers the app (shell/auth-screen.component.ts). */
-  readonly locked = computed(() => this.loginRequired() && !this.hasSession());
+  /** Just signed up with an email: the address the code went to, so the "Check your inbox" step shows (on the
+   *  Log in screen, and on the Settings form in local dev). Cleared by verifying or "Skip for now". Memory only:
+   *  a reload enters the app unverified (Settings still has "Enter code"). */
+  readonly otpPending = signal<string | null>(null);
+  /** The Log in / Sign up screen covers the app (shell/auth-screen.component.ts), also during the code step. */
+  readonly locked = computed(() => this.loginRequired() && (!this.hasSession() || !!this.otpPending()));
 
   constructor() {
     this.api.config().then((c) => this.config.set(c)).catch(() => {});
@@ -52,7 +56,14 @@ export class AccountService {
   }
 
   async signup(username: string, password: string, email?: string): Promise<void> {
-    this.done(await this.api.signup(username.trim(), password, email?.trim()));
+    const res = await this.api.signup(username.trim(), password, email?.trim());
+    this.otpPending.set(res.user.email && !res.user.emailVerified ? res.user.email : null);
+    this.done(res);
+  }
+
+  /** Leave the code step (verified, or "Skip for now": the app opens unverified). */
+  finishOtp(): void {
+    this.otpPending.set(null);
   }
 
   async login(username: string, password: string): Promise<void> {
@@ -70,6 +81,7 @@ export class AccountService {
   async setEmail(email: string): Promise<void> {
     const { user } = await this.api.setEmail(email.trim());
     this.user.set(user);
+    if (this.otpPending()) this.otpPending.set(user.emailVerified ? null : user.email);
   }
 
   resendVerification(): Promise<{ sent: boolean; retryAfter: number }> {
@@ -81,6 +93,13 @@ export class AccountService {
     const res = await this.api.verifyEmail(token);
     if (this.user()?.id === res.user.id) this.user.set(res.user);
     else await this.refresh().catch(() => {});
+    return res;
+  }
+
+  /** The 6-digit code from the email (logged in). Same answer as verifyEmail; the user is updated. */
+  async verifyCode(code: string): Promise<{ user: MarrowUser; starterPlaylists: { id: number; title: string }[] }> {
+    const res = await this.api.verifyCode(code);
+    this.user.set(res.user);
     return res;
   }
 
@@ -110,6 +129,7 @@ export class AccountService {
     await this.api.logout().catch(() => {}); // the token is forgotten here either way
     authToken.set(null);
     this.user.set(null);
+    this.otpPending.set(null);
     this.hasSession.set(false);
     this.changes.update((n) => n + 1);
     setAdmin(false);

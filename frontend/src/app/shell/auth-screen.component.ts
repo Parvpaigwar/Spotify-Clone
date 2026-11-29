@@ -2,14 +2,28 @@
 // (AccountService.locked: always on the live website and in the app; in local dev only when the server refuses
 // guests). No music plays behind it (PlaySongService checks the same flag). Marrow's look: deep purple, the
 // skeleton with headphones, bone details; a split screen on desktop, stacked on phones.
+// Right after signing up with an email the card turns into the "Check your inbox" step (AccountService.otpPending):
+// the 6-digit code (otp-code.component.ts), "Change email" and "Skip for now" (enters the app unverified).
 import { Component, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { AccountService } from '../core/account.service';
 import { ApiError } from '../core/ytmusic';
+import { LibraryActionsService } from '../browse/library-actions.service';
+import { ToastService } from '../ui/toast.service';
+import { OtpCodeComponent, OtpVerified } from './otp-code.component';
+
+/** "parvpaigwar@gmail.com" -> "pa•••••••@gmail.com" */
+export function maskEmail(email: string): string {
+  const [local, domain] = String(email || '').split('@');
+  if (!domain) return email;
+  const keep = local.length <= 2 ? 1 : 2;
+  return `${local.slice(0, keep)}${'•'.repeat(Math.max(3, Math.min(8, local.length - keep)))}@${domain}`;
+}
 
 type Tab = 'login' | 'signup';
 
 @Component({
   selector: 'section[app-auth-screen]',
+  imports: [OtpCodeComponent],
   host: { class: 'auth', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'authTitle' },
   template: `
     <div class="auth-art" aria-hidden="true">
@@ -32,6 +46,39 @@ type Tab = 'login' | 'signup';
           <span>Marrow</span>
         </div>
 
+        @if (account.otpPending(); as sentTo) {
+          <!-- step 2 after signing up: the 6-digit code from the email -->
+          <div class="auth-otp">
+            <div class="auth-otp-icon" aria-hidden="true"><i class="fa-solid fa-envelope-open-text"></i><img src="/theme/pinkskull.png" alt="" /></div>
+            <h1 id="authTitle">Check your inbox</h1>
+            <p class="auth-sub">We sent a 6-digit code to <b class="auth-otp-email">{{ mask(sentTo) }}</b>. Enter it to verify your email and get 3 starter playlists.</p>
+
+            @if (changing()) {
+              <form class="auth-otp-change" (submit)="changeEmail($event)" novalidate>
+                <label class="auth-field">
+                  <span>New email</span>
+                  <input #newEmail name="newEmail" type="email" autocomplete="email" placeholder="you@example.com"
+                    [value]="draft()" (input)="draft.set($any($event.target).value)" />
+                </label>
+                @if (changeError()) {<p class="auth-error" role="alert"><i class="fa-solid fa-skull"></i> {{ changeError() }}</p>}
+                <div class="auth-otp-row">
+                  <button class="auth-submit auth-submit--small" type="submit" [disabled]="busy() || !draft().trim()">
+                    @if (busy()) {<i class="fa-solid fa-circle-notch fa-spin"></i>} Send code
+                  </button>
+                  <button class="auth-ghost" type="button" (click)="changing.set(false); changeError.set(null)">Cancel</button>
+                </div>
+              </form>
+            } @else {
+              <div app-otp-code [justSent]="true" (verified)="onVerified($event)"></div>
+              @if (!justVerified()) {
+              <div class="auth-otp-links">
+                <button type="button" class="auth-ghost" id="otpChangeEmail" (click)="startChange(sentTo)"><i class="fa-solid fa-pen"></i> Change email</button>
+                <button type="button" class="auth-ghost" id="otpSkip" (click)="skip()">Skip for now <i class="fa-solid fa-arrow-right"></i></button>
+              </div>
+              }
+            }
+          </div>
+        } @else {
         <h1 id="authTitle">{{ tab() === 'login' ? 'Welcome back' : 'Dig your own grave' }}</h1>
         <p class="auth-sub">{{ tab() === 'login' ? 'Log in to keep listening.' : 'Create an account to start listening.' }}</p>
 
@@ -80,14 +127,25 @@ type Tab = 'login' | 'signup';
           @if (tab() === 'login') {New to Marrow? <button type="button" (click)="switchTab('signup')">Create an account</button>}
           @else {Already have an account? <button type="button" (click)="switchTab('login')">Log in</button>}
         </p>
+        }
       </div>
       <p class="auth-foot">A research project · music is never stored on our servers</p>
     </div>
   `,
 })
 export class AuthScreenComponent {
-  private readonly account = inject(AccountService);
+  protected readonly account = inject(AccountService);
+  private readonly actions = inject(LibraryActionsService);
+  private readonly toast = inject(ToastService);
   private readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
+  private readonly newEmail = viewChild<ElementRef<HTMLInputElement>>('newEmail');
+  protected readonly mask = maskEmail;
+
+  // the code step
+  protected readonly changing = signal(false);
+  protected readonly draft = signal('');
+  protected readonly changeError = signal<string | null>(null);
+  protected readonly justVerified = signal(false);
 
   protected readonly tab = signal<Tab>('login');
   protected readonly name = signal('');
@@ -117,6 +175,40 @@ export class AuthScreenComponent {
       else await this.account.login(this.name(), this.pass());
     } catch (e) {
       this.error.set(this.message(e as ApiError));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected onVerified({ starterPlaylists }: OtpVerified): void {
+    this.actions.refreshPlaylists();
+    this.toast.showToast(starterPlaylists.length ? 'emailVerified' : 'emailVerifiedAgain');
+    this.justVerified.set(true);
+    setTimeout(() => this.account.finishOtp(), 900); // let the "Verified" state show for a moment
+  }
+
+  protected skip(): void {
+    this.account.finishOtp();
+  }
+
+  protected startChange(current: string): void {
+    this.draft.set(current);
+    this.changeError.set(null);
+    this.changing.set(true);
+    setTimeout(() => this.newEmail()?.nativeElement.select());
+  }
+
+  protected async changeEmail(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.busy() || !this.draft().trim()) return;
+    this.busy.set(true);
+    this.changeError.set(null);
+    try {
+      await this.account.setEmail(this.draft());
+      this.changing.set(false); // a new code component starts (countdown included) for the new address
+    } catch (e) {
+      const err = e as ApiError;
+      this.changeError.set(err?.code === 'RATE_LIMITED' ? 'One code per minute: wait a moment, then try again.' : this.message(err));
     } finally {
       this.busy.set(false);
     }

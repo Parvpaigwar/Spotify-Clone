@@ -1,12 +1,16 @@
-Dig up your bones, {{ name }}.
+{% autoescape off %}Dig up your bones, {{ name }}.
 
-Confirm your email for Marrow and three starter playlists rise from the grave in your library:
+Your Marrow verification code:
+
+    {{ code }}
+
+Valid for {{ minutes }} minutes. Type it in Marrow to confirm your email, and three starter playlists rise from the grave in your library:
 {% for p in starters %}  - {{ p.title }}: {{ p.vibe }}
 {% endfor %}
-Verify my email:
+Or verify with this link (works for 3 days):
 {{ url }}
 
-The link stays alive for 3 days. Didn't sign up for Marrow? Ignore this email and nothing happens.
+Didn't sign up for Marrow? Ignore this email and nothing happens.
 
 -- Marrow, music you feel in your bones (a research project)
-{{ site }}
+{{ site }}{% endautoescape %}

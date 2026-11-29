@@ -183,12 +183,18 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
 | POST | `auth/email` | `{email}` (token) | 200 `{user}`: email set/changed, unverified again, a verification email is sent | 400 `INVALID_EMAIL`, 409 `EMAIL_TAKEN`, 429 `RATE_LIMITED`, 401 |
 | POST | `auth/verify/resend` | — (token) | 200 `{sent: true, retryAfter: 60}` | 400 `NO_EMAIL`, 409 `ALREADY_VERIFIED`, 429 `RATE_LIMITED` (1 email/minute/user, cache), 502 `EMAIL_FAILED`, 401 |
 | POST | `auth/verify` | `{token}` (no login needed) | 200 `{user, starterPlaylists: [{id, title}]}` (empty when already given) | 400 `INVALID_TOKEN` (tampered / other purpose / older email) / `TOKEN_EXPIRED` |
+| POST | `auth/verify-code` | `{code}` (token; spaces ignored) | same as `auth/verify` | 400 `CODE_INVALID` (+ `attemptsLeft`) / `CODE_EXPIRED` / `NO_CODE` / `NO_EMAIL`, 429 `TOO_MANY_ATTEMPTS` (5 wrong tries kill the code; + `attemptsLeft: 0`), 409 `ALREADY_VERIFIED`, 401 |
 
 `user` = `{id, username, email, emailVerified}` (`email` is `""` for the no-email placeholder).
 
 ### Email verification + starter playlists (`services/email_verification.py`, `services/starter_playlists.py`)
-- Signup with an email (or `auth/email`) sends "Dig up your bones: verify your Marrow email" (plain text + HTML)
-  with the link `FRONTEND_URL/?verify=<token>`; the frontend posts the token to `auth/verify` and removes it from the URL.
+- Signup with an email (or `auth/email`, or `auth/verify/resend`) sends "Your Marrow code: 482 913" (plain text +
+  HTML): a 6-digit code (`secrets.randbelow`, 10 minutes) as the hero, plus a small fallback link
+  `FRONTEND_URL/?verify=<token>` (the frontend posts the token to `auth/verify` and removes it from the URL).
+- Code: only `HMAC-SHA256(SECRET_KEY, "user id:email:code")` is stored, in `ytmusic.EmailCode` (one row per user,
+  replaced, attempts reset, on every send; a DB row rather than the locmem cache so a Fly restart keeps it). Each
+  check claims an attempt first (atomic `attempts < 5` update), so parallel guesses can't exceed 5. An email change
+  makes the old code `NO_CODE`; verifying either way deletes the row.
 - Token: `TimestampSigner(salt="marrow.accounts.verify-email")` over `{user id, email}`, 3 days. A different salt
   (purpose) or a changed email makes it invalid. `accounts.User.email_verified_at` (null = not verified; existing
   users start unverified); changing the email clears it.

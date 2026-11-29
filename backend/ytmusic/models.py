@@ -212,3 +212,15 @@ class Follow(models.Model):
 
     def __str__(self):
         return f"{self.follower_id} -> {self.followee_id}"
+
+
+class EmailCode(models.Model):
+    """The current 6-digit email verification code of a user (one row per user, replaced on every send).
+    Only an HMAC of the code is stored (services/email_verification.py); the code itself exists only in the email."""
+
+    user = models.OneToOneField(USER, on_delete=models.CASCADE, related_name="email_code")
+    email = models.CharField(max_length=254)
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)

@@ -133,6 +133,24 @@ def _verify_resend(request):
 @handle_errors
 def verify(request):
     """No login needed: the link may be opened on another device. The signed token names the user."""
-    user, created = email_verification.verify(str(_body(request).get("token") or ""))
+    return _verified(*email_verification.verify(str(_body(request).get("token") or "")))
+
+
+def _verified(user, created) -> JsonResponse:
     return JsonResponse({"user": auth_service.user_json(user),
                          "starterPlaylists": [{"id": p.id, "title": p.title} for p in created]})
+
+
+@csrf_exempt
+@require_POST
+@handle_errors
+def verify_code(request):
+    """The 6-digit code from the email, for the logged-in user (same answer as auth/verify)."""
+    if not bearer_token(request):
+        return error("AUTH_REQUIRED", "Log in to Marrow first", 401)
+    return _verify_code(request)
+
+
+@with_user
+def _verify_code(request):
+    return _verified(*email_verification.verify_code(request.marrow_user, _body(request).get("code")))
