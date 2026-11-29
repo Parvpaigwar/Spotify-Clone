@@ -238,11 +238,16 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   The yard scrolls sideways; trees / fog / fence follow slower (parallax: one passive scroll listener outside
   Angular, rAF, transform only). No ⋮ dots on stones: long-press (touch, `VizBase.pressStart`), right-click, or a ⋮
   shown only on hover / focus. Screenshots: `test/cloud-grave-shots.mjs` → `test/out/cloud-grave-v2/`.
-- Now Playing has NO tab row any more (user decision 2026-11-29): the side panel and the phone sheet always show
-  the LYRICS; the player bar's equalizer bars (`button.App__now-menu-toggle`, always visible, still when paused) open
-  a menu Lyrics / Song / Queue (count) / Visualizer → `NowViewService.pick()` (opens the panel if closed; desktop
-  Song = the song page). A new song or closing the panel / sheet resets to Lyrics; tapping the bar's song on a
-  phone opens the sheet on the lyrics. Tests click the menu (`now-playing.mjs`, `visualizer.mjs`).
+- Now Playing has NO tab row any more (user decisions 2026-11-29). Desktop side panel: always the LYRICS by default;
+  the player bar's equalizer bars (`button.App__now-menu-toggle`, always visible, still when paused) open a menu
+  Lyrics / Song / Queue (count) / Visualizer → `NowViewService.pick()` (opens the panel if closed; Song = the song
+  page); a new song or closing the panel resets to Lyrics. The big song page is unchanged. **Phone sheet = ONE
+  scrolling page** like the web song page (user: "you removed everything from the mobile song details"): header
+  (cover, title, artists, play / + / like / ⋯) → lyrics card → Recommended → artist (card, popular tracks,
+  releases / albums; `song-details.component` loads whenever the sheet is open) → queue; the visualizer is a hero at
+  the top toggled by the header button `.App__now-viz-btn`; on phones the bars just open the sheet at the top (no
+  menu). CSS at the end of `src/now-playing.css`. Tests: `now-playing.mjs` (MOBILE=1 checks the section order and
+  saves sheet-top / -middle / -bottom / -viz shots), `visualizer.mjs`.
 - ONE UI for both modes (user rule 2026-11-29): Web and App mode render the same home sections in the same order;
   only the data source differs (`online-rows.service.ts loadOnlineRows`: Quick picks · Dig into these · Bollywood ·
   Punjabi · Arijit · Hip-Hop · New releases · Lo-fi · EDM · Pop; app = catalog Home feed / searches, web = iTunes;

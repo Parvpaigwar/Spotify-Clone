@@ -37,9 +37,9 @@ for (const mode of MODES) {
     await to('.hv-cloud-row'); await sleep(900); await snap("cloud");
     await to('.hv-grave'); await sleep(1200); await snap("grave");
     await page.evaluate(`(() => { const y = document.querySelector('.hv-g-yard'); y.scrollLeft = y.scrollWidth * 0.45; })()`); await sleep(700); await snap("grave-scrolled");
-    // Now Playing: the equalizer-bars menu
+    // Now Playing: the equalizer-bars menu (desktop) / the bars open the one-page sheet (phone)
     await page.evaluate(`document.querySelector('.App__now-menu-toggle').click()`); await sleep(400); await snap("now-menu");
-    await page.evaluate(`document.querySelector('.App__now-menu-item[data-tab="queue"]').click()`); await sleep(900); await snap("now-queue");
+    if (!phone) { await page.evaluate(`document.querySelector('.App__now-menu-item[data-tab="queue"]').click()`); await sleep(900); await snap("now-queue"); }
     page.close();
   }
 }
