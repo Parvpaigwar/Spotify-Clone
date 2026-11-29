@@ -33,3 +33,6 @@ backend/venv/
 backend/db.sqlite3
 __pycache__/
 *.pyc
+
+# Local MP3s live outside the repo (../marrow-local-songs) and on Cloudinary since 2026-11-29
+public/songs/

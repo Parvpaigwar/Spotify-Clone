@@ -275,6 +275,12 @@ device 30/30, backend 80/80.
 - A full `https://` URL in `api/*.json` is always used as-is (for songs that only exist on Cloudinary).
 - `npm run upload:cloudinary` (`scripts/upload-to-cloudinary.mjs`) uploads `public/songs` + `public/images` keeping the same paths; skips files already uploaded. Keys go in `.env` (git-ignored); `.env.example` must stay blank; see `.env.example`. The API secret must never be committed or put in Netlify; only the cloud name goes in Netlify env vars.
 - User decision (2026-10-31): keep the mp3s in the repo for now; don't delete them or rewrite history.
+- **Superseded 2026-11-29 (user decision): the 31 MP3s were moved OUT of the repo** to the sibling folder
+  `../marrow-local-songs/` (checksums verified) and `public/songs/` is git-ignored. History was not rewritten (they
+  remain in old commits). Every build plays them from Cloudinary (cloud name `yw5hugio`, set in `.env`, in Netlify's
+  env and in the Fly website / app builds); all 31 verified present on Cloudinary. To re-upload or run without
+  Cloudinary, copy them back into `public/songs/` (`npm run upload:cloudinary` reads from there). The old Netlify
+  site's address is https://marrow-7.netlify.app (parvspotify.netlify.app no longer exists).
 - 2026-11-01: all 31 songs + 36 images uploaded to the user's Cloudinary; `.env` has the cloud name, so the dev server loads media from Cloudinary.
 - `saveData` overwrites `songsLS` entries on every load, so switching local ↔ Cloudinary takes effect immediately.
 
