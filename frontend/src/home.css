@@ -22,7 +22,7 @@
 .mw-dot--row { position: static; flex: none; }
 
 /* ---------- home ---------- */
-.mw-podcast-status { margin: 16px 0 24px; }
+.mw-podcast-status, .mw-online-status { margin: 16px 0 24px; }
 .mw-episode .songBadge { opacity: .85; }
 .mw-episode-save i { font-size: 13px; }
 
@@ -109,23 +109,7 @@
 .mw-person .App__figure { width: 32px; height: 32px; flex: none; text-transform: uppercase; }
 .mw-people .ytm-pill.is-active { background: var(--ytm-accent); color: #0d0714; border-color: transparent; }
 
-/* Browse tiles */
-.mw-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
-.mw-tile {
-  position: relative;
-  min-height: 52px;
-  padding: 12px 14px 12px 20px;
-  border-radius: 10px;
-  overflow: hidden;
-  background: linear-gradient(100deg, color-mix(in srgb, var(--tile, #a45bff) 24%, #1a1224), #17111f 70%);
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 700;
-  text-align: left;
-  transition: transform .15s, background-color .15s;
-}
-.mw-tile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--tile, #a45bff); }
-.mw-tile:hover { transform: translateY(-2px); }
+/* Browse tiles: see browse.css */
 
 /* ---------- Your style (Settings page) ---------- */
 .mw-style { display: grid; gap: 10px; max-width: 760px; }
@@ -183,7 +167,6 @@
   .mw-page-head { gap: 14px; }
   .mw-page-art { width: 76px; height: 76px; }
   .mw-release-list { grid-template-columns: 1fr; }
-  .mw-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mw-style-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mw-style-ride { width: 52px; }
 }

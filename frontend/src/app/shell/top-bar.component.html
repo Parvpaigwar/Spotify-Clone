@@ -3,6 +3,7 @@
     <img class="App__logo-mark" src="/icons/nocturne-logo.png" alt="" aria-hidden="true" />
     <span id="LogoBhai">Marrow</span>
   </div>
+  <!-- (Phones: the → button that opens the Your Library drawer is the first home chip since 2026-11-29, main-view) -->
   <div class="App__song-navigation">
     <button class="App__song-navigation-prev" aria-label="Go back" [disabled]="!views.canBack()" (click)="views.back()"><i class="fa-solid fa-chevron-left"></i></button>
     <button class="App__song-navigation-next" aria-label="Go forward" [disabled]="!views.canForward()" (click)="views.forward()"><i class="fa-solid fa-chevron-right"></i></button>
@@ -60,6 +61,7 @@
       <button class="App__settings-row mw-phone-only" (click)="openPage('browse')"><span><i class="fa-regular fa-folder-open" aria-hidden="true"></i> Browse genres &amp; moods</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
       <button class="App__settings-row" id="styleMenuRow" (click)="openStyle()"><span><i class="fa-solid fa-car-side" aria-hidden="true"></i> Your style</span><span class="mw-menu-value">{{ styleLabel() }} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span></button>
       <button class="App__settings-row" (click)="openPage('settings')"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i> Playback, lyrics &amp; account</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+      <button class="App__settings-row" (click)="openPage('import')"><span><i class="fa-solid fa-file-import" aria-hidden="true"></i> Import playlists</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
       <button class="App__settings-row" (click)="openPage('stats')"><span><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Listening stats</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
       <button class="App__settings-row" (click)="openPage('research')"><span><i class="fa-solid fa-flask" aria-hidden="true"></i> Research panel</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
     </div>

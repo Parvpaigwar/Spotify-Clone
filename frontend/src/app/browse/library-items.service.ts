@@ -1,10 +1,11 @@
-// Everything in "Your Library" as one list (sidebar + the full Your Library page): Marrow's built-in mixes, the
+// Everything in "Your Library" as one list (sidebar + the full Your Library page): Liked Songs, the
 // listener's playlists (server), and saved artists / albums / catalog playlists / podcast episodes (server,
 // library/saved). Filters (chips + text) and sorting (Recents / Alphabetical / Creator) live here so both places
 // agree. "Recents" = when you last opened it on this device (localStorage marrowLibRecentLS), else when saved.
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AccountService } from '../core/account.service';
 import { SavedItem, bestThumb } from '../core/ytmusic';
+import { playlistCover } from '../core/skulls';
 import { LibraryActionsService } from './library-actions.service';
 import { MIXES } from './mixes.service';
 import { View, ViewService } from './view.service';
@@ -105,17 +106,17 @@ export class LibraryItemsService {
     const me = this.account.user()?.username || 'You';
     const items: LibraryItem[] = [];
     const add = (i: Omit<LibraryItem, 'order'>) => items.push({ ...i, order: items.length });
-    for (const m of MIXES) {
-      if (m.id === 'episodes') continue; // listed with the podcasts below
-      add({ key: `mix:${m.id}`, type: 'playlist', title: m.title, meta: m.id === 'liked' ? `Playlist • ${this.actions.likedIds().size} songs` : 'Playlist • Marrow', creator: 'Marrow', image: m.image, coverClass: m.coverClass, round: false, pinned: m.id === 'liked', view: { kind: 'mix', id: m.id, title: m.title } });
-    }
+    // Only what is the listener's own (user decision 2026-11-28): Liked Songs, their playlists, what they saved.
+    // Marrow's made-for-you mixes live on Home (quick links), not here; Your Episodes shows once something is saved.
+    const liked = MIXES.find((m) => m.id === 'liked')!;
+    add({ key: 'mix:liked', type: 'playlist', title: liked.title, meta: `Playlist • ${this.actions.likedIds().size} songs`, creator: me, image: liked.image, coverClass: liked.coverClass, round: false, pinned: true, view: { kind: 'mix', id: 'liked', title: liked.title } });
     for (const pl of this.actions.playlists()) {
-      add({ key: `local-playlist:${pl.id}`, type: 'playlist', title: pl.title, meta: `Playlist • ${me} • ${pl.count} ${pl.count === 1 ? 'song' : 'songs'}`, creator: me, image: pl.thumbnail || '/theme/pins/vinyl-hands.webp', coverClass: pl.thumbnail ? '' : 'cover--pin', round: false, pinned: false, view: { kind: 'local-playlist', id: pl.id, title: pl.title } });
+      add({ key: `local-playlist:${pl.id}`, type: 'playlist', title: pl.title, meta: `Playlist • ${me} • ${pl.count} ${pl.count === 1 ? 'song' : 'songs'}`, creator: me, ...playlistCover(pl), round: false, pinned: false, view: { kind: 'local-playlist', id: pl.id, title: pl.title } });
     }
     const episodes = MIXES.find((m) => m.id === 'episodes')!;
     const savedEpisodes = this.actions.saved().filter((s) => s.kind === 'episode').length;
-    add({ key: 'mix:episodes', type: 'podcast', title: episodes.title, meta: `Episodes • ${savedEpisodes} saved`, creator: 'Marrow', image: episodes.image, coverClass: episodes.coverClass, round: false, pinned: false, view: { kind: 'mix', id: 'episodes', title: episodes.title } });
-    for (const s of this.actions.saved()) add(this.fromSaved(s));
+    if (savedEpisodes) add({ key: 'mix:episodes', type: 'podcast', title: episodes.title, meta: `Episodes • ${savedEpisodes} saved`, creator: me, image: episodes.image, coverClass: episodes.coverClass, round: false, pinned: false, view: { kind: 'mix', id: 'episodes', title: episodes.title } });
+    for (const s of this.actions.saved()) if (s.kind !== 'episode') add(this.fromSaved(s)); // episodes: via Your Episodes
     return items;
   });
 

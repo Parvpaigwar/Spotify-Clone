@@ -189,6 +189,15 @@ export class MixesService {
   private async episodes(): Promise<SongData[]> {
     const { items } = await this.api.saved('episode');
     return items.map((it) => {
+      // Saved with the card itself (home episode cards, this page's menu): use it as-is. Website episodes
+      // ("pod:<n>") have no catalog video, so rebuilding them from `track` would break them.
+      const card: SongData | undefined = it.data?.song;
+      if (card?.id && card.song) {
+        const song = { ...card, episode: true };
+        this.storage.saveSong(song);
+        return song;
+      }
+      // older saves: only the catalog track
       const track: YtTrack = it.data?.track || it.data || { videoId: it.id, title: it.title, artists: [{ name: it.subtitle || '', browseId: null }], album: null, durationS: null, thumbnails: it.thumbnails || [], videoType: 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' };
       return this.serverTrackToSong({ ...track, videoId: track.videoId || it.id, title: track.title || it.title }, { episode: true });
     });

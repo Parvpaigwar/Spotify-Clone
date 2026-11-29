@@ -1,5 +1,13 @@
-<header class="ytm-hero pl-hero" [class.pl-hero--art]="!!mix()" [style.--hero]="'url(' + cover() + ')'">
-  <span class="ytm-hero-cover cover--art pl-cover" [class]="coverClass()"><img [src]="cover()" alt="" /></span>
+<header class="ytm-hero pl-hero" [class.pl-hero--art]="!!mix() || coverClass().includes('cover--skull')" [style.--hero]="'url(&quot;' + cover() + '&quot;)'">
+  @if (local()) {
+    <button type="button" class="ytm-hero-cover cover--art pl-cover pl-cover--edit" [class]="coverClass()" (click)="pickingCover.set(true)" aria-label="Choose a cover for this playlist" title="Choose cover">
+      <img [src]="cover()" alt="" />
+      <span class="pl-cover-edit" aria-hidden="true"><i class="fa-solid fa-pen"></i><span>Choose cover</span></span>
+    </button>
+    @if (pickingCover()) {<app-cover-picker [current]="local()!.image || null" (save)="setCover($event)" (cancel)="pickingCover.set(false)" />}
+  } @else {
+    <span class="ytm-hero-cover cover--art pl-cover" [class]="coverClass()"><img [src]="cover()" alt="" /></span>
+  }
   <div class="ytm-hero-text">
     <p class="ytm-kicker">{{ mix()?.id === 'episodes' ? 'Podcasts' : mix() ? 'Playlist' : 'Your playlist' }}</p>
     @if (renaming()) {
@@ -33,6 +41,7 @@
         @if (custom()) {<button role="menuitem" (click)="resetOrder()"><i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i> Back to the original order</button>}
         @if (local()) {
           <button role="menuitem" (click)="startRename()"><i class="fa-solid fa-pen" aria-hidden="true"></i> Rename</button>
+          <button role="menuitem" (click)="closeMenus(); pickingCover.set(true)"><i class="fa-regular fa-image" aria-hidden="true"></i> Change cover</button>
           @if (confirmDelete()) {
             <div class="pl-confirm">
               <span>Bury “{{ local()!.title }}” for good?</span>
@@ -47,20 +56,44 @@
       </div>
     }
   </div>
-  @if (songs().length > 1) {<span class="pl-hint"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i> Drag songs to reorder</span>}
+  @if (songs().length > 1) {
+    <span class="pl-hint">
+      @if (filtering()) {<i class="fa-solid fa-filter" aria-hidden="true"></i> Clear the search to reorder}
+      @else {<i class="fa-solid fa-grip-vertical" aria-hidden="true"></i> Drag songs to reorder}
+    </span>
+  }
+  @if (songs().length) {
+    @if (searchOpen()) {
+      <label class="pl-search">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" [value]="query()" (input)="query.set($any($event.target).value)" (keydown.escape)="closeSearch()" placeholder="Search in playlist" aria-label="Search in playlist" />
+        <button type="button" (click)="closeSearch()" aria-label="Clear the search" title="Clear the search"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </label>
+    } @else {
+      <button class="ytm-icon pl-action pl-search-button" (click)="openSearch()" aria-label="Search in playlist" title="Search in playlist (Ctrl+F)"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
+    }
+  }
 </div>
+@if (filtering() && songs().length) {
+  <p class="pl-filter-note" role="status">{{ shown().length }} of {{ songs().length }} {{ unit() }}{{ songs().length === 1 ? '' : 's' }}</p>
+}
 
 @if (loading()) {
   <p class="App__search-status ytm-status">Digging it up…</p>
 } @else if (error()) {
   <p class="App__search-status is-empty ytm-status">{{ error() }}</p>
   <button class="ytm-pill" (click)="reload()">Try again</button>
+} @else if (songs().length && filtering() && !shown().length) {
+  <div class="pl-empty pl-empty--search">
+    <img src="/theme/pins/headache-headphones.webp" alt="" aria-hidden="true" />
+    <p>No songs match “{{ query().trim() }}”. Not a bone of it in this crypt.</p>
+  </div>
 } @else if (songs().length) {
   <div class="pl-columns" aria-hidden="true">
     <span>#</span><span>Title</span><span>Album</span><span></span><span><i class="fa-regular fa-clock"></i></span>
   </div>
-  <ol app-track-list [songs]="songs()" [menu]="true" [reorderable]="true" [removable]="removable()" [removeLabel]="removeLabel()"
-      (play)="playFrom($event)" (reorder)="reorder($event)" (remove)="removeSong($event)"></ol>
+  <ol app-track-list [songs]="shown()" [numbers]="filtering() ? numbers() : null" [menu]="true" [reorderable]="!filtering()" [removable]="removable()" [removeLabel]="removeLabel()"
+      (play)="playShown($event)" (reorder)="reorder($event)" (remove)="removeSong($event)"></ol>
 } @else {
   <div class="pl-empty">
     <img [src]="mix() ? '/theme/pins/headache-headphones.webp' : '/theme/pins/vinyl-skull.webp'" alt="" aria-hidden="true" />

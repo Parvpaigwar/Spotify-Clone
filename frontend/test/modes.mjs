@@ -8,7 +8,7 @@ const OUT = new URL("./out/modes/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 const MODES = process.argv.slice(2).length ? process.argv.slice(2) : ["web", "app"];
 
-const browser = await launch(9361);
+const browser = await launch(Number(process.env.CDP_PORT || 9361));
 const page = await openPage(browser.port, { width: 1440, height: 900 });
 const results = [];
 const check = (name, ok, detail = "") => {

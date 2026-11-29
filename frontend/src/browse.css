@@ -1,0 +1,205 @@
+/* Browse page (browse/browse-page.component.ts): bone-vibe tiles. Every tile is a dark card lit in its vibe colour
+   with a cut-out skeleton (public/theme/browse/*.webp, old public-domain / CC prints recoloured bone-white on
+   purple; credits in public/theme/browse/CREDITS.md) climbing out over its top edge. */
+
+/* ---------- hero ---------- */
+.mw-browse-hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 190px;
+  margin: 4px 0 8px;
+  padding: 22px 24px 0;
+  border-radius: 20px;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 140% at 85% 110%, color-mix(in srgb, var(--ytm-accent, #b07cff) 42%, transparent), transparent 60%),
+    radial-gradient(60% 90% at 0% 0%, rgba(255, 79, 163, .16), transparent 70%),
+    linear-gradient(160deg, #1d1129, #110a19 70%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
+}
+/* faint bone "ribs" behind the band */
+.mw-browse-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-linear-gradient(100deg, transparent 0 34px, rgba(244, 238, 251, .035) 34px 40px);
+  mask-image: linear-gradient(90deg, transparent 20%, #000 80%);
+}
+.mw-browse-hero-text { align-self: center; padding-bottom: 22px; min-width: 0; }
+.mw-browse-hero h1 {
+  font-size: clamp(28px, 4.4vw, 52px);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  margin: 4px 0 8px;
+}
+.mw-browse-hero-art {
+  flex: 0 1 auto;
+  width: min(52%, 520px);
+  height: auto;
+  margin-right: -6px;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--ytm-accent, #b07cff) 55%, transparent));
+}
+
+/* ---------- groups ---------- */
+.mw-bone-group .App__section-header h2 { display: flex; align-items: center; }
+
+/* ---------- tiles ---------- */
+.mw-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));
+  gap: 30px 16px; /* tall row gap: the skeletons poke out above their cards */
+  padding-top: 22px;
+}
+.mw-tile {
+  --tile: #a45bff;
+  position: relative;
+  display: block;
+  height: 136px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  isolation: isolate;
+  cursor: pointer;
+}
+/* the card itself (a pseudo-element, so the art can climb out of it) */
+.mw-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  background:
+    radial-gradient(90% 120% at 88% 100%, color-mix(in srgb, var(--tile) 55%, transparent), transparent 62%),
+    radial-gradient(70% 90% at 0% 0%, color-mix(in srgb, var(--tile) 16%, transparent), transparent 70%),
+    linear-gradient(150deg, #1e1329, #120b1a);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tile) 22%, rgba(255, 255, 255, .05)),
+    inset 0 -3px 0 color-mix(in srgb, var(--tile) 80%, transparent);
+  transition: box-shadow .2s, filter .2s;
+}
+/* bone dust: a faint dotted grain on the card */
+.mw-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(rgba(244, 238, 251, .07) 1px, transparent 1.4px) 0 0 / 9px 9px;
+  mask-image: linear-gradient(90deg, #000, transparent 70%);
+  pointer-events: none;
+}
+.mw-tile-text {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  right: 30%;
+  display: grid;
+  gap: 4px;
+  z-index: 1;
+}
+/* a soft dark scrim under the words, in front of the art, so a wide skeleton never swallows the title */
+.mw-tile-text::before {
+  content: "";
+  position: absolute;
+  inset: -26px -34px -14px -16px;
+  z-index: -1;
+  border-radius: 0 0 0 16px;
+  background: radial-gradient(120% 100% at 0% 100%, rgba(14, 8, 22, .88) 38%, rgba(14, 8, 22, .55) 62%, transparent 82%);
+  pointer-events: none;
+}
+.mw-tile-title {
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .6);
+}
+.mw-tile-blurb {
+  font-size: 12px;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--tile) 45%, #d9cfe6);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .7);
+}
+.mw-tile-art {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  z-index: 0;
+  height: 158px; /* card is 136px: the head and arms come out over the top */
+  max-width: 60%;
+  object-fit: contain;
+  object-position: 100% 100%;
+  pointer-events: none;
+  transform-origin: 60% 100%;
+  filter:
+    drop-shadow(0 0 1px rgba(16, 6, 28, .9))
+    drop-shadow(0 6px 14px rgba(0, 0, 0, .55))
+    drop-shadow(0 0 16px color-mix(in srgb, var(--tile) 45%, transparent));
+  transition: transform .25s cubic-bezier(.3, 1.4, .5, 1), filter .25s;
+}
+.mw-tile:hover::before,
+.mw-tile:focus-visible::before {
+  filter: brightness(1.18);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tile) 55%, transparent),
+    inset 0 -3px 0 var(--tile),
+    0 10px 30px -12px color-mix(in srgb, var(--tile) 70%, transparent);
+}
+.mw-tile:hover .mw-tile-art,
+.mw-tile:focus-visible .mw-tile-art {
+  transform: translateY(-8px) rotate(-2deg);
+  animation: mw-bone-wiggle .7s ease-in-out .25s 1;
+  filter:
+    drop-shadow(0 0 1px rgba(16, 6, 28, .9))
+    drop-shadow(0 10px 16px rgba(0, 0, 0, .55))
+    drop-shadow(0 0 22px color-mix(in srgb, var(--tile) 70%, transparent));
+}
+.mw-tile:active .mw-tile-art { transform: translateY(-4px) scale(.97); }
+.mw-tile:focus-visible { outline: 2px solid var(--tile); outline-offset: 3px; }
+@keyframes mw-bone-wiggle {
+  0%, 100% { transform: translateY(-8px) rotate(-2deg); }
+  30% { transform: translateY(-9px) rotate(2.5deg); }
+  60% { transform: translateY(-8px) rotate(-3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mw-tile-art,
+  .mw-tile::before { transition: none; }
+  .mw-tile:hover .mw-tile-art,
+  .mw-tile:focus-visible .mw-tile-art,
+  .mw-tile:active .mw-tile-art { transform: none; animation: none; }
+}
+
+/* the spider skeleton is a square block print: fade its corners so it doesn't read as a sticker */
+.mw-tile-art[src$="/metal.webp"] { mask-image: radial-gradient(closest-side, #000 72%, transparent); }
+
+/* ---------- phones: two columns ---------- */
+@media (max-width: 600px) {
+  .mw-browse-hero { min-height: 0; flex-direction: column; align-items: stretch; padding: 18px 16px 0; }
+  .mw-browse-hero-text { padding-bottom: 0; }
+  .mw-browse-hero-art { width: 100%; margin: 0; }
+  .mw-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 10px; padding-top: 18px; }
+  .mw-tile { height: 150px; border-radius: 14px; }
+  .mw-tile-text { left: 11px; right: 10px; bottom: 10px; gap: 2px; }
+  .mw-tile-title { font-size: 16px; }
+  .mw-tile-blurb { font-size: 11px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  /* the skeleton stands behind the text in the top part of the card */
+  .mw-tile-art { right: 50%; transform: translateX(50%); height: 116px; max-width: 92%; bottom: auto; top: -22px; object-position: 50% 100%; transform-origin: 50% 100%; }
+  .mw-tile:hover .mw-tile-art,
+  .mw-tile:focus-visible .mw-tile-art { transform: translateX(50%) translateY(-6px); animation: none; }
+  .mw-tile:active .mw-tile-art { transform: translateX(50%) scale(.97); }
+}
+@media (max-width: 600px) and (prefers-reduced-motion: reduce) {
+  .mw-tile:hover .mw-tile-art,
+  .mw-tile:focus-visible .mw-tile-art,
+  .mw-tile:active .mw-tile-art { transform: translateX(50%); }
+}

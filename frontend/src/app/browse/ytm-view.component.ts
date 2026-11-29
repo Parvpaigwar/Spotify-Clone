@@ -22,6 +22,7 @@ import { WhatsNewPageComponent } from './whats-new-page.component';
 import { FriendsPageComponent } from './friends-page.component';
 import { BrowsePageComponent } from './browse-page.component';
 import { StylePickerComponent } from '../now-playing/style-picker.component';
+import { CoverChooseComponent } from './cover-picker.component';
 
 interface PageData {
   header?: YtHeader;
@@ -40,7 +41,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view' },
-  imports: [SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, StylePickerComponent, DecimalPipe, DatePipe, KeyValuePipe, NgTemplateOutlet],
+  imports: [SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, StylePickerComponent, CoverChooseComponent, DecimalPipe, DatePipe, KeyValuePipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -69,6 +70,11 @@ export class YtmViewComponent {
   protected readonly authEmail = signal('');
   protected readonly authBusy = signal(false);
   protected readonly authError = signal<string | null>(null);
+  // Email on the account (verification gives the starter playlists)
+  protected readonly emailEditing = signal(false);
+  protected readonly emailDraft = signal('');
+  protected readonly emailBusy = signal(false);
+  protected readonly emailError = signal<string | null>(null);
 
   // Import page
   protected readonly importLink = signal('');
@@ -85,6 +91,7 @@ export class YtmViewComponent {
   // library page
   protected readonly recent = signal<SongData[]>([]);
   protected readonly newTitle = signal('');
+  protected readonly newImage = signal<string | null>(null); // optional cover for a new playlist; none → random skull
 
   // stats / research / settings pages
   protected readonly stats = signal<any>(null);
@@ -232,9 +239,10 @@ export class YtmViewComponent {
 
   // ---------- local playlists ----------
   protected async createPlaylist(): Promise<void> {
-    const pl = await this.api.createPlaylist(this.newTitle().trim()).catch(() => null);
+    const pl = await this.api.createPlaylist(this.newTitle().trim(), this.newImage()).catch(() => null);
     if (!pl) return this.toast.showToast('serverDown');
     this.newTitle.set('');
+    this.newImage.set(null);
     this.actions.refreshPlaylists();
     this.views.open({ kind: 'local-playlist', id: pl.id, title: pl.title });
   }
@@ -294,7 +302,51 @@ export class YtmViewComponent {
     }
   }
 
+  protected startEmailEdit(current: string): void {
+    this.emailDraft.set(current || '');
+    this.emailError.set(null);
+    this.emailEditing.set(true);
+  }
+
+  private emailProblem(e: any): string {
+    if (e?.code === 'RATE_LIMITED') return 'One email per minute. Check your inbox (and spam) first.';
+    if (e?.code === 'OFFLINE') return "Marrow's server isn't reachable.";
+    return e?.message || "That didn't work.";
+  }
+
+  protected async saveEmail(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.emailBusy()) return;
+    this.emailBusy.set(true);
+    this.emailError.set(null);
+    try {
+      await this.account$.setEmail(this.emailDraft());
+      this.emailEditing.set(false);
+      this.toast.showToast('verifySent', this.account$.user()?.email || 'your inbox');
+    } catch (e) {
+      this.emailError.set(this.emailProblem(e));
+    } finally {
+      this.emailBusy.set(false);
+    }
+  }
+
+  protected async resendVerification(): Promise<void> {
+    if (this.emailBusy()) return;
+    this.emailBusy.set(true);
+    this.emailError.set(null);
+    try {
+      await this.account$.resendVerification();
+      this.toast.showToast('verifySent', this.account$.user()?.email || 'your inbox');
+    } catch (e: any) {
+      if (e?.code === 'ALREADY_VERIFIED') await this.account$.refresh().catch(() => {});
+      else this.emailError.set(this.emailProblem(e));
+    } finally {
+      this.emailBusy.set(false);
+    }
+  }
+
   protected async logout(): Promise<void> {
+    this.emailEditing.set(false);
     await this.account$.logout();
     this.actions.refreshPlaylists();
   }

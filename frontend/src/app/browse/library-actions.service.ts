@@ -71,10 +71,15 @@ export class LibraryActionsService {
     }
   }
 
-  /** A podcast episode (song with `episode: true`) as a saved item. */
+  /** A podcast episode (song with `episode: true`) as a saved item. Same shape as the home episode cards
+   *  (episode-card.component.ts): id = catalog video or the card id ("pod:<n>" on the website), data.song = the
+   *  card itself (incl. the episode's own audio file), data.track = the catalog shape. */
   episodeItem(song: SongData): Omit<SavedItem, 'savedAt'> {
-    const track = songToTrack(song);
-    return { kind: 'episode', id: backendKey(song), title: song.name, subtitle: song.singer, thumbnails: song.image ? [song.image] : [], data: { track: { ...track, videoType: 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' } } };
+    const id = String(song.videoId || song.id);
+    const { episode, ...card } = song;
+    void episode;
+    const track = { ...songToTrack(song), videoId: id, videoType: 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' };
+    return { kind: 'episode', id, title: song.name, subtitle: song.singer, thumbnails: song.image ? [song.image] : [], data: { track, song: card } };
   }
 
   refreshPlaylists(): void {
@@ -131,8 +136,9 @@ export class LibraryActionsService {
   }
 
   // ---------- playlists ----------
-  async createPlaylist(title: string): Promise<LocalPlaylist | null> {
-    const pl = await this.api.createPlaylist(title.trim()).catch(() => null);
+  /** `image`: the cover chosen in the create form (cover picker); none → the server rolls a random skull. */
+  async createPlaylist(title: string, image?: string | null): Promise<LocalPlaylist | null> {
+    const pl = await this.api.createPlaylist(title.trim(), image).catch(() => null);
     if (!pl) this.toast.showToast('serverDown');
     this.refreshPlaylists();
     return pl;
@@ -153,12 +159,12 @@ export class LibraryActionsService {
     this.openPicker(event, [{ ...s, id: s.id, name: s.songName, singer: s.songSinger, image: s.songImage, song: s.songAudio }]);
   }
 
-  async addTo(playlist: LocalPlaylist | null, newTitle = ''): Promise<void> {
+  async addTo(playlist: LocalPlaylist | null, newTitle = '', newImage: string | null = null): Promise<void> {
     const state = this.picker();
     this.picker.set(null);
     if (!state) return;
     try {
-      const target = playlist ?? (await this.api.createPlaylist(newTitle));
+      const target = playlist ?? (await this.api.createPlaylist(newTitle, newImage));
       await this.api.addToPlaylist(target.id, state.songs.map(songToTrack));
       this.toast.showToast('playlistAdd', target.title);
       this.lastAdded.set({ id: target.id, at: Date.now() });

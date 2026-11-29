@@ -107,6 +107,67 @@
   margin-right: 4px;
 }
 
+/* ---------- search in a playlist ---------- */
+.pl-search-button {
+  font-size: 18px;
+}
+.pl-actions > .pl-search-button,
+.pl-actions > .pl-search {
+  margin-left: auto;
+}
+.pl-actions > .pl-hint ~ .pl-search-button,
+.pl-actions > .pl-hint ~ .pl-search {
+  margin-left: -6px;
+}
+.pl-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(280px, 40%);
+  height: 36px;
+  padding: 0 4px 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-sub);
+  font-size: 14px;
+}
+.pl-search:focus-within {
+  border-color: var(--ytm-accent);
+}
+.pl-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.pl-search input:focus {
+  outline: none;
+}
+.pl-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.pl-search button {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--text-sub);
+}
+.pl-search button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.pl-filter-note {
+  margin: -8px 0 10px;
+  color: var(--text-sub);
+  font-size: 13px;
+}
+.pl-tracks:not(:has(.pl-grip)) .ytm-track {
+  user-select: auto;
+}
+
 /* ---------- ⋯ menus (song + header) ---------- */
 .pl-menu {
   position: fixed;
@@ -401,6 +462,19 @@ body.pl-dragging * {
     display: none;
   }
   .pl-actions {
+    flex-wrap: wrap;
+  }
+  .pl-actions > .pl-search-button,
+  .pl-actions > .pl-hint ~ .pl-search-button {
+    margin-left: auto;
+  }
+  .pl-search {
+    order: 5;
+    flex-basis: 100%;
+    width: 100%;
+    margin-left: 0 !important;
+  }
+  .pl-actions {
     gap: 14px;
   }
   .pl-tracks .ytm-track,
@@ -425,6 +499,15 @@ body.pl-dragging * {
   }
   .lib-page-search {
     flex-basis: 100%;
+  }
+  /* the full library is a wrapping grid on phones too (other card rows swipe sideways) */
+  .App__section-grid-container.songRow.lib-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    margin: 8px -8px 0;
+    padding: 0;
+    overflow: visible;
   }
 }
 @media (hover: none) {

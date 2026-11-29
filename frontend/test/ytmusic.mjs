@@ -67,8 +67,9 @@ const seeked = await waitFor(`(() => { const a = document.getElementById('audioP
 check("seeking works", !!seeked, seeked ? `t=${seeked.toFixed(1)}` : "");
 await page.evaluate(`(() => { const a = document.getElementById('audioPlayer'); a.currentTime = 5; })()`);
 
-// 5. Lyrics from the backend chain (synced, active line moves)
-const lyr = await waitFor(`document.querySelectorAll('#lyricsBody .App__lyrics-line').length > 3 && { lines: document.querySelectorAll('#lyricsBody .App__lyrics-line').length, source: document.querySelector('#lyricsSource').textContent }`, 30000);
+// 5. Lyrics from the backend chain (synced, active line moves). The provider is no longer shown on screen;
+//    #lyricsBody[data-provider] keeps it for research checks.
+const lyr = await waitFor(`document.querySelectorAll('#lyricsBody .App__lyrics-line').length > 3 && { lines: document.querySelectorAll('#lyricsBody .App__lyrics-line').length, source: 'via ' + (document.querySelector('#lyricsBody').dataset.provider || '?') }`, 30000);
 check("lyrics loaded", !!lyr, lyr ? `${lyr.lines} lines ${lyr.source}` : await page.evaluate(`document.querySelector('#lyricsBody').textContent.slice(0, 80)`));
 const active = await waitFor(`document.querySelector('#lyricsBody .is-active')?.textContent`, 20000);
 check("synced line highlighted", !!active, active || "");
@@ -139,13 +140,13 @@ await snap("library");
 // 13. Stats (playback events reach the server after a song change)
 await page.evaluate(`document.querySelector('.forwardButton').click()`);
 await sleep(2500);
-await page.evaluate(`[...document.querySelectorAll('.App__library-item')].find(b => b.textContent.includes('Listening stats')).click()`);
+await page.evaluate(`document.querySelector('#settingsButton').click(); [...document.querySelectorAll('.App__settings-row')].find(b => b.textContent.includes('Listening stats')).click()`); // gear menu (2026-11-28)
 const stats = await waitFor(`document.querySelector('.ytm-tile b') && [...document.querySelectorAll('.ytm-tile b')].map(b => b.textContent).join('/')`, 15000);
 check("stats page", !!stats, `minutes/plays/artists = ${stats}`);
 await snap("stats");
 
 // 14. Research panel
-await page.evaluate(`[...document.querySelectorAll('.App__library-item')].find(b => b.textContent.includes('Research panel')).click()`);
+await page.evaluate(`document.querySelector('#settingsButton').click(); [...document.querySelectorAll('.App__settings-row')].find(b => b.textContent.includes('Research panel')).click()`); // gear menu (2026-11-28)
 const research = await waitFor(`document.querySelectorAll('.ytm-table tbody tr').length > 3 && [...document.querySelectorAll('.ytm-table')][0].innerText.replace(/\\s+/g, ' ').slice(0, 200)`, 15000);
 check("research panel shows provider hit rates", !!research, research || "");
 await snap("research");

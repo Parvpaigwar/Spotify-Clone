@@ -61,7 +61,8 @@ def liked_item(request, video_id):
 @with_user
 def playlists(request):
     if request.method == "POST":
-        p = library_service.create_playlist(request.marrow_user, str(_body(request).get("title") or ""))
+        body = _body(request)
+        p = library_service.create_playlist(request.marrow_user, str(body.get("title") or ""), body.get("image"))
         return JsonResponse(library_service.playlist_json(p), status=201)
     return JsonResponse({"playlists": library_service.playlists(request.marrow_user)})
 
@@ -79,11 +80,21 @@ def playlist_detail(request, pk):
         p.delete()
         return HttpResponse(status=204)
     if request.method in ("PATCH", "PUT"):
-        title = _body(request).get("title")
-        if not isinstance(title, str) or not title.strip():
-            return error("BAD_REQUEST", "title is required", 400)
-        p.title = title.strip()[:255]
-        p.save(update_fields=["title"])
+        # {title} and/or {image}; image null/"" -> a new random skull (library_service.clean_image)
+        body = json_object(request)
+        if body is None or not ({"title", "image"} & body.keys()):
+            return error("BAD_REQUEST", "Send {title} and/or {image}", 400)
+        fields = []
+        if "title" in body:
+            title = body["title"]
+            if not isinstance(title, str) or not title.strip():
+                return error("BAD_REQUEST", "title is required", 400)
+            p.title = title.strip()[:255]
+            fields.append("title")
+        if "image" in body:
+            p.image = library_service.clean_image(body["image"])
+            fields.append("image")
+        p.save(update_fields=fields)
     return JsonResponse(library_service.playlist_json(p))
 
 

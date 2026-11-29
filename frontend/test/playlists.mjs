@@ -39,8 +39,16 @@ const mouse = (type, x, y, extra = {}) => page.send("Input.dispatchMouseEvent", 
 const rowPoint = (i, grip = false) =>
   page.evaluate(`(() => { const row = document.querySelectorAll('.pl-page .ytm-track')[${i}]; if (!${MOBILE}) row.scrollIntoView({ block: 'center' }); const el = ${grip} ? row.querySelector('.pl-grip') : row.querySelector('.ytm-track-main b'); const r = el.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 30), y: r.top + r.height / 2, h: row.getBoundingClientRect().height }; })()`);
 
-// The sidebar is the library on desktop; on phones it's the "Your Library" tab — open items through it either way.
+// The sidebar holds only the listener's own things (Liked Songs, their playlists, saved items); Marrow's mixes are
+// opened from the Home quick links (user decision 2026-11-28).
 const openSidebar = async (key) => {
+  const mix = key.startsWith('mix:') && key !== 'mix:liked' && key !== 'mix:episodes' ? key.slice(4) : null;
+  if (mix) {
+    await page.evaluate(`document.querySelector('.App__home-button, [aria-label="Home"]')?.click()`);
+    const ok = await waitFor(`!!document.querySelector('.App__quick-link[data-mix="${mix}"]')`, 15000);
+    await page.evaluate(`document.querySelector('.App__quick-link[data-mix="${mix}"]').click()`);
+    return ok;
+  }
   const ok = await waitFor(`!!document.querySelector('[app-library] [data-lib-key="${key}"]')`, 15000);
   await page.evaluate(`document.querySelector('[app-library] [data-lib-key="${key}"]').click()`);
   return ok;
@@ -141,6 +149,57 @@ for (const mode of MODES) {
   const reloaded = await ids();
   check(`${mode}: mix order persists after reload`, reloaded.slice(0, after.length).join() === after.join(), `${reloaded.slice(0, 3)}`);
 
+  // ---------- search inside the playlist ----------
+  const rows = () => page.evaluate(`[...document.querySelectorAll('.pl-page .ytm-track')].map(e => ({ id: e.dataset.songId, n: e.querySelector('.pl-num')?.textContent.trim(), text: e.querySelector('.ytm-track-main').textContent.replace(/\\s+/g, ' ').trim(), grip: !!e.querySelector('.pl-grip') }))`);
+  const full = await rows();
+  await page.evaluate(`document.querySelector('.pl-page h1').click()`);
+  await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 });
+  const focused = await waitFor(`document.activeElement === document.querySelector('.pl-search input')`, 3000);
+  check(`${mode}: Ctrl+F focuses the playlist search`, !!focused);
+  // a word from the 5th song's artist (so the match isn't just the first rows)
+  const target = full[4];
+  const word = target.text.split(" ").find((w) => w.length > 3) || target.text.split(" ")[0];
+  const type = (q) => page.evaluate(`(() => { const i = document.querySelector('.pl-search input'); i.value = ${JSON.stringify("")} + ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await type(word.toUpperCase());
+  await sleep(300);
+  const hits = await rows();
+  const note = await page.evaluate(`document.querySelector('.pl-filter-note')?.textContent.trim()`);
+  const hint = await page.evaluate(`document.querySelector('.pl-hint')?.textContent.trim()`);
+  const keptNumbers = hits.every((h) => String(full.findIndex((f) => f.id === h.id) + 1) === h.n);
+  check(`${mode}: search narrows the list (case-insensitive)`, hits.length > 0 && hits.length < full.length && hits.some((h) => h.id === target.id), `"${word}": ${note}`);
+  check(`${mode}: filtered songs keep their numbers`, keptNumbers, hits.map((h) => h.n).join(","));
+  check(`${mode}: reorder is off while filtering`, hits.every((h) => !h.grip) && /Clear the search/.test(hint || ""), hint || "");
+  await snap(`${mode}-playlist-search`);
+  if (!MOBILE && hits.length > 1) {
+    // a mouse drag does nothing while filtered
+    const p0 = await rowPoint(0);
+    const p1 = await rowPoint(1);
+    await mouse("mouseMoved", p0.x, p0.y, { buttons: 0 });
+    await mouse("mousePressed", p0.x, p0.y);
+    for (let i = 1; i <= 8; i++) await mouse("mouseMoved", p0.x, p0.y + ((p1.y - p0.y + 20) * i) / 8);
+    await mouse("mouseReleased", p0.x, p1.y + 20);
+    await sleep(300);
+    const still = await rows();
+    check(`${mode}: dragging while filtered changes nothing`, still.map((r) => r.id).join() === hits.map((r) => r.id).join());
+  }
+  // clicking a filtered song plays it with the whole playlist as the queue
+  const pick = hits.find((h) => h.id === target.id);
+  const pos = full.findIndex((f) => f.id === pick.id);
+  await page.evaluate(`[...document.querySelectorAll('.pl-page .ytm-track')].find(e => e.dataset.songId === ${JSON.stringify(pick.id)}).querySelector('.ytm-track-main b').click()`);
+  const nextName = full[pos + 1]?.text;
+  const queued = await waitFor(`(() => { const h = JSON.parse(localStorage.getItem('playSongDataLS') || '[]'); const up = document.querySelector('.ytm-upnext-item b')?.textContent.trim(); return String(h[h.length - 1]) === ${JSON.stringify(pick.id)} && up && up; })()`, 15000);
+  check(`${mode}: a filtered song plays with the full playlist as its queue`, !!queued && !!nextName && nextName.startsWith(queued), `next: ${queued} (want ${nextName?.slice(0, 30)})`);
+  await type("zzqx no such bone");
+  const none = await waitFor(`document.querySelector('.pl-empty--search')?.textContent.trim()`, 3000);
+  check(`${mode}: no matches message`, !!none, none || "");
+  await page.evaluate(`document.querySelector('.pl-search input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await sleep(300);
+  const back = await rows();
+  const closed = await page.evaluate(`!document.querySelector('.pl-search') && !!document.querySelector('.pl-search-button')`);
+  check(`${mode}: Esc clears the search and restores the list`, closed && back.map((r) => r.id).join() === full.map((r) => r.id).join() && back.every((r) => r.grip), `${back.length} songs`);
+  await page.evaluate(`document.querySelector('.pauseButton, #pauseButton')?.click()`);
+
   // ---------- play in order + shuffle ----------
   await page.evaluate(`document.querySelector('.pl-actions .ytm-play').click()`);
   const playing = await waitFor(`(() => { const h = JSON.parse(localStorage.getItem('playSongDataLS') || '[]'); return String(h[h.length - 1]) === ${JSON.stringify(String(after[0]))} && document.querySelector('.pl-page .ytm-track.is-current') && h[h.length - 1]; })()`, 15000);
@@ -154,17 +213,17 @@ for (const mode of MODES) {
   if (MOBILE) await page.evaluate(`document.querySelector('.App__library-title')?.scrollIntoView()`);
   await page.evaluate(`[...document.querySelectorAll('[app-library] .lib-chips .chip')].find(c => c.textContent.trim() === 'Playlists').click()`);
   const chipList = await waitFor(`[...document.querySelectorAll('[app-library] .lib-item .App__library-meta')].map(m => m.textContent.trim().split(' • ')[0])`, 3000);
-  check(`${mode}: Playlists chip shows only playlists`, chipList?.length >= 7 && chipList.every((m) => m === "Playlist"), `${chipList?.length} items`);
+  check(`${mode}: Playlists chip shows only playlists`, chipList?.length >= 1 && chipList.every((m) => m === "Playlist"), `${chipList?.length} items`);
   await page.evaluate(`[...document.querySelectorAll('[app-library] .lib-chips .chip')].find(c => c.textContent.trim() === 'Podcasts').click()`);
   const pods = await page.evaluate(`[...document.querySelectorAll('[app-library] .lib-item .App__library-name')].map(m => m.textContent.trim())`);
-  check(`${mode}: Podcasts chip shows Your Episodes`, pods.includes("Your Episodes") && !pods.includes("Daily Mix"), pods.join(", "));
+  check(`${mode}: Podcasts chip has no mixes`, !pods.includes("Daily Mix"), pods.join(", ") || "(none saved)");
   await page.evaluate(`document.querySelector('[app-library] .lib-chip-clear').click()`);
   await page.evaluate(`document.querySelector('[app-library] .lib-search-button').click()`);
   await waitFor(`document.querySelector('[app-library] .lib-search input')`, 3000);
-  await page.evaluate(`(() => { const i = document.querySelector('[app-library] .lib-search input'); i.value = 'grave'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await page.evaluate(`(() => { const i = document.querySelector('[app-library] .lib-search input'); i.value = 'liked'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(200);
   const found = await page.evaluate(`[...document.querySelectorAll('[app-library] .lib-item .App__library-name')].map(m => m.textContent.trim())`);
-  check(`${mode}: sidebar search filters by text`, found.length === 1 && found[0] === "Graveyard Shift", found.join(", "));
+  check(`${mode}: sidebar search filters by text`, found.length === 1 && found[0] === "Liked Songs", found.join(", "));
   await snap(`${mode}-sidebar-search`);
   await page.evaluate(`document.querySelector('[app-library] .lib-search button').click()`);
   const sorts = [];
@@ -177,9 +236,10 @@ for (const mode of MODES) {
   const rest = alpha?.names.slice(1) || []; // Liked Songs stays pinned on top
   check(`${mode}: sort cycles Recents / Alphabetical / Creator`, sorts.map((s) => s.label).sort().join() === "Alphabetical,Creator,Recents" && rest.join() === [...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })).join(), sorts.map((s) => s.label).join(" → "));
   const recentsFirst = sorts.find((s) => s.label === "Recents")?.names;
-  check(`${mode}: Recents puts the last opened mix first`, recentsFirst?.[1] === "Bollywood Trending", recentsFirst?.slice(0, 3).join(", "));
+  // (the sidebar holds only the listener's own items since 2026-11-28: Liked Songs stays pinned on top)
+  check(`${mode}: Recents keeps Liked Songs pinned first, no mixes listed`, recentsFirst?.[0] === "Liked Songs" && !recentsFirst.includes("Daily Mix"), recentsFirst?.slice(0, 3).join(", "));
   await page.evaluate(`document.querySelector('[app-library] .lib-open-page').click()`);
-  const cards = await waitFor(`document.querySelectorAll('.lib-card').length >= 8 && document.querySelectorAll('.lib-card').length`, 10000);
+  const cards = await waitFor(`document.querySelectorAll('.lib-card').length >= 1 && document.querySelectorAll('.lib-card').length`, 10000);
   check(`${mode}: → opens the full library grid`, !!cards, `${cards} cards`);
   await snap(`${mode}-library-page`);
 
@@ -203,9 +263,19 @@ for (const mode of MODES) {
   await waitFor(`document.querySelectorAll('.pl-page .ytm-track').length === 3`, 10000);
   const plBefore = await ids();
   check(`${mode}: server playlist plays Marrow's own songs`, plBefore.join() === "1,3,8", plBefore.join());
-  await drag(2, 0, null);
+  // Phone + web mode: the floating video player can cover a short list (now-playing, not this page); then the
+  // same move is made with the keyboard (Alt+↑ twice) and the test says so.
+  const covered = MOBILE && (await page.evaluate(`(() => { const r = document.querySelectorAll('.pl-page .ytm-track')[2].getBoundingClientRect(); const el = document.elementFromPoint(r.left + 30, r.top + r.height / 2); return !el?.closest('.pl-page'); })()`));
+  if (covered) {
+    for (let i = 0; i < 2; i++) {
+      await page.evaluate(`document.querySelectorAll('.pl-page .ytm-track')[${2 - i}].focus()`);
+      await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38, modifiers: 1 });
+      await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38, modifiers: 1 });
+      await sleep(600);
+    }
+  } else await drag(2, 0, null);
   const plAfter = await ids();
-  check(`${mode}: drag reorders the server playlist`, plAfter.join() === "8,1,3", plAfter.join());
+  check(`${mode}: ${covered ? "Alt+↑ (list covered by the floating video)" : "drag"} reorders the server playlist`, plAfter.join() === "8,1,3", plAfter.join());
   await sleep(800);
   const server = (await api("GET", `library/playlists/${plId}`)).body;
   check(`${mode}: new order saved on the server`, server?.tracks?.map((t) => t.videoId).join() === "local:8,local:1,local:3", server?.tracks?.map((t) => t.videoId).join() || JSON.stringify(server).slice(0, 80));
@@ -277,8 +347,31 @@ for (const mode of MODES) {
     if (chip === "Artists") await snap(`${mode}-sidebar-artists`);
     await page.evaluate(`document.querySelector('[app-library] .lib-chip-clear')?.click()`);
   }
+  // Web mode: a website episode ("pod:<n>", its own audio file, no catalog video) saved the way the home
+  // episode cards save it (data.song = the card). Here its audio is one of Marrow's own files.
+  if (mode === "web") {
+    const card = { id: "pod:9990001", name: "Crypt Talk (test web episode)", singer: "Marrow test podcast", image: "/images/Nightchanges.jpg", song: "/songs/Nightchanges.mp3", duration: 240 };
+    await api("POST", "library/saved", { kind: "episode", id: card.id, title: card.name, subtitle: card.singer, thumbnails: [card.image], data: { track: { videoId: card.id, title: card.name, artists: [{ name: card.singer, browseId: null }], album: null, durationS: 240, thumbnails: [card.image], videoType: "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" }, song: card } });
+    created.saved.push(["episode", card.id]);
+    await page.evaluate(`document.querySelector('#homebutton').click()`); // leave any open page so Your Episodes reloads
+    await sleep(1500);
+  }
   // Your Episodes
   await openSidebar("mix:episodes");
+  if (mode === "web") {
+    const row = await waitFor(`document.querySelector('.pl-page .ytm-track[data-song-id="pod:9990001"]')?.textContent.replace(/\\s+/g, ' ').trim()`, 15000);
+    check("web: a saved website episode (pod:) is listed as itself", !!row, row || "");
+    await page.evaluate(`document.querySelector('.pl-page .ytm-track[data-song-id="pod:9990001"] .ytm-track-main b').click()`);
+    const played = await waitFor(`(() => { const h = JSON.parse(localStorage.getItem('playSongDataLS') || '[]'); const a = document.getElementById('audioPlayer'); return h[h.length - 1] === 'pod:9990001' && /Nightchanges/.test(a.currentSrc || a.src) && (a.currentSrc || a.src); })()`, 20000);
+    check("web: the website episode plays its own audio file", !!played, String(played || "").slice(-60));
+    await page.evaluate(`document.querySelector('.pauseButton, #pauseButton')?.click()`);
+    await page.evaluate(`document.querySelector('.pl-page .ytm-track[data-song-id="pod:9990001"] .pl-more').click()`);
+    await page.evaluate(`[...document.querySelectorAll('.pl-menu button')].find(b => b.textContent.includes('Remove from Your Episodes')).click()`);
+    await waitFor(`!document.querySelector('.pl-page .ytm-track[data-song-id="pod:9990001"]')`, 8000);
+    await sleep(500);
+    const left = ((await api("GET", "library/saved?kind=episode")).body?.items || []).some((i) => i.id === "pod:9990001");
+    check("web: removing the website episode unsaves it on the server", !left);
+  }
   const eps = await waitFor(`document.querySelectorAll('.pl-page .ytm-track').length`, 15000);
   check(`${mode}: Your Episodes lists the saved episode`, eps >= 1, `${eps}`);
   await snap(`${mode}-episodes`);

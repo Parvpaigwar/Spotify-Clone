@@ -122,7 +122,7 @@ export const browserTransport: Transport = {
     }
     // Local development only: every call shares the dev server's few browser connections (Chrome: 6 per host) with
     // the audio stream, so queueing counts against the timeout. Give it twice the phone's 15 s.
-    return viaFetch(proxyPath(url) ?? url, { ...init, timeoutMs: init.timeoutMs ?? 30000 }, headers);
+    return viaFetch(proxyPath(url) ?? url, { ...init, timeoutMs: Math.max(init.timeoutMs ?? 0, 30000) }, headers);
   },
   mediaUrl: (url) => proxyPath(url) ?? url,
 };

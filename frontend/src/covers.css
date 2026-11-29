@@ -1,0 +1,186 @@
+/* Playlist covers (browse/cover-picker.component.ts, core/skulls.ts): skull art on Marrow's dark gradient,
+   uploaded photos filling the square, the cover picker dialog and the "Choose cover" button in create forms. */
+
+/* ---------- cover kinds ---------- */
+.cover--skull {
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #2b1840, #0d0714 75%);
+}
+.cover--skull.cover--boombox { background: linear-gradient(135deg, #10241c, #0b0b0b); }
+.cover--skull.cover--walkman { background: linear-gradient(135deg, #3a3a46, #101014); }
+.cover--skull.cover--pinkskull { background: linear-gradient(135deg, #2a0f3d, #0b0b0b); }
+.cover--skull img,
+.cover--photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cover--skull img { object-position: 50% 0; }
+.cover--skull.cover--walkman img { object-position: 30% 5%; }
+.cover--photo { overflow: hidden; background: #0d0714; }
+.cover--photo img { object-position: 50% 50%; }
+
+/* ---------- playlist page: the cover is a button on your own playlists ---------- */
+button.pl-cover--edit {
+  position: relative;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  color: var(--text);
+  overflow: hidden;
+}
+.pl-cover-edit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(13, 7, 20, 0.62);
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.pl-cover-edit i { font-size: 28px; }
+button.pl-cover--edit:hover .pl-cover-edit,
+button.pl-cover--edit:focus-visible .pl-cover-edit { opacity: 1; }
+@media (hover: none) {
+  /* phones: a small pen badge says "tap to change" */
+  .pl-cover-edit { inset: auto 8px 8px auto; width: 34px; height: 34px; border-radius: 50%; opacity: 1; }
+  .pl-cover-edit i { font-size: 14px; }
+  .pl-cover-edit span { display: none; }
+}
+
+/* ---------- "Choose cover" button in the create forms ---------- */
+.cover-choose {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-sub);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cover-choose:hover { color: var(--text); }
+.cover-choose-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px dashed #5b3a80;
+  background: #1c1027;
+  font-size: 15px;
+}
+.cover-choose.has-cover .cover-choose-thumb { border: 1px solid #3a2156; }
+.cover-choose:hover .cover-choose-thumb { border-color: var(--ytm-accent, #b98cff); }
+.cover-choose-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.lib-page-create .cover-choose { padding-right: 4px; }
+.lib-create { align-items: center; }
+
+/* "Save to playlist" pop-over: each playlist with its cover */
+.ytm-picker-cover {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+.ytm-picker .App__settings-row > span { display: inline-flex; align-items: center; min-width: 0; }
+
+/* ---------- the picker dialog ---------- */
+.cover-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.cover-picker-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 2, 9, 0.72);
+  backdrop-filter: blur(3px);
+}
+.cover-picker-box {
+  position: relative;
+  width: min(640px, 100%);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #24123a, #140b1f 45%);
+  border: 1px solid #3a2156;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+  color: var(--text);
+}
+.cover-picker-head {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+.cover-picker-preview {
+  flex-shrink: 0;
+  width: 150px;
+  height: 150px;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+.cover-picker-intro { min-width: 0; }
+.cover-picker-intro h2 { font-size: 22px; margin-bottom: 4px; }
+.cover-picker-intro > p { color: var(--text-sub); font-size: 13px; }
+.cover-picker-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cover-picker-upload { position: relative; cursor: pointer; }
+.cover-picker-upload:focus-within { outline: 2px solid var(--ytm-accent, #b98cff); outline-offset: 2px; }
+.cover-picker-upload input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.cover-picker-status { margin-top: 8px; font-size: 13px; color: var(--ytm-accent, #b98cff); }
+.cover-picker-status.is-error { color: #ff8a8a; }
+.cover-picker-label { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-sub); }
+.cover-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 2px;
+}
+.cover-picker-skull {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s;
+}
+.cover-picker-skull:hover { transform: scale(1.04); }
+.cover-picker-skull.is-picked { border-color: var(--ytm-accent, #b98cff); box-shadow: 0 0 0 3px rgba(185, 140, 255, 0.25); }
+.cover-picker-skull:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cover-picker-foot { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 560px) {
+  .cover-picker { padding: 10px; }
+  .cover-picker-box { padding: 16px; gap: 12px; }
+  .cover-picker-head { flex-direction: column; text-align: center; }
+  .cover-picker-preview { width: 120px; height: 120px; }
+  .cover-picker-actions { justify-content: center; }
+  .cover-picker-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+}

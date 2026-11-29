@@ -1,0 +1,281 @@
+{
+ "_comment": "Starter playlists every Marrow user gets ONCE, when their email is verified (services/starter_playlists.py). Songs are Marrow's own local songs (frontend/src/app/data/songs*.json, ids local:<n>), so they need no network. Covers: paths from common/skulls.py.",
+ "playlists": [
+  {
+   "key": "graveyard-shift",
+   "title": "Graveyard Shift",
+   "image": "/theme/pinkskull.png",
+   "blurb": "After-midnight songs for the walk home through the cemetery.",
+   "tracks": [
+    {
+     "videoId": "local:25",
+     "title": "Faded",
+     "artists": [
+      {
+       "name": "AlanWalker",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/AlanWalker-Faded.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:30",
+     "title": "Devil Eyes",
+     "artists": [
+      {
+       "name": "Hippie Sabotage",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/HippieSabotageDevilEyes.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:28",
+     "title": "lonely",
+     "artists": [
+      {
+       "name": "Singer Placeholder",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/lonely.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:27",
+     "title": "A man without love",
+     "artists": [
+      {
+       "name": "Moonk night",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/MoonknightAmanwithoutlove.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:12",
+     "title": "Heat Waves",
+     "artists": [
+      {
+       "name": "Glass Animals",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/Heatwaves.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:1",
+     "title": "Night Changes",
+     "artists": [
+      {
+       "name": "One Direction",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/Nightchanges.jpg"
+     ],
+     "durationS": null
+    }
+   ]
+  },
+  {
+   "key": "bone-lounge",
+   "title": "Bone Lounge",
+   "image": "/theme/walkman.png",
+   "blurb": "Lo-fi flips and slow mash-ups to rattle your bones gently.",
+   "tracks": [
+    {
+     "videoId": "local:6",
+     "title": "Sach Keh Raha Hai",
+     "artists": [
+      {
+       "name": "Og KK",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/SachKehRahaHaiDeewanalofiremix.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:13",
+     "title": "Kyun",
+     "artists": [
+      {
+       "name": "idk",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/KyunPaponHarrlinFlipVideobyKsh.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:21",
+     "title": "Spirits x Jhoom Ja",
+     "artists": [
+      {
+       "name": "Again Og peoples",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/SpiritsxJhoomJAZScapeMashupAliZafarTheStrumbellasChillVibes.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:20",
+     "title": "Illahi x Night Changes",
+     "artists": [
+      {
+       "name": "Og peoples",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/IllahixNightChangesGraveroMashupfullversionfullaudiosong.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:10",
+     "title": "pastlives",
+     "artists": [
+      {
+       "name": "Singer Placeholder",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/pastlives.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:15",
+     "title": "Pal Pal Dil Ke paas",
+     "artists": [
+      {
+       "name": "Kishore Kumar",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/PalPalDilKePaas-From_Blackmail_KishoreKumar(320K).jpg"
+     ],
+     "durationS": null
+    }
+   ]
+  },
+  {
+   "key": "skeleton-party",
+   "title": "Skeleton Party",
+   "image": "/theme/boombox.png",
+   "blurb": "Loud enough to wake the whole crypt.",
+   "tracks": [
+    {
+     "videoId": "local:8",
+     "title": "Believer",
+     "artists": [
+      {
+       "name": "Imagine Dragons",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/Believer.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:7",
+     "title": "19-Thrift-Shop",
+     "artists": [
+      {
+       "name": "wtf",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/19-Thrift-Shop.png"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:16",
+     "title": "Gallan Goodiyaan",
+     "artists": [
+      {
+       "name": "Ghar ke log",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/GallanGoodiyaanFullVIDEOSongDilDhadakneDoTSeries.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:18",
+     "title": "Queen London Thumakda",
+     "artists": [
+      {
+       "name": "Ghar ke log",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/QueenLondonThumakdaFullVideoSongKanganaRanautRajKumarRao.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:3",
+     "title": "Shape of You",
+     "artists": [
+      {
+       "name": "Ed Sheeran",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/shapeofyou.jpg"
+     ],
+     "durationS": null
+    },
+    {
+     "videoId": "local:26",
+     "title": "Peaches",
+     "artists": [
+      {
+       "name": "Justin Bieber",
+       "browseId": null
+      }
+     ],
+     "thumbnails": [
+      "/images/JustinBieberPeachesftDanielCaesarGiveon.jpg"
+     ],
+     "durationS": null
+    }
+   ]
+  }
+ ]
+}

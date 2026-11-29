@@ -9,6 +9,7 @@ import { SongData } from './core/models';
 import { StorageService } from './core/storage.service';
 import { PlaySongService } from './playback/play-song.service';
 import { ResumeService } from './playback/resume.service';
+import { installImageFallback } from './core/image-fallback';
 import { NavigationService } from './playback/navigation.service';
 import { TopBarComponent } from './shell/top-bar.component';
 import { LibraryComponent } from './shell/library.component';
@@ -19,6 +20,7 @@ import { OnlineRowsService } from './browse/online-rows.service';
 import { NowPanelComponent } from './now-playing/now-panel.component';
 import { PlayerBarComponent } from './now-playing/player-bar.component';
 import { PlaylistPickerComponent } from './browse/playlist-picker.component';
+import { VerifyEmailService } from './core/verify-email.service';
 
 // App shell: old index.html structure + the startup part of main.js.
 // (Button wiring lives in the components that own the buttons; onEnded / onPlayStateChange / media session
@@ -51,6 +53,9 @@ export class App {
 
     // More rows below: YouTube Music (Home feed + genre rows) through Marrow's backend (+ the "Picked for your bones" row)
     this.onlineRows.loadOnlineRows(new Set(localSongs.map((song) => String(song.id))), true);
+
+    installImageFallback(); // broken / missing covers → retry once, then the skeleton cover
+    inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + starter playlists + toast
 
     // After the first render, so #audioPlayer exists
     afterNextRender(() => {

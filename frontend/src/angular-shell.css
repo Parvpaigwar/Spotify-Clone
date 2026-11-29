@@ -3,9 +3,16 @@
 @import "./research.css";
 /* Home order + chips, podcasts, What's new, friends, browse, "Your style" (browse/*, top bar) */
 @import "./home.css";
+/* Browse page: bone-vibe mood / genre tiles (browse/browse-page.component.ts) */
+@import "./browse.css";
 /* Now Playing sizes, queue view, device picker, shuffle / repeat (now-playing/*) */
 @import "./now-playing.css";
 @import "./playlists.css";
+/* Playlist covers + the cover picker (browse/cover-picker.component.ts) */
+@import "./covers.css";
+@import "./mobile.css";
+/* Phone home (≤768px): speed dial, list carousels, medium cards, community card (browse/m-home/*) */
+@import "./mobile-home.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
 app-root,

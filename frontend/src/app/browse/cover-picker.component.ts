@@ -1,0 +1,143 @@
+import { Component, ElementRef, OnDestroy, OnInit, inject, input, model, output, signal } from '@angular/core';
+import { SKULLS, coverClassFor, imageFileToCover, randomSkull } from '../core/skulls';
+
+// Playlist cover picker (Marrow's own dialog, no browser dialogs): upload a picture (cropped to a 400×400 JPEG in
+// the browser, core/skulls.ts imageFileToCover) or pick one of the skulls, or roll a random skull. Previews the
+// choice; Save emits the chosen cover (a "/theme/..." skull path or a data:image URL), Cancel / Escape / backdrop
+// emit `cancel`. The host moves itself to <body> so no sidebar overflow / transform can clip the overlay.
+@Component({
+  selector: 'app-cover-picker',
+  host: { class: 'cover-picker', '(keydown.escape)': 'escape($event)' },
+  template: `
+    <div class="cover-picker-backdrop" (click)="cancel.emit()"></div>
+    <div class="cover-picker-box" role="dialog" aria-modal="true" aria-labelledby="coverPickerTitle" (click)="$event.stopPropagation()">
+      <div class="cover-picker-head">
+        <span class="cover-picker-preview cover--art" [class]="coverClassFor(choice())"><img [src]="choice()" alt="Chosen cover" /></span>
+        <div class="cover-picker-intro">
+          <h2 id="coverPickerTitle">{{ heading() }}</h2>
+          <p>Dress your playlist in your own picture or one of Marrow's skulls.</p>
+          <div class="cover-picker-actions">
+            <label class="ytm-pill cover-picker-upload">
+              <i class="fa-solid fa-upload" aria-hidden="true"></i> Upload a picture
+              <input type="file" accept="image/*" (change)="upload($event)" />
+            </label>
+            <button class="ytm-pill cover-picker-random" type="button" (click)="roll()"><i class="fa-solid fa-dice" aria-hidden="true"></i> Random skull</button>
+          </div>
+          @if (status()) {<p class="cover-picker-status" [class.is-error]="failed()" role="status">{{ status() }}</p>}
+        </div>
+      </div>
+      <p class="cover-picker-label">Skull library</p>
+      <div class="cover-picker-grid" role="listbox" aria-label="Skull covers">
+        @for (s of skulls; track s) {
+          <button type="button" role="option" class="cover-picker-skull cover--art" [class]="coverClassFor(s)" [class.is-picked]="choice() === s"
+                  [attr.aria-selected]="choice() === s" [attr.aria-label]="name(s)" [title]="name(s)" (click)="pick(s)">
+            <img [src]="s" alt="" loading="lazy" />
+          </button>
+        }
+      </div>
+      <div class="cover-picker-foot">
+        <button class="ytm-pill" type="button" (click)="cancel.emit()">Cancel</button>
+        <button class="ytm-pill ytm-pill--primary cover-picker-save" type="button" [disabled]="busy()" (click)="save.emit(choice())">Save</button>
+      </div>
+    </div>
+  `,
+})
+export class CoverPickerComponent implements OnInit, OnDestroy {
+  /** The cover shown first (the playlist's current one); none → a random skull. */
+  readonly current = input<string | null | undefined>(null);
+  readonly heading = input('Choose a cover');
+  readonly save = output<string>();
+  readonly cancel = output<void>();
+
+  protected readonly skulls = SKULLS;
+  protected readonly coverClassFor = coverClassFor;
+  protected readonly choice = signal('');
+  protected readonly busy = signal(false);
+  protected readonly status = signal('');
+  protected readonly failed = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  ngOnInit(): void {
+    this.choice.set(this.current() || randomSkull());
+    document.body.appendChild(this.host.nativeElement);
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('.cover-picker-upload')?.focus());
+  }
+
+  ngOnDestroy(): void {
+    this.host.nativeElement.remove();
+  }
+
+  protected name = (src: string) => (src.split('/').pop() || '').replace(/\.\w+$/, '').replace(/-/g, ' ');
+
+  protected pick(src: string): void {
+    this.choice.set(src);
+    this.status.set('');
+  }
+
+  protected roll(): void {
+    this.pick(randomSkull(this.choice()));
+  }
+
+  protected async upload(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.busy.set(true);
+    this.failed.set(false);
+    this.status.set('Shrinking it to fit the crypt…');
+    try {
+      this.choice.set(await imageFileToCover(file));
+      this.status.set('Your picture is ready. Save to use it.');
+    } catch (e: any) {
+      this.failed.set(true);
+      this.status.set(e?.message || "That picture couldn't be used.");
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected escape(event: Event): void {
+    event.stopPropagation(); // don't also close the "Save to playlist" pop-over behind it
+    this.cancel.emit();
+  }
+}
+
+// The optional "Choose cover" step in a create-playlist form: a small button showing the chosen cover (or a
+// placeholder) that opens the picker. Two-way `image` (null = none chosen → the server rolls a random skull).
+@Component({
+  selector: 'button[app-cover-choose]',
+  host: {
+    type: 'button',
+    class: 'cover-choose',
+    '[class.has-cover]': '!!image()',
+    '[attr.aria-label]': "image() ? 'Change the cover' : 'Choose cover (optional)'",
+    '[title]': "image() ? 'Change the cover' : 'Choose cover (optional)'",
+    '(click)': 'openPicker($event)',
+  },
+  imports: [CoverPickerComponent],
+  template: `
+    <span class="cover-choose-thumb cover--art" [class]="image() ? coverClassFor(image()!) : ''">
+      @if (image()) {<img [src]="image()" alt="" />} @else {<i class="fa-regular fa-image" aria-hidden="true"></i>}
+    </span>
+    @if (label()) {<span class="cover-choose-label">{{ image() ? 'Cover chosen' : 'Choose cover' }}</span>}
+    @if (open()) {<app-cover-picker [current]="image()" heading="Cover for your new playlist" (save)="chosen($event)" (cancel)="open.set(false)" />}
+  `,
+})
+export class CoverChooseComponent {
+  readonly image = model<string | null>(null);
+  readonly label = input(true);
+  protected readonly open = signal(false);
+  protected readonly coverClassFor = coverClassFor;
+
+  protected openPicker(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation(); // the "Save to playlist" pop-over closes on outside clicks
+    this.open.set(true);
+  }
+
+  protected chosen(src: string): void {
+    this.image.set(src);
+    this.open.set(false);
+  }
+}

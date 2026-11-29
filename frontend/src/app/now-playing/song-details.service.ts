@@ -5,7 +5,7 @@
 //    shelf, albums, singles) and the album header (year) from Marrow's backend / the device.
 //  - Web mode (and songs without catalog ids): iTunes Search by the artist (popular tracks) and by genre
 //    (recommended), iTunes lookup for album + year. No album / artist pages there, so those sections are skipped.
-// Loaded only while the full view is open, cached per song.
+// Loaded only while the song page (desktop) or the phone sheet's Song pane is open, cached per song.
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { SongData, StoredSong } from '../core/models';
 import { UiStateService } from '../core/ui-state.service';
@@ -22,6 +22,7 @@ export interface DetailCard {
   title: string;
   sub: string;
   image: string;
+  raw: string; // the catalog's own thumbnail URL (tried when the resized one fails)
   view: View | null;
 }
 export interface SongDetails {
@@ -58,6 +59,7 @@ const cardOf = (c: YtCollection): DetailCard => ({
   title: c.title,
   sub: c.subtitle,
   image: bestThumb(c.thumbnails, 300),
+  raw: c.thumbnails?.[c.thumbnails.length - 1] || '',
   view: c.kind === 'artist' ? { kind: 'artist', id: c.browseId } : { kind: c.kind === 'playlist' ? 'playlist' : 'album', id: c.browseId },
 });
 const fromTrack = (t: YtTrack): DetailTrack => ({ song: trackToSong(t), plays: t.plays });
@@ -74,7 +76,11 @@ export class SongDetailsService {
   readonly ytLists = new Map<string, { recommended: YtTrack[]; popular: YtTrack[] }>();
 
   private readonly wanted = computed(() => {
-    const full = this.ui.nowPlayingSize() === 'full' && !this.ui.panelHidden();
+    // Desktop only: phones show the expanded sheet, not the song page (no extra catalog requests there)
+    const phone = window.matchMedia('(max-width: 768px)').matches;
+    const full = phone
+      ? this.ui.panelExpanded() && !this.ui.panelHidden() && this.ui.nowTab() === 'song' // the phone sheet's Song pane
+      : this.ui.nowPlayingSize() === 'full' && !this.ui.panelHidden();
     return full ? this.ui.nowSong() : null;
   });
 

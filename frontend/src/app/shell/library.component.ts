@@ -1,15 +1,20 @@
-import { Component, ElementRef, inject, signal } from '@angular/core';
+import { Component, ElementRef, effect, inject, signal, untracked } from '@angular/core';
+import { UiStateService } from '../core/ui-state.service';
 import { ViewKind, ViewService } from '../browse/view.service';
 import { LibraryActionsService } from '../browse/library-actions.service';
 import { LibraryFilter, LibraryItemsService } from '../browse/library-items.service';
+import { CoverChooseComponent } from '../browse/cover-picker.component';
 
 // Left: Your Library (old index.html lines 69-169). Host = <nav class="App__nav-bar" aria-label="Your Library">.
 // Chips filter the list (Playlists / Artists / Albums / Podcasts), the magnifier filters it by text, the sort
 // button cycles Recents / Alphabetical / Creator, "+" names a new playlist inline, "→" opens the full library page.
 // Every playlist opens its own page (browse/playlist-page).
+// Phones (≤768px): hidden by default; the → button in the top bar slides it in as a drawer (`.is-drawer-open`),
+// closed by the backdrop, its close button, Escape, or opening anything from it.
 @Component({
   selector: 'nav[app-library]',
-  host: { class: 'App__nav-bar', 'aria-label': 'Your Library' },
+  host: { class: 'App__nav-bar', 'aria-label': 'Your Library', '[class.is-drawer-open]': 'ui.libraryDrawerOpen()', '(document:keydown.escape)': 'ui.libraryDrawerOpen.set(false)' },
+  imports: [CoverChooseComponent],
   templateUrl: './library.component.html',
 })
 export class LibraryComponent {
@@ -17,6 +22,28 @@ export class LibraryComponent {
   protected readonly actions = inject(LibraryActionsService);
   protected readonly lib = inject(LibraryItemsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly ui = inject(UiStateService);
+
+  constructor() {
+    // Opening a page from the drawer closes it (the page is what the listener wants to see)
+    effect(() => {
+      this.views.current();
+      untracked(() => this.ui.libraryDrawerOpen.set(false));
+    });
+    // A tap beside the open drawer (on the dimmed page) only closes it; it doesn't reach what's underneath
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (!this.ui.libraryDrawerOpen()) return;
+        const t = e.target as Node;
+        if (this.host.nativeElement.contains(t) || (t as Element).closest?.('.m-lib-open')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.ui.libraryDrawerOpen.set(false);
+      },
+      true,
+    );
+  }
 
   protected readonly chips: { id: Exclude<LibraryFilter, null>; label: string }[] = [
     { id: 'playlists', label: 'Playlists' },
@@ -27,6 +54,7 @@ export class LibraryComponent {
   protected readonly searching = signal(false);
   protected readonly creating = signal(false);
   protected readonly newTitle = signal('');
+  protected readonly newImage = signal<string | null>(null); // optional cover (cover picker); none → random skull
   protected readonly busy = signal(false);
 
   open(kind: ViewKind): void {
@@ -47,6 +75,7 @@ export class LibraryComponent {
   protected toggleCreate(): void {
     this.creating.update((c) => !c);
     this.newTitle.set('');
+    this.newImage.set(null);
     if (this.creating()) setTimeout(() => this.host.nativeElement.querySelector<HTMLInputElement>('.lib-create input')?.focus());
   }
 
@@ -54,11 +83,12 @@ export class LibraryComponent {
     const title = this.newTitle().trim() || `My playlist #${this.actions.playlists().length + 1}`;
     if (this.busy()) return;
     this.busy.set(true);
-    const pl = await this.actions.createPlaylist(title);
+    const pl = await this.actions.createPlaylist(title, this.newImage());
     this.busy.set(false);
     if (!pl) return;
     this.creating.set(false);
     this.newTitle.set('');
+    this.newImage.set(null);
     this.views.open({ kind: 'local-playlist', id: pl.id, title: pl.title });
   }
 }

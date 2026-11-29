@@ -22,6 +22,9 @@ export interface Preferences {
 }
 
 const KEY = 'marrowPrefsLS';
+// Keys changed on this device but not yet confirmed by the server (survives a reload: a change made just before a
+// refresh must not be overwritten by the server's older copy when the page loads again).
+const UNSYNCED_KEY = 'marrowPrefsUnsyncedLS';
 const SAVE_DELAY = 600; // ms: several quick changes → one PATCH
 
 const readLocal = (): Preferences => {
@@ -39,10 +42,14 @@ export class PreferencesService {
 
   /** Current preferences (local copy first, then the server's once it answered). */
   readonly value = signal<Preferences>(readLocal());
-  private pending: Preferences = {};
+  private pending: Preferences = this.readUnsynced();
   private timer: any = null;
 
   constructor() {
+    // Leaving the page: send what's still waiting (keepalive survives the unload)
+    const away = () => this.flush(true);
+    window.addEventListener('pagehide', away);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && away());
     // Load from the server at startup and after every login / logout
     effect(() => {
       this.account.changes();
@@ -60,6 +67,7 @@ export class PreferencesService {
     this.value.set(next);
     this.saveLocal(next);
     this.pending[key] = v;
+    this.saveUnsynced();
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), SAVE_DELAY);
   }
@@ -71,21 +79,47 @@ export class PreferencesService {
       const merged = { ...readLocal(), ...preferences, ...this.pending };
       this.value.set(merged);
       this.saveLocal(merged);
+      if (Object.keys(this.pending).length) this.flush(); // changes from before the reload: send them now
     } catch {
       // server down / not logged in on a server without guests: keep the local copy
     }
   }
 
-  private async flush(): Promise<void> {
+  private async flush(leaving = false): Promise<void> {
+    clearTimeout(this.timer);
     const patch = this.pending;
-    this.pending = {};
     if (!Object.keys(patch).length) return;
+    if (leaving) {
+      // The page is going away: a keepalive request finishes even after unload. Keys stay "unsynced" until a
+      // later load confirms them, so nothing is lost if it doesn't arrive.
+      this.api.savePreferencesOnExit(patch);
+      return;
+    }
+    this.pending = {};
     try {
       await this.api.savePreferences(patch);
+      // confirmed: forget the keys that weren't changed again meanwhile
+      for (const k of Object.keys(patch)) if (!(k in this.pending)) delete this.pending[k];
     } catch {
-      // kept locally; sent again with the next change
+      // kept; sent again with the next change / load
       this.pending = { ...patch, ...this.pending };
     }
+    this.saveUnsynced();
+  }
+
+  private readUnsynced(): Preferences {
+    try {
+      return JSON.parse(localStorage.getItem(UNSYNCED_KEY)) || {};
+    } catch {
+      return {};
+    }
+  }
+
+  private saveUnsynced() {
+    try {
+      if (Object.keys(this.pending).length) localStorage.setItem(UNSYNCED_KEY, JSON.stringify(this.pending));
+      else localStorage.removeItem(UNSYNCED_KEY);
+    } catch {}
   }
 
   private saveLocal(p: Preferences) {

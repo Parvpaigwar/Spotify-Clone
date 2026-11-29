@@ -6,11 +6,13 @@
   <div class="App__library-actions">
     <button class="sidebuttons App__icon-button lib-create-button" [class.is-on]="creating()" (click)="toggleCreate()" aria-label="Create playlist" title="Create playlist" [attr.aria-expanded]="creating()"><i class="fa-solid fa-plus"></i></button>
     <button class="sidebuttons App__icon-button lib-open-page" (click)="open('library')" aria-label="Show Your Library" title="Show Your Library"><i class="fa-solid fa-arrow-right"></i></button>
+    <button class="sidebuttons App__icon-button m-lib-close" (click)="ui.libraryDrawerOpen.set(false)" aria-label="Close Your Library" title="Close"><i class="fa-solid fa-xmark"></i></button>
   </div>
 </div>
 
 @if (creating()) {
   <form class="lib-create" (submit)="$event.preventDefault(); create()">
+    <button app-cover-choose [(image)]="newImage" [label]="false"></button>
     <input class="ytm-input" [value]="newTitle()" (input)="newTitle.set($any($event.target).value)" (keydown.escape)="toggleCreate()" placeholder="Name your playlist" aria-label="New playlist name" maxlength="120" />
     <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="busy()">Create</button>
   </form>
@@ -39,18 +41,6 @@
 </div>
 
 <ul class="App__library-list">
-  @if (!lib.filter() && !lib.query()) {
-    <!-- Pages backed by Marrow's server (research pipeline) -->
-    <li>
-      <button class="sidebuttons App__library-item" (click)="open('library')">
-        <span class="App__library-cover cover--art cover--pin"><img src="/theme/pins/vinyl-skull.webp" alt="" loading="lazy" /></span>
-        <span class="App__library-text">
-          <span class="App__library-name">Your Library</span>
-          <span class="App__library-meta">Everything you saved</span>
-        </span>
-      </button>
-    </li>
-  }
   @for (item of lib.shown(); track item.key) {
     <li>
       <button class="sidebuttons App__library-item lib-item" [class.is-open]="lib.isOpen(item)" [attr.data-lib-key]="item.key" (click)="views.open(item.view)">
@@ -67,38 +57,10 @@
         @switch (lib.filter()) {
           @case ('artists') {No artists yet. Follow one on their page.}
           @case ('albums') {No albums yet. Save one on its page.}
-          @default {Nothing here yet.}
+          @case ('podcasts') {No episodes yet. Save one from Podcasts on Home.}
+          @default {Nothing here yet. Make a playlist with +, like songs, or import one (⚙️ menu).}
         }
       }
-    </li>
-  }
-  @if (!lib.filter() && !lib.query()) {
-    <li>
-      <button class="sidebuttons App__library-item" (click)="open('import')">
-        <span class="App__library-cover cover--art cover--pin"><img src="/theme/pins/vinyl-hands.webp" alt="" loading="lazy" /></span>
-        <span class="App__library-text">
-          <span class="App__library-name">Import playlists</span>
-          <span class="App__library-meta">Playlist links • Spotify</span>
-        </span>
-      </button>
-    </li>
-    <li>
-      <button class="sidebuttons App__library-item" (click)="open('stats')">
-        <span class="App__library-cover cover--art cover--pin"><img src="/theme/pins/gold-headphones.webp" alt="" loading="lazy" /></span>
-        <span class="App__library-text">
-          <span class="App__library-name">Listening stats</span>
-          <span class="App__library-meta">Top songs • hours</span>
-        </span>
-      </button>
-    </li>
-    <li>
-      <button class="sidebuttons App__library-item" (click)="open('research')">
-        <span class="App__library-cover cover--art cover--pin"><img src="/theme/pins/candle-turntable.webp" alt="" loading="lazy" /></span>
-        <span class="App__library-text">
-          <span class="App__library-name">Research panel</span>
-          <span class="App__library-meta">Providers • latency • CSV</span>
-        </span>
-      </button>
     </li>
   }
 </ul>
