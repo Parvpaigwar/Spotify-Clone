@@ -14,7 +14,7 @@ import { forward } from '../proxy.conf.mjs';
 
 const PORT = Number(process.env.MARROW_BRIDGE_PORT || 47171);
 const HOST = '127.0.0.1'; // never reachable from other machines
-const ORIGINS = (process.env.MARROW_BRIDGE_ORIGINS || 'https://marrow-web.fly.dev,https://parvspotify.netlify.app')
+const ORIGINS = (process.env.MARROW_BRIDGE_ORIGINS || 'https://marrow.fly.dev,https://marrow-web.fly.dev,https://parvspotify.netlify.app')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);

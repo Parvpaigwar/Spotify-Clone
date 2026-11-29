@@ -1,6 +1,6 @@
-# Fly.io config for the Marrow WEBSITE (the Angular app in Web mode). The old vanilla site stays on Netlify.
+# Fly.io config for the Marrow WEBSITE (https://marrow.fly.dev) (the Angular app in Web mode). The old vanilla site stays on Netlify.
 # Deploy: cd frontend && ./scripts/deploy-web.sh   (builds against the Fly API, then deploys this folder)
-app = "marrow-web"
+app = "marrow"                # https://marrow.fly.dev (was marrow-web.fly.dev)
 primary_region = "sin"
 
 [build]

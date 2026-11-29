@@ -81,11 +81,13 @@ is project-local: `backend/fly.sh` → `backend/.tools/fly/bin/flyctl` with conf
 Postgres: supported via `DATABASE_URL` (+ uncomment `psycopg[binary]` in requirements.txt); not used yet (SQLite is
 enough for research; Fly Managed Postgres starts at $38/month).
 
-**Website on Fly (2026-11-29):** the Angular app (Web mode) runs at https://marrow-web.fly.dev (Fly app `marrow-web`,
+**Website on Fly (2026-11-29):** the Angular app (Web mode) runs at https://marrow.fly.dev (Fly app `marrow`; first deployed as `marrow-web`,
 `frontend/deploy-web/`: Caddy serving the production build, SPA fallback, auto-stop when idle; local MP3s left out
 because media comes from Cloudinary). Deploy: `cd frontend && ./scripts/deploy-web.sh` (builds with
 `MARROW_API_URL=https://marrow-bones-api.fly.dev/api/v1`, uses `backend/fly.sh`). The old vanilla site stays on
-Netlify (https://parvspotify.netlify.app), untouched. The YouTube Data API key must allow the new domain (referrers).
+Netlify (https://parvspotify.netlify.app), untouched. The YouTube Data API key must allow the new domain (referrers). Its quota is 10,000 units/day = ~100 new full
+songs/day (search = 100 units); when exhausted (429) web mode plays 30 s previews until midnight Pacific. Don't run
+web-mode tests against the real key; ask Google for more quota for real use.
 
 **No account, no music (user decision):** `shell/auth-screen.component.ts` + `src/auth.css` = full-screen Log in /
 Sign up (split skeleton art + form card; stacked on phones). `AccountService.locked` = login required (always in
@@ -98,7 +100,7 @@ admin's mode override). Admin account: parvpaigwar@gmail.com (username `parv`), 
 An admin's App mode on the live website gets YouTube Music from THEIR computer through the **Marrow bridge**
 (`frontend/bridge/marrow-bridge.mjs`, `cd frontend && npm run bridge`; 127.0.0.1:47171, reuses proxy.conf.mjs,
 CORS only for Marrow's sites, Private Network Access preflight). Chrome asks once to allow "local network access"
-for marrow-web.fly.dev (without it: `LocalNetworkAccessPermissionDenied`). The device engine probes the dev proxy
+for marrow.fly.dev (without it: `LocalNetworkAccessPermissionDenied`). The device engine probes the dev proxy
 ('') then the bridge and sets `setProxyBase`; without either, App mode says "start the Marrow bridge" (the hosted
 server answers PIPELINE_DISABLED: it never calls YouTube). Test: `frontend/test/live-admin.mjs` (ADMIN_USER /
 ADMIN_PASS env; 8/8 desktop + phone).
