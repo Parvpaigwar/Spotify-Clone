@@ -33,6 +33,10 @@ jobs:
       - name: Django tests
         run: python manage.py test
         env:
+          # Test-only values (no .env on the CI machine): DEBUG on, and a throwaway key that never reaches Fly
+          # (production's SECRET_KEY is a Fly secret).
+          DEBUG: "true"
+          SECRET_KEY: ci-test-only-not-a-real-secret
           YT_FORCE_IPV4: "false"
 
   deploy:
