@@ -1,6 +1,6 @@
 {
   "name": "marrow",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "scripts": {
     "env": "node scripts/env.mjs",
     "prestart": "node scripts/env.mjs",
