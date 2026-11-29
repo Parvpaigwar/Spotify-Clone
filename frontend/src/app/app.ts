@@ -1,4 +1,4 @@
-import { Component, afterNextRender, inject } from '@angular/core';
+import { Component, afterNextRender, inject, effect, untracked } from '@angular/core';
 import { IonApp } from '@ionic/angular/standalone';
 import songs from './data/songs.json';
 import songs2 from './data/songs2.json';
@@ -25,12 +25,17 @@ import { VerifyEmailService } from './core/verify-email.service';
 // App shell: old index.html structure + the startup part of main.js.
 // (Button wiring lives in the components that own the buttons; onEnded / onPlayStateChange / media session
 // wiring is NavigationService.init().)
+import { AuthScreenComponent } from './shell/auth-screen.component';
+import { AccountService } from './core/account.service';
+import { PlayerService } from './playback/player.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent],
   templateUrl: './app.html',
 })
 export class App {
+  protected readonly account = inject(AccountService);
+  private readonly gatePlayer = inject(PlayerService);
   private readonly storage = inject(StorageService);
   private readonly homeSongs = inject(HomeSongsService);
   private readonly search = inject(SearchService);
@@ -40,6 +45,10 @@ export class App {
   private readonly navigation = inject(NavigationService);
 
   constructor() {
+    // The gate closes (logged out / session expired): nothing keeps playing behind it
+    effect(() => {
+      if (this.account.locked()) untracked(() => this.gatePlayer.stop());
+    });
     const lists = [songs, songs2, songs3, songs4, songs5] as SongData[][];
 
     // Old "audius:" song ids (Audius as a search source, removed 2026-11-12): drop them from saved songs, history and likes.

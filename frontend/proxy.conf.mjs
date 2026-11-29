@@ -36,7 +36,7 @@ function toProxy(location) {
   return location;
 }
 
-function forward(req, res) {
+export function forward(req, res) {
   return new Promise((resolve) => {
     const t = target(req.url);
     if (!t) {

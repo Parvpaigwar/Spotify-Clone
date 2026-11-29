@@ -1,0 +1,15 @@
+# Static Angular app: unknown paths fall back to index.html (client-side pages), hashed bundles cached for a year.
+:8080 {
+	root * /srv
+	encode zstd gzip
+	@hashed path_regexp \-[A-Z0-9]{8}\.(js|css)$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	header /index.html Cache-Control "no-cache"
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	try_files {path} /index.html
+	file_server
+}

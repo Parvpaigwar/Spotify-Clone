@@ -16,6 +16,7 @@ import { TasteService } from '../core/taste.service';
 import { PlayQueueService } from '../core/play-queue.service';
 import { LibraryCopyService } from '../core/library-copy.service';
 import { YtMusicApi, YtSettings } from '../core/ytmusic';
+import { AccountService } from '../core/account.service';
 import { YoutubeService } from '../core/youtube.service';
 import { isWeb } from '../core/mode';
 import { ToastService } from '../ui/toast.service';
@@ -35,6 +36,7 @@ export class PlaySongService {
   private readonly queue = inject(PlayQueueService);
   private readonly library = inject(LibraryCopyService);
   private readonly api = inject(YtMusicApi);
+  private readonly account = inject(AccountService);
   private readonly youtube = inject(YoutubeService);
   private readonly settings = inject(YtSettings);
   private readonly toast = inject(ToastService);
@@ -58,6 +60,7 @@ export class PlaySongService {
   private quality = () => this.settings.value().quality;
 
   playSong = async (id: SongId, { autoplay = true } = {}): Promise<void> => {
+    if (this.account.locked() && autoplay) return; // no account, no music (the Log in screen is showing)
     const arrLocalStoragesong = this.storage.getSongsFromLS();
     // IDs: numbers for local songs, "yt:<videoId>" for YouTube Music, "itunes:123" for older search results
     const existingsong = arrLocalStoragesong.find((currsong) => String(currsong.id) === String(id));

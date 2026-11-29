@@ -81,6 +81,32 @@ is project-local: `backend/fly.sh` → `backend/.tools/fly/bin/flyctl` with conf
 Postgres: supported via `DATABASE_URL` (+ uncomment `psycopg[binary]` in requirements.txt); not used yet (SQLite is
 enough for research; Fly Managed Postgres starts at $38/month).
 
+**Website on Fly (2026-11-29):** the Angular app (Web mode) runs at https://marrow-web.fly.dev (Fly app `marrow-web`,
+`frontend/deploy-web/`: Caddy serving the production build, SPA fallback, auto-stop when idle; local MP3s left out
+because media comes from Cloudinary). Deploy: `cd frontend && ./scripts/deploy-web.sh` (builds with
+`MARROW_API_URL=https://marrow-bones-api.fly.dev/api/v1`, uses `backend/fly.sh`). The old vanilla site stays on
+Netlify (https://parvspotify.netlify.app), untouched. The YouTube Data API key must allow the new domain (referrers).
+
+**No account, no music (user decision):** `shell/auth-screen.component.ts` + `src/auth.css` = full-screen Log in /
+Sign up (split skeleton art + form card; stacked on phones). `AccountService.locked` = login required (always in
+production builds = website + app; in local dev only when the server refuses guests) and no token. PlaySongService
+refuses autoplay while locked; logging out stops playback and shows the screen again.
+
+**Admins (user decision):** Django `is_staff` → `isAdmin` in the user JSON. Only admins see the Web | App switch on
+the live site (`core/mode.ts` `setAdmin`, localStorage `marrowAdminLS`; a change reloads the page; logout drops the
+admin's mode override). Admin account: parvpaigwar@gmail.com (username `parv`), app admin (is_staff, not superuser).
+An admin's App mode on the live website gets YouTube Music from THEIR computer through the **Marrow bridge**
+(`frontend/bridge/marrow-bridge.mjs`, `cd frontend && npm run bridge`; 127.0.0.1:47171, reuses proxy.conf.mjs,
+CORS only for Marrow's sites, Private Network Access preflight). Chrome asks once to allow "local network access"
+for marrow-web.fly.dev (without it: `LocalNetworkAccessPermissionDenied`). The device engine probes the dev proxy
+('') then the bridge and sets `setProxyBase`; without either, App mode says "start the Marrow bridge" (the hosted
+server answers PIPELINE_DISABLED: it never calls YouTube). Test: `frontend/test/live-admin.mjs` (ADMIN_USER /
+ADMIN_PASS env; 8/8 desktop + phone).
+
+**Backend auto-deploy:** `.github/workflows/deploy-backend.yml`: push to main touching `backend/` → tests (CI gets
+DEBUG + a throwaway SECRET_KEY) → `flyctl deploy` → health check. Repo secret `FLY_API_TOKEN` = deploy token scoped to
+marrow-bones-api (expires 2027-11). The website (`marrow-web`) is deployed by hand with the script above.
+
 Marrow accounts (Django users, token auth `Authorization: Token <t>`, localStorage `marrowTokenLS`): sign up / log in
 on the Settings page (`core/account.service.ts`). Every like, playlist, event, search and import is per user; without
 a login the server uses a shared "guest" only when `ALLOW_GUEST` is on (local dev).

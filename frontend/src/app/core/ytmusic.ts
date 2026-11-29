@@ -11,6 +11,7 @@ import { SongData } from './models';
 import { FALLBACK_COVER } from './image-fallback';
 import { isApp } from './mode';
 import { DeviceMusic } from './device/device-music.service';
+import { setProxyBase } from './device/http';
 import { Capacitor } from '@capacitor/core';
 
 // No streaming-service names on screen (user decision 2026-11-28): catalog text such as a playlist subtitle
@@ -37,14 +38,27 @@ export const scrubNames = <T,>(value: T): T => {
   return value;
 };
 
-/** Is the dev server's YouTube proxy there? (proxy.conf.mjs; sw.js_data answers ")]}'…", not the app's HTML) */
-const probeProxy = async (): Promise<boolean> => {
+/** Where a browser can reach YouTube Music from THIS computer (never Marrow's server): the dev server's proxy
+ *  (proxy.conf.mjs, same origin) or the Marrow bridge (frontend/bridge, http://127.0.0.1:47171). sw.js_data
+ *  answers ")]}'…" there, not the app's HTML. Sets the device engine's proxy base. */
+export const BRIDGE_URL = 'http://127.0.0.1:47171';
+const probeOne = async (base: string): Promise<boolean> => {
   try {
-    const res = await fetch('/__yt/music/sw.js_data', { cache: 'no-store' });
+    const res = await fetch(`${base}/__yt/music/sw.js_data`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     return res.ok && (await res.text()).startsWith(")]}'");
   } catch {
     return false;
   }
+};
+const probeProxy = async (): Promise<boolean> => {
+  for (const base of ['', BRIDGE_URL]) {
+    if (await probeOne(base)) {
+      setProxyBase(base);
+      if (base) console.info('[marrow] app mode: YouTube Music through the Marrow bridge on this computer');
+      return true;
+    }
+  }
+  return false;
 };
 
 export const API = environment.apiBase.replace(/\/$/, '');
@@ -89,7 +103,7 @@ export interface LyricsResponse { lyrics: LyricsData | null; trace: { provider: 
 /** `image` = the cover: a skull path ("/theme/...", core/skulls.ts) or an uploaded data:image URL (≤ 400 KB). */
 export interface LocalPlaylist { id: number; title: string; count: number; thumbnail: string; image?: string; tracks?: YtTrack[]; createdAt?: string; starter?: string | null }
 
-export interface MarrowUser { id: number; username: string; email?: string; emailVerified?: boolean }
+export interface MarrowUser { id: number; username: string; isAdmin?: boolean; email?: string; emailVerified?: boolean }
 export type SavedKind = 'artist' | 'album' | 'playlist' | 'episode';
 export interface SavedItem { kind: SavedKind; id: string; title: string; subtitle?: string; thumbnails?: string[]; data?: any; savedAt: string }
 export interface ImportItem { title: string; artist: string; album?: string; durationS?: number | null; spotifyUri?: string }
@@ -221,7 +235,16 @@ export class YtMusicApi {
     if (!d) return;
     // Each catalog call: the device engine when available, else the Django pipeline (the methods defined below)
     const via = <A extends any[], R>(onDevice: (...a: A) => Promise<R>, onServer: (...a: A) => Promise<R>) =>
-      async (...a: A): Promise<R> => ((await this.useDevice()) ? onDevice(...a).then(scrubNames) : onServer(...a));
+      async (...a: A): Promise<R> => {
+        if (await this.useDevice()) return onDevice(...a).then(scrubNames);
+        return onServer(...a).catch((e) => {
+          // The hosted server never fetches YouTube (PIPELINE_DISABLED): App mode in a browser needs the bridge
+          if (e?.code === 'PIPELINE_DISABLED') {
+            throw new ApiError('BRIDGE_NEEDED', 'App mode needs the Marrow bridge on this computer: cd frontend && npm run bridge, then reload.', 503);
+          }
+          throw e;
+        });
+      };
     const server = { ...this };
     this.search = via(
       (q, filter, signal, cont, record = false) => {
