@@ -92,7 +92,8 @@ web-mode tests against the real key; ask Google for more quota for real use.
 **Landing page (2026-11-29):** https://marrow.fly.dev/ = `frontend/landing/` (static index.html + landing.css +
 landing.js, no framework; Unbounded + Inter; CSS/canvas 3D skull vinyl, parallax pins, bone dust; real screenshots in
 device frames; 2 demo videos recorded from the app with CDP screencast + ffmpeg; features grid; "Two ways to listen";
-research section; `DESIGN.md`, `CREDITS.md`). The web player moved to **/listen** (Caddy in `frontend/deploy-web`:
+"Three playlists rise from the grave" (the starter playlists); `DESIGN.md`, `CREDITS.md`). User decision: NO research
+wording anywhere on the landing page (no research section, tile, links or meta text; the hero badge was removed too). The web player moved to **/listen** (Caddy in `frontend/deploy-web`:
 exactly `/` without `?verify` → landing, `/download/marrow.apk` → the APK if deployed with
 `MARROW_APK=/path ./scripts/deploy-web.sh`, else 404 → the page shows "Coming soon", everything else → the app).
 Email links: `FRONTEND_URL=https://marrow.fly.dev/listen`, images from `EMAIL_ASSET_BASE=https://marrow.fly.dev`.
