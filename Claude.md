@@ -189,7 +189,12 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   copy until confirmed; sent with keepalive on pagehide.
 - Email verification + starter playlists (`services/email_verification.py`, `services/starter_playlists.py`,
   `common/default_playlists.json`, `core/verify-email.service.ts`): signup with an email (or `POST auth/email`) sends a
-  link `FRONTEND_URL/?verify=<token>` (TimestampSigner, 3 days; resend 1/min). Verifying gives the user ONCE EVER 3
+  **6-digit code** (2026-11-29, user request; HMAC-only in `ytmusic.EmailCode`, 10 min, 5 wrong tries then dead;
+  `POST auth/verify-code`) plus the old link `FRONTEND_URL/?verify=<token>` as a fallback (TimestampSigner, 3 days;
+  resend 1/min). Frontend: `shell/otp-code.component.ts` (6 boxes, paste / one-time-code autofill, resend 60 s
+  countdown) on the Log in screen right after signup ("Check your inbox", `AccountService.otpPending` keeps the gate
+  up; Change email / Skip for now) and on Settings ("Enter code", also shown right after a Settings signup in dev).
+  Test: `frontend/test/otp.mjs` (plants a known code's hash through `manage.py shell`; forces the gate via CDP). Verifying gives the user ONCE EVER 3
   bone playlists (Graveyard Shift / Bone Lounge / Skeleton Party, skull covers, 6 of Marrow's own songs each), normal
   editable playlists (`starter` key). Locally the email is printed in the runserver log (console backend); on Fly set
   FRONTEND_URL + EMAIL_HOST / EMAIL_PORT / EMAIL_HOST_USER / EMAIL_HOST_PASSWORD / EMAIL_USE_TLS / DEFAULT_FROM_EMAIL.

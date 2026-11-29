@@ -2,30 +2,41 @@
 {% block content %}
 <!-- hero: purple glow + skeleton -->
 <tr><td align="center" style="padding:18px 0 0 0;background:#140a26;background-image:radial-gradient(circle at 50% 70%,#4b2390 0%,#140a26 62%);">
-  <img class="m-hero-img" src="{{ assets }}/email/hero-skeleton.png" width="260" alt="A skeleton listening to music" style="display:block;border:0;width:260px;max-width:100%;height:auto;">
+  <img class="m-hero-img" src="{{ assets }}/email/hero-skeleton.png" width="220" alt="A skeleton listening to music" style="display:block;border:0;width:220px;max-width:100%;height:auto;">
 </td></tr>
 
-<tr><td class="m-pad" style="padding:8px 36px 0 36px;">
-  <p style="margin:0 0 10px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:#b07cff;">One last step</p>
-  <h1 class="m-h1" style="margin:0 0 12px 0;font-family:Arial,Helvetica,sans-serif;font-size:34px;line-height:38px;font-weight:900;color:#ffffff;letter-spacing:-0.5px;">Dig up your bones, {{ name }}.</h1>
-  <p style="margin:0 0 24px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:25px;color:#cbbfe0;">
-    Confirm your email and three starter playlists rise from the grave in your library, ready for your own songs.
+<tr><td class="m-pad" align="center" style="padding:10px 36px 0 36px;">
+  <p style="margin:0 0 10px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:#b07cff;">Your verification code</p>
+  <h1 class="m-h1" style="margin:0 0 10px 0;font-family:Arial,Helvetica,sans-serif;font-size:30px;line-height:36px;font-weight:900;color:#ffffff;letter-spacing:-0.5px;">Dig up your bones, {{ name }}.</h1>
+  <p style="margin:0 0 22px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:#cbbfe0;">
+    Type this code in Marrow to confirm your email.
   </p>
 </td></tr>
 
-<!-- button (bulletproof: works without images or CSS support) -->
-<tr><td class="m-pad" style="padding:0 36px 10px 36px;">
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-    <td align="center" bgcolor="#a46cff" style="border-radius:999px;background:#a46cff;background-image:linear-gradient(135deg,#c39bff,#9b5cff);">
-      <a href="{{ url }}" target="_blank" style="display:inline-block;padding:15px 34px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:800;color:#120720;text-decoration:none;border-radius:999px;">Verify my email &rarr;</a>
+<!-- the code: plain digits in one text node (copies as "{{ code }}"), spaced with letter-spacing -->
+<tr><td class="m-pad" align="center" style="padding:0 36px 0 36px;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;"><tr>
+    <td bgcolor="#7d4bd6" style="padding:2px;border-radius:22px;background:#7d4bd6;background-image:linear-gradient(135deg,#d2b4ff,#6a32d9 55%,#ff5fa8);box-shadow:0 12px 44px rgba(155,92,255,0.38);">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+    <td class="m-code" align="center" bgcolor="#0b0614" style="background:#0b0614;border-radius:20px;padding:20px 22px 20px 36px;font-family:'SF Mono',SFMono-Regular,Menlo,Consolas,'Liberation Mono','Courier New',monospace;font-size:46px;line-height:52px;font-weight:700;letter-spacing:14px;color:#f4eefb;mso-line-height-rule:exactly;">{{ code }}</td>
+    </tr></table>
     </td>
   </tr></table>
-  <p style="margin:14px 0 22px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#8f84a3;">
-    The link stays alive for 3 days. Button not working? Paste this into your browser:<br>
-    <a href="{{ url }}" style="color:#c9a6ff;word-break:break-all;">{{ url }}</a>
+  <p style="margin:16px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#cbbfe0;">
+    <span style="display:inline-block;padding:5px 12px;border-radius:999px;background:#1d1033;color:#c9a6ff;font-weight:700;">&#9203; Valid for {{ minutes }} minutes</span>
+  </p>
+  <p style="margin:18px 0 24px 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:23px;color:#cbbfe0;">
+    Once it's in, three starter playlists rise from the grave in your library, ready for your own songs.
   </p>
 </td></tr>
 
-<tr><td class="m-pad" style="padding:6px 36px 4px 36px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:#b07cff;">Waiting for you</td></tr>
+<tr><td class="m-pad" align="center" style="padding:6px 36px 4px 36px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:#b07cff;">Waiting for you</td></tr>
 {% include "emails/_starters.html" %}
+
+<!-- fallback: the signed link (3 days) -->
+<tr><td class="m-pad" align="center" style="padding:0 36px 24px 36px;">
+  <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#8f84a3;">
+    Not in Marrow right now? <a href="{{ url }}" target="_blank" style="color:#c9a6ff;font-weight:700;text-decoration:underline;">Or verify with this link</a> (works for 3 days).
+  </p>
+</td></tr>
 {% endblock %}

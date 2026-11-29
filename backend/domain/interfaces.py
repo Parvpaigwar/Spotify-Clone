@@ -10,9 +10,10 @@ class ProviderBlocked(Exception):
 
 
 class UpstreamError(Exception):
-    def __init__(self, code: str, message: str, source: str = "youtube", status: int = 502):
+    def __init__(self, code: str, message: str, source: str = "youtube", status: int = 502, extra: dict | None = None):
         super().__init__(message)
         self.code, self.message, self.source, self.status = code, message, source, status
+        self.extra = extra or {}  # more fields for the error JSON (e.g. attemptsLeft)
 
 
 class LyricsProvider(Protocol):

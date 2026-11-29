@@ -219,9 +219,18 @@
               <div class="ytm-email" id="accountEmail">
                 @if (u.email && !emailEditing()) {
                   <div class="ytm-email-actions">
-                    @if (!u.emailVerified) {<button class="ytm-pill ytm-pill--primary" type="button" id="resendVerify" [disabled]="emailBusy()" (click)="resendVerification()">Send the link again</button>}
+                    @if (!u.emailVerified) {
+                      <button class="ytm-pill ytm-pill--primary" type="button" id="enterCode" [class.is-active]="codeOpen()" (click)="toggleCode()"><i class="fa-solid fa-key" aria-hidden="true"></i> Enter code</button>
+                      <button class="ytm-pill" type="button" id="resendVerify" [disabled]="emailBusy()" (click)="resendVerification()">Send a new code</button>
+                    }
                     <button class="ytm-pill" type="button" id="changeEmail" (click)="startEmailEdit(u.email)">Change email</button>
                   </div>
+                  @if (!u.emailVerified && codeOpen()) {
+                    <div class="ytm-otp" id="settingsOtp">
+                      <p class="ytm-sub">Type the 6-digit code from the email we sent to <b>{{ u.email }}</b> (codes live 10 minutes).</p>
+                      <div app-otp-code variant="inline" [showResend]="false" [autofocus]="!account$.locked()" (verified)="codeVerified($event)"></div>
+                    </div>
+                  }
                   @if (!u.emailVerified) {<p class="ytm-sub ytm-email-hint">Check your inbox: verify it to get 3 starter playlists (Graveyard Shift, Bone Lounge and Skeleton Party).</p>}
                 } @else {
                   @if (!u.email) {<p class="ytm-sub">Add your email and verify it to get 3 starter playlists (and a way back in if you forget your password).</p>}

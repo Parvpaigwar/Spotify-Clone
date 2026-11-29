@@ -1,6 +1,7 @@
 import { Component, DOCUMENT, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { SongData } from '../core/models';
+import { OtpCodeComponent, OtpVerified } from '../shell/otp-code.component';
 import { StorageService } from '../core/storage.service';
 import { FALLBACK_IMAGE } from '../core/media';
 import { LocalPlaylist, YtHeader, YtMusicApi, YtSettings, YtShelf, YtTrack, bestThumb, trackToSong } from '../core/ytmusic';
@@ -46,7 +47,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view' },
-  imports: [SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -295,6 +296,23 @@ export class YtmViewComponent {
     } finally {
       this.authBusy.set(false);
     }
+  }
+
+  /** Settings' "Enter code": open by the button, or right after signing up here with an email. */
+  private readonly codeToggle = signal(false);
+  protected readonly codeOpen = computed(() => this.codeToggle() || !!this.account$.otpPending());
+
+  protected toggleCode(): void {
+    const open = !this.codeOpen();
+    this.codeToggle.set(open);
+    if (!open) this.account$.finishOtp();
+  }
+
+  protected codeVerified({ starterPlaylists }: OtpVerified): void {
+    this.actions.refreshPlaylists();
+    this.toast.showToast(starterPlaylists.length ? 'emailVerified' : 'emailVerifiedAgain');
+    this.codeToggle.set(false);
+    this.account$.finishOtp();
   }
 
   protected startEmailEdit(current: string): void {
