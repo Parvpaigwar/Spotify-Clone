@@ -11,6 +11,7 @@ import { PlaySongService } from './playback/play-song.service';
 import { ResumeService } from './playback/resume.service';
 import { installImageFallback } from './core/image-fallback';
 import { installTouchFeel } from './core/touch-feel';
+import { startLiveUpdates } from './core/live-update';
 import { NavigationService } from './playback/navigation.service';
 import { TopBarComponent } from './shell/top-bar.component';
 import { LibraryComponent } from './shell/library.component';
@@ -95,6 +96,9 @@ export class App {
     // for the whole app (measured 2026-11-29: ~30 full checks per home scroll, long tasks on phones).
     inject(NgZone).runOutsideAngular(() => installImageFallback());
     installTouchFeel(); // touch screens: no stuck :hover highlights (core/touch-feel.ts)
+    // Android app: newer web code from GitHub arrives by itself, switched in only when nothing plays (core/live-update.ts)
+    const liveUi = inject(UiStateService);
+    startLiveUpdates(() => liveUi.isPlaying() || liveUi.isLoading());
     inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + starter playlists + toast
 
     // After the first render, so #audioPlayer exists

@@ -9,6 +9,20 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
   },
+  plugins: {
+    // Live web updates (core/live-update.ts): we decide when to download and switch (no Capgo cloud), nothing is
+    // reported anywhere, a bundle that can't start is rolled back, and a new APK discards old bundles.
+    CapacitorUpdater: {
+      autoUpdate: false,
+      statsUrl: '',
+      channelUrl: '',
+      updateUrl: '',
+      resetWhenUpdate: true,
+      appReadyTimeout: 10000,
+      autoDeleteFailed: true,
+      autoDeletePrevious: true,
+    },
+  },
 };
 
 export default config;

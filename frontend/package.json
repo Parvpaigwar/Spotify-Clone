@@ -37,6 +37,7 @@
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.11",
     "@capacitor/ios": "^7.6.11",
+    "@capgo/capacitor-updater": "7.51.23",
     "@ionic/angular": "^8.8.21",
     "ionicons": "^8.1.1",
     "rxjs": "~7.8.0",

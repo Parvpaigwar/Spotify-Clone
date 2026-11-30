@@ -693,3 +693,16 @@ the top. "Everything plays through <audio>" holds for App mode, not Web mode.)
   required (guest 403), last member leaving deletes it. Song picking + taste-match formula: `backend/README.md`.
 - Backend: `ytmusic.ShareLink`, `Blend`, `BlendMember` (migration 0011, depends on 0010_merge_0009_search_recent_items_0009_taste_profile); endpoints in `backend/README.md`. Tests:
   `ytmusic/tests/test_share_blend.py`, e2e `frontend/test/share-blend.mjs` (two throwaway `e2e_sb_*` accounts).
+
+## Live (OTA) web updates for the Android app (2026-11-30, user decision)
+Listeners never update by hand for web changes. `.github/workflows/web-bundle.yml`: every push to main touching
+`frontend/` or `public/` builds the phone web app (same env as android-release.yml) and uploads `bundle-<ver>.zip` +
+`bundle.json` ({version `X.Y.Z-web.<run>.<attempt>`, url, sha256 checksum, nativeVersion = package.json version}) to the
+GitHub PRE-release `web-bundle` (never "latest", so update-check.ts / the landing page still see only APK releases).
+`frontend/src/app/core/live-update.ts` (@capgo/capacitor-updater 7.51.23, manual mode, Capgo cloud + stats OFF in
+capacitor.config.ts): native only; notifyAppReady every launch (a broken bundle rolls back); checks bundle.json at
+launch + on resume (≤ every 30 min, CapacitorHttp), downloads in the background when nativeVersion == the installed
+APK's version, switches on the next launch or on resume while nothing plays (never mid-song). A new APK discards old
+bundles (resetWhenUpdate). Native changes (Java, permissions, icons, new plugins) still need a new APK: bump
+package.json "version" + annotated tag vX.Y.Z → android-release.yml → in-app update popup. Bundles built after the
+bump target the new APK only.

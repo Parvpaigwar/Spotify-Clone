@@ -1,0 +1,78 @@
+# Live updates for the Android app (frontend/src/app/core/live-update.ts): every push to main that touches the
+# frontend builds the phone's web app exactly like android-release.yml does (App mode, Fly API, Cloudinary songs)
+# and publishes it on the GitHub PRE-release `web-bundle`:
+#   bundle-<version>.zip  the built web app (index.html at the zip root)
+#   bundle.json           {version, url, checksum (sha256 of the zip), nativeVersion, commit, builtAt}
+# Phones running the APK whose version == nativeVersion download it in the background and switch to it on the next
+# launch. A pre-release never becomes "latest", so the APK update popup and the landing page keep using the real
+# APK releases. Native changes still need a new APK (tag vX.Y.Z → android-release.yml).
+name: Live web bundle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "public/**"
+      - ".github/workflows/web-bundle.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # publish the pre-release assets
+
+concurrency:
+  group: web-bundle
+  cancel-in-progress: true # only the newest main matters
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: Build the web app for the phone (same settings as the APK)
+        run: npm run build
+        env:
+          MARROW_API_URL: https://marrow-bones-api.fly.dev/api/v1
+          VITE_CLOUDINARY_CLOUD_NAME: yw5hugio
+
+      - name: Zip + manifest
+        id: pack
+        run: |
+          NATIVE="$(node -p "require('./package.json').version")"
+          VERSION="${NATIVE}-web.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          ZIP="bundle-${VERSION}.zip"
+          (cd dist/frontend/browser && test -f index.html && zip -qr "$RUNNER_TEMP/$ZIP" .)
+          SUM="$(sha256sum "$RUNNER_TEMP/$ZIP" | cut -d' ' -f1)"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/web-bundle/${ZIP}"
+          node -e "require('fs').writeFileSync(process.env.RUNNER_TEMP + '/bundle.json', JSON.stringify({version: '$VERSION', url: '$URL', checksum: '$SUM', nativeVersion: '$NATIVE', commit: process.env.GITHUB_SHA, builtAt: new Date().toISOString()}, null, 2))"
+          cat "$RUNNER_TEMP/bundle.json"
+          ls -l "$RUNNER_TEMP/$ZIP"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: Publish on the web-bundle pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ steps.pack.outputs.zip }}
+        run: |
+          if ! gh release view web-bundle >/dev/null 2>&1; then
+            gh release create web-bundle --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Live app update (web bundle)" \
+              --notes "Downloaded automatically by the Marrow Android app (core/live-update.ts). Not an install: get the app from the latest vX.Y.Z release."
+          fi
+          # the zip first, then the manifest that points at it (a phone never sees a manifest without its zip)
+          gh release upload web-bundle "$RUNNER_TEMP/$ZIP" --clobber
+          gh release upload web-bundle "$RUNNER_TEMP/bundle.json" --clobber
+          # keep the newest 5 zips (phones mid-download of an older one still finish)
+          gh release view web-bundle --json assets --jq '.assets[] | select(.name | startswith("bundle-")) | "\(.createdAt) \(.name)"' \
+            | sort -r | tail -n +6 | cut -d' ' -f2 | while read -r old; do gh release delete-asset web-bundle "$old" -y; done
