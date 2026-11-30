@@ -18,17 +18,25 @@
   </button>
   <form class="App__search-form" role="search" (submit)="submit($event)">
     <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <!-- The entry to the search page (browse/search-page.component.ts). Desktop: this box is the page's input.
+         Phones: a tap opens the full-screen page and its own box takes over. -->
     <input
       id="searchInput"
       type="search"
+      enterkeyhint="search"
       placeholder="Dig up a song, an artist, some old bones…"
       autocomplete="off"
       aria-label="Search songs or artists"
-      list="searchSuggestions"
+      [value]="search.query()"
       #searchInput
+      (focus)="openSearch()"
+      (click)="openSearch()"
       (input)="onInput()"
+      (keydown.escape)="closeSearch()"
     />
-    <datalist id="searchSuggestions">@for (s of search.suggestions(); track s) {<option [value]="s"></option>}</datalist>
+    @if (search.visible() && search.query()) {
+      <button type="button" class="App__search-clear" aria-label="Clear search" (mousedown)="$event.preventDefault()" (click)="clearSearch()"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    }
     <button type="button" class="navbuttons App__browse-button" id="searchNavButton" aria-label="Browse" title="Browse" (click)="browse()">
       <i class="fa-regular fa-folder-open"></i>
     </button>

@@ -25,6 +25,8 @@
 @import "./profile.css";
 /* Log in / Sign up screen (shell/auth-screen.component.ts) */
 @import "./auth.css";
+/* Search page: recent searches, suggestions, results (browse/search-page.component.ts) */
+@import "./search-page.css";
 @import "./touch.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */

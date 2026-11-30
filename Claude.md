@@ -435,6 +435,36 @@ Reload on a deep entry → new session, old entries count as the root → Home, 
 under the Caddy `/listen` fallback as is). `.ytm-view[data-view]` = the open page's kind (for tests).
 Test: `test/back-stack.mjs` (desktop 27/27, `MOBILE=1` 17/17). Android hardware back is untested (no SDK here).
 
+## Search page (2026-11-30, user: "a proper search bar like SimpMusic")
+Replaces the native `<datalist id="searchSuggestions">` dropdown and the results on the home page. Copied from
+SimpMusic's `SearchScreen.kt` (history / suggestions / results states). Files: `browse/search-page.component.ts`
+(`section[app-search-page].sp-page`, rendered in `app.html` next to the main view), `browse/search.service.ts`
+(page state: `isOpen`, `query`, `submitted`, `phase` recent | typing | results, `visible`, `suggestionRows`),
+`browse/search-history.service.ts`, `src/search-page.css`, top bar `#searchInput` (entry point).
+- Desktop: the page covers the main view (same grid area); the top-bar box is its input (✕ clear inside it).
+  Phones ≤768px: full screen above everything except the player bar (z 15, under the Now Playing sheet), own row
+  ← + "Type to search" box `#searchPageInput` (✕, mic only where the browser has `SpeechRecognition`, not the app's
+  WebView); a tap on the top-bar box opens it and moves the focus (keyboard) to the page box inside the same tap
+  (`ApplicationRef.tick()` then focus).
+- Empty box = "Recent searches": a sideways row of square covers (artists round) of songs played / artists, albums,
+  playlists opened from the page (`.sp-tile`, tap = play / open again, ✕ / long-press / right-click = remove), then
+  recent query rows (clock icon, tap = search, ✕ / long-press = forget, ↖ = put it in the box), "Clear all" (asks
+  "Tap again to clear", clears both lists). Typing = suggestion rows (matching recent queries with a clock first,
+  then the catalog's type-ahead; the website has no type-ahead) + "Top results" (artist / album + 4 songs from the
+  search that runs when typing pauses, 450 ms). Enter / a row = the groups in `#searchResults` (Your songs / Songs
+  as list rows, Artists / Albums / Playlists as cards). Only submitted queries are recorded (not every keystroke;
+  searches started by Browse tiles / mood chips / friends are not recorded).
+- Back stack: one `search` overlay entry (`app.ts`, open = `search.isOpen()`); Back / ← / Escape / Home close it and
+  empty the box. A page opened from a result covers the page (`visible` = open && the page on screen is the one
+  search opened over); Back from that page shows the results again.
+- History per user: logged in → server (`GET/POST/DELETE search/history`, `POST search/recent`,
+  `DELETE search/recent/<kind>/<id>`; model `ytmusic.SearchRecentItem`, migration 0009; 20 queries + 20 items),
+  logged out / guest → localStorage `marrowSearchLS` only; login / logout switches the lists (`account.user()` /
+  `changes`). Songs keep a small playable record (`data`, ≤ 4 KB). Both modes record.
+- Test: `test/search-page.mjs` (two throwaway `sp_*` accounts; `API=` the Django URL; desktop 27/27, `MOBILE=1` 28/28
+  at 390 and `WIDTH=360`); screenshots `test/out/search-page/`. `test/ytmusic.mjs` now reads the suggestions from
+  `.sp-suggest .sp-row`.
+
 ## Smooth animations rule
 Anything that moves continuously (ride lane, lyrics, visualizers) runs in requestAnimationFrame OUTSIDE Angular
 (NgZone.runOutsideAngular), reads the exact time each frame (PlayerService.getPlaybackTime), and animates only

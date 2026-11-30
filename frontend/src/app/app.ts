@@ -17,6 +17,7 @@ import { LibraryComponent } from './shell/library.component';
 import { MainViewComponent } from './browse/main-view.component';
 import { HomeSongsService } from './browse/home-songs.service';
 import { SearchService } from './browse/search.service';
+import { SearchPageComponent } from './browse/search-page.component';
 import { OnlineRowsService } from './browse/online-rows.service';
 import { NowPanelComponent } from './now-playing/now-panel.component';
 import { PlayerBarComponent } from './now-playing/player-bar.component';
@@ -36,7 +37,7 @@ import { NowViewService } from './now-playing/now-view.service';
 import { LibraryActionsService } from './browse/library-actions.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, UpdatePopupComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, UpdatePopupComponent, SearchPageComponent],
   templateUrl: './app.html',
 })
 export class App {
@@ -57,8 +58,8 @@ export class App {
     const nowView = inject(NowViewService);
     const actions = inject(LibraryActionsService);
     const phone = () => window.matchMedia('(max-width: 768px)').matches;
-    // search results on the home page (Back hides them and empties the box)
-    nav.overlay('search', () => !this.search.resultsHidden(), () => this.search.clear());
+    // the search page (Back / its ← close it and empty the box; history stays)
+    nav.overlay('search', () => this.search.isOpen(), () => this.search.closePage());
     // phones: the Your Library drawer
     nav.overlay('drawer', () => ui.libraryDrawerOpen(), () => ui.libraryDrawerOpen.set(false));
     // phones: the Now Playing sheet (Back collapses it; the music keeps playing)

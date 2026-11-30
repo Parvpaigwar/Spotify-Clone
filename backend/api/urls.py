@@ -33,6 +33,8 @@ urlpatterns = [
     path("search", catalog.search),
     path("search/suggestions", catalog.suggestions),
     path("search/history", catalog.search_history),
+    path("search/recent", catalog.search_recent),
+    path("search/recent/<str:kind>/<path:item_id>", catalog.search_recent_item),
     path("home", catalog.home),
     path("browse/<str:browse_id>", catalog.browse),
     path("albums/<str:browse_id>", catalog.album),
