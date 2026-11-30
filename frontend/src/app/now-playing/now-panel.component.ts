@@ -392,8 +392,11 @@ export class NowPanelComponent {
       this.player.onTimeUpdate(({ duration }) => this.playerDuration.set(Math.round(duration || 0)));
     });
     // Phone page background: the cover's own colour (core/cover-color.ts), cross-faded in CSS (@property --np-color)
+    // Only while the phone page is open (nothing else uses the colour): no extra cover requests otherwise.
     effect(() => {
       const src = this.ui.nowSong()?.songImage;
+      const pageOpen = this.ui.panelExpanded() && !this.ui.panelHidden() && window.matchMedia('(max-width: 768px)').matches;
+      if (!pageOpen) return;
       untracked(() =>
         coverColor(src).then((color) => {
           if (this.ui.nowSong()?.songImage !== src) return; // another song meanwhile

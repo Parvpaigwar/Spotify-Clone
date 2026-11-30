@@ -50,16 +50,33 @@ function pick(data: Uint8ClampedArray): string | null {
   return `hsl(${Math.round(h)} ${Math.round(sat * 100)}% ${Math.round(light * 100)}%)`;
 }
 
+/** The smallest version of a cover the image servers offer (the colour only needs 32 px): one tiny request instead
+ *  of a second full-size download, which made image hosts answer 429 and covers go missing (2026-11-30). */
+export function tinyCover(src: string): string {
+  try {
+    const u = new URL(src, location.href);
+    if (/(^|\.)(googleusercontent\.com|ggpht\.com)$/i.test(u.hostname)) {
+      // …=w544-h544-l90-rj / …=s120 → …=w32-h32
+      return /=[a-z]\d[^/]*$/i.test(u.pathname) ? src.replace(/=[a-z]\d[^/?#]*(?=($|[?#]))/i, '=w32-h32') : `${src}=w32-h32`;
+    }
+    if (/(^|\.)ytimg\.com$/i.test(u.hostname)) return src.replace(/\/[a-z0-9_]+\.(jpg|webp)(?=($|[?#]))/i, '/default.$1');
+    if (/(^|\.)mzstatic\.com$/i.test(u.hostname)) return src.replace(/\/\d+x\d+bb\./, '/32x32bb.');
+    if (/^res\.cloudinary\.com$/i.test(u.hostname)) return src.replace(/\/upload\/(?:f_auto,q_auto,w_\d+\/)?/, '/upload/w_32,f_auto,q_auto/');
+  } catch {}
+  return src;
+}
+
 /** Dominant cover colour as a CSS colour, or null when it can't be read. Cached per image URL. */
-export function coverColor(src: string | null | undefined): Promise<string | null> {
-  if (!src) return Promise.resolve(null);
-  if (cache.has(src)) return Promise.resolve(cache.get(src)!);
+export function coverColor(original: string | null | undefined): Promise<string | null> {
+  if (!original) return Promise.resolve(null);
+  if (cache.has(original)) return Promise.resolve(cache.get(original)!);
+  const src = tinyCover(original);
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.decoding = 'async';
     const done = (value: string | null) => {
-      cache.set(src, value);
+      cache.set(original, value); // failures too: a refused cover is not asked for again
       if (cache.size > 200) cache.delete(cache.keys().next().value!);
       resolve(value);
     };
