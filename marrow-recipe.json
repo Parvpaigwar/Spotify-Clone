@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "_readme": "Marrow remote client recipe (frontend/src/app/core/device/remote-recipe.ts). Phones fetch it from the main branch at launch and every 6 h. Edit client versions / order here when playback breaks; validate with: cd frontend && node test/resilience.mjs",
-  "updated": "2026-11-29",
+  "updated": "2026-11-30",
   "minAppVersion": "0.0.0",
   "killSwitch": false,
   "message": "",
   "catalog": {
     "context": {
       "clientName": "WEB_REMIX",
-      "clientVersion": "1.20260304.03.00"
+      "clientVersion": "1.20260707.12.00"
     },
     "xClientName": 67,
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
