@@ -46,6 +46,19 @@ def with_user(view):
     return wrapper
 
 
+def staff_only(view):
+    """Marrow admins only (Django is_staff): like @with_user, then 403 FORBIDDEN for everyone else (the guest
+    user too, even when ALLOW_GUEST is on)."""
+
+    @functools.wraps(view)
+    def gate(request, *args, **kwargs):
+        if not request.marrow_user.is_staff or request.marrow_user.username.lower() == auth_service.GUEST_USERNAME:
+            return error("FORBIDDEN", "Only Marrow admins can open this", 403)
+        return view(request, *args, **kwargs)
+
+    return with_user(gate)
+
+
 def public_reads(view):
     """GET works without a login (public data: lyrics, SponsorBlock, dislikes), so website visitors who never log
     in still get them on the hosted server (ALLOW_GUEST off). Other methods behave like @with_user."""

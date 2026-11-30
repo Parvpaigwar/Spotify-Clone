@@ -118,6 +118,17 @@ for marrow.fly.dev (without it: `LocalNetworkAccessPermissionDenied`). The devic
 server answers PIPELINE_DISABLED: it never calls YouTube). Test: `frontend/test/live-admin.mjs` (ADMIN_USER /
 ADMIN_PASS env; 8/8 desktop + phone).
 
+**Admin overview (2026-11-30, user: "how many users joined, what's happening"):** Profile → More → "Admin" row
+(`#adminProfileRow`, only when `account.user().isAdmin`) → view kind `'admin'` = `browse/admin-page.component.ts` +
+`src/admin.css` (phone first, container queries because the main view's width depends on the side panels): 8 KPI
+tiles (listeners joined, active today/7d/30d, plays, minutes this week, verified emails, playlists, likes, searches),
+two inline-SVG 30-day bar charts (new listeners, plays; hover title per bar), top songs / artists / searches of the
+week, latest 20 listeners (masked emails, plays, joined / seen), "What's happening" feed (30 newest plays, likes,
+playlists, signups, searches), Refresh. Data: `GET admin/stats` (`services/admin_service.py`, `@staff_only` in
+`api/auth.py`; 403 FORBIDDEN for non-admins incl. guest). Same page in Web and App mode. Test: `frontend/test/admin.mjs`
+(ADMIN_USER / ADMIN_PASS / API env; 29/29 desktop + 400px phone; leaves an `e2e_admin_*` user), backend
+`ytmusic/tests/test_admin.py`.
+
 **Backend auto-deploy:** `.github/workflows/deploy-backend.yml`: push to main touching `backend/` → tests (CI gets
 DEBUG + a throwaway SECRET_KEY) → `flyctl deploy` → health check. Repo secret `FLY_API_TOKEN` = deploy token scoped to
 marrow-bones-api (expires 2027-11). The website (`marrow-web`) is deployed by hand with the script above.
@@ -288,7 +299,7 @@ Tests (set `APP=http://localhost:<port>/`; they pass on a dev server with or wit
 `frontend/test/ytmusic.mjs` (App mode: home, search, radio, album/artist pages, playlists, stats…), `frontend/test/accounts-import.mjs` (sign up,
 playlist-link + Spotify import, per-user isolation, log out; leaves an `e2e_*` user), `frontend/test/device.mjs`
 (device engine: parser parity with the Python parsers on every fixture + live checks), backend
-`venv/bin/python manage.py test` (80). Results 2026-11-28 (both with and without the proxy): modes 15/15, ytmusic 25/25, accounts-import 8/8,
+`venv/bin/python manage.py test` (80; 146 on 2026-11-30). Results 2026-11-28 (both with and without the proxy): modes 15/15, ytmusic 25/25, accounts-import 8/8,
 device 30/30, backend 80/80.
 
 ## Surviving YouTube changes (2026-11-29; free, nothing on the Fly backend)

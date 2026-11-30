@@ -1,0 +1,164 @@
+/* Admin overview page (browse/admin-page.component.ts; Profile → Admin, staff only). Phone first; reuses the
+   page head (.mw-page-head), the purple panel tokens and the mood accent. */
+
+.adm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -8px 0 16px;
+}
+.adm-refresh[disabled] { opacity: .6; cursor: progress; }
+
+/* ---------- KPI tiles ---------- */
+.adm-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.adm-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #1c1027, var(--panel-raised));
+  border: 1px solid #3a2156;
+}
+.adm-tile b { font-size: 28px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.adm-tile span { font-size: 13px; font-weight: 600; }
+.adm-tile small { color: var(--text-sub); font-size: 11.5px; line-height: 1.35; }
+.adm-tile--hero {
+  background:
+    radial-gradient(circle at 88% 30%, color-mix(in srgb, var(--ytm-accent) 38%, transparent), transparent 60%),
+    linear-gradient(145deg, #241234, var(--panel-raised));
+  border-color: color-mix(in srgb, var(--ytm-accent) 45%, #3a2156);
+}
+.adm-tile--hero b { color: #fff; }
+
+/* ---------- cards ---------- */
+.adm-card {
+  min-width: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--ytm-line);
+}
+.adm-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.adm-card-head h2 { font-size: 17px; font-weight: 800; margin: 0; }
+.adm-charts, .adm-cols { display: grid; gap: 12px; margin-top: 12px; }
+
+/* ---------- charts (inline SVG bars, one series each) ---------- */
+.adm-svg { display: block; width: 100%; height: 120px; overflow: visible; }
+.adm-base { stroke: var(--ytm-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.adm-bar-mark { fill: var(--ytm-accent); opacity: .85; transition: opacity .15s; }
+.adm-hit { fill: transparent; }
+.adm-bar-g:hover .adm-bar-mark { opacity: 1; }
+.adm-bar-g:hover .adm-hit { fill: rgba(255, 255, 255, .05); }
+.adm-axis { display: flex; justify-content: space-between; color: var(--text-sub); font-size: 11px; margin-top: 4px; }
+
+/* ---------- lists ---------- */
+.adm-list, .adm-users, .adm-feed, .adm-chips { list-style: none; margin: 0; padding: 0; }
+.adm-list li, .adm-users li, .adm-feed li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--ytm-line);
+  min-width: 0;
+}
+.adm-list li:first-child, .adm-users li:first-child, .adm-feed li:first-child { border-top: 0; }
+.adm-rank { width: 18px; flex: none; color: var(--text-sub); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.adm-list img { width: 38px; height: 38px; flex: none; border-radius: 6px; object-fit: cover; background: #1c1027; }
+.adm-main { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 1px; }
+.adm-main b, .adm-main > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.adm-main b { font-weight: 700; }
+.adm-main small { color: var(--text-sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-num { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; font-size: 14px; }
+.adm-num small { color: var(--text-sub); font-weight: 500; font-size: 11.5px; }
+.adm-meter { display: block; height: 4px; margin-top: 5px; border-radius: 4px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.adm-meter > i { display: block; height: 100%; border-radius: 4px; background: var(--ytm-accent); }
+
+.adm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 6px 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .06);
+  font-size: 13px;
+}
+.adm-chips span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-chips b {
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--ytm-accent) 30%, transparent);
+}
+
+.adm-av {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  font-weight: 800;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--ytm-accent) 40%, #1c1027);
+}
+.adm-tag {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  margin-left: 4px;
+  border-radius: 999px;
+  vertical-align: 1px;
+  background: color-mix(in srgb, var(--ytm-accent) 35%, transparent);
+}
+.adm-ok { color: #3ee0d0; margin-left: 2px; }
+
+.adm-feed-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 12px;
+  background: rgba(255, 255, 255, .07);
+}
+.adm-feed li[data-kind="signup"] .adm-feed-icon,
+.adm-feed li[data-kind="starter"] .adm-feed-icon { background: color-mix(in srgb, var(--ytm-accent) 40%, transparent); }
+.adm-feed q { quotes: "“" "”"; font-weight: 600; }
+.adm-feed time { flex: none; color: var(--text-sub); font-size: 11.5px; white-space: nowrap; }
+
+/* ---------- wider page (container queries: the main view's width depends on the side panels) ---------- */
+.adm { container-type: inline-size; }
+@container (min-width: 640px) {
+  .adm-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .adm-charts { grid-template-columns: 1fr 1fr; }
+  .adm-cols:not(.adm-cols--2) { grid-template-columns: 1fr 1fr; }
+  .adm-cols:not(.adm-cols--2) > :nth-child(3) { grid-column: 1 / -1; }
+}
+@container (min-width: 1000px) {
+  .adm-cols:not(.adm-cols--2) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .adm-cols:not(.adm-cols--2) > :nth-child(3) { grid-column: auto; }
+  .adm-cols--2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+}
+@media (max-width: 420px) {
+  .adm-tile b { font-size: 24px; }
+}
