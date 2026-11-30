@@ -15,8 +15,8 @@ const MAX_OLD_STONES = 8;
 /** Stones drawn in the graveyard; the merged rows' songs beyond this stay on the page as hidden autoplay markers. */
 const MAX_STONES = 24;
 
-/** The three online rows merged into the graveyard (same titles in Web and App mode, online-rows.service.ts). */
-export const GRAVE_ROWS = ['Lo-fi flips', 'EDM & Dance', 'Pop hits'];
+// The three online rows merged into the graveyard: OnlineRow.grave = the three genre rows this listener cares least
+// about (online-rows.service.ts rankGenreRows; cold start = Lo-fi flips · EDM & Dance · Pop hits, as before).
 
 /** One cloud song: `rank` = 1 for the first song of its row … → 0 for the last (one input of "how yours"). */
 export interface CloudEntry {
@@ -42,7 +42,7 @@ const stored = (s: StoredSong): SongData => ({ ...s, id: s.id, name: s.songName,
 //  - the 1st song row on the page (personal "Picked for your bones", else the first online row) → cover flow;
 //  - the 4th song row → bone chart (equalizer bars, top 10 by rank);
 //  - "Dig through time" after the 3rd online row on the page;
-//  - the graveyard "Back from the grave" = old plays + the songs of THREE online rows (GRAVE_ROWS; those rows are
+//  - the graveyard "Back from the grave" = old plays + the songs of THREE online rows (OnlineRow.grave; those rows are
 //    no longer drawn), after the 6th online row on the page;
 //  - the song cloud "Your top bones" = the songs of Marrow's FIVE own rows (the rows are no longer drawn), where
 //    those rows were (the end of the page).
@@ -59,7 +59,7 @@ export class HomeVizService {
 
   /** Is this online row merged into the graveyard (not drawn as a row)? */
   merged(row: OnlineRow): boolean {
-    return GRAVE_ROWS.includes(row.title);
+    return !!row.grave;
   }
 
   /** Online rows drawn as rows, in page order. */

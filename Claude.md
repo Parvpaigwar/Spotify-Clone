@@ -363,6 +363,50 @@ User constraints: nothing YouTube-related on the server, nothing paid, no extra 
    the recipe. (Possible later, not set up: an AI fix agent such as a Claude GitHub Action could open a fix PR
    automatically on a HARD FAIL issue, but it needs a paid API key, so it was left out by the free-only rule.)
 
+## Personal home: per listener, SimpMusic-style (2026-11-30)
+User: "the home algorithm must run per user, not the same for everybody; look at SimpMusic".
+- **What SimpMusic does** (`HomeViewModel.kt`, `HomeRepository`, `DatabaseDao.kt`, `Ytmusic.kt`): Home is mostly YouTube
+  Music's own `FEmusic_home`, personal to the signed-in cookie or else to the install's **stored visitorData**
+  (DataStore, kept for good, so YouTube learns that install's plays through the /player + /next calls), refreshed
+  when the account changes; plus mood chips (`params`), charts, new releases. Its own local DB adds per-song
+  `totalPlayTime` → "Most played" (`totalPlayTime > 1`), recent songs, liked songs, and a taste reading
+  (`TasteInput`: top artists / songs / albums, day parts).
+- **What Marrow does now** (one account = one listener; logged out = 'guest'):
+  - `core/taste.service.ts`: scores per scope (`tasteLS:u<id>` / `tasteLS:guest`; the old shared `tasteLS` is folded
+    once into the first listener seen after the update, then deleted). Logged in: each play/finish/like/skip is
+    also sent as a **delta** (`POST me/taste`, waiting ones in `tasteDeltaLS:<scope>`), so devices of one account add
+    up instead of overwriting; `GET me/taste` → the account's scores + **seeds** computed by the server from that
+    account's PlaybackEvent / LikedSong / SearchHistory (listen again = 2+ plays in 180 days, recent, liked, top
+    artists, searches; cached in `marrowSeedsLS:<scope>`). Why an endpoint and not a preferences key: preferences
+    are last-write-wins and their local copy (`marrowPrefsLS`) is not per user, deltas add up; and the seeds need
+    the server's history anyway. A missing server profile is built once from the account's history.
+    `marrowUserIdLS` = last logged-in user id (the scope at startup before auth/me answers). Guest = local only
+    (seeds from this browser's history / likes).
+  - `browse/online-rows.service.ts`: same sections in both modes. Personal rows (#tasteRow): Picked for your bones
+    · **Listen again** (most played, then recent; ≥ 4 songs) · **Because you played <song>** (app: the catalog radio
+    of that song via the device's /next; a website iTunes card is matched first; web: more by its artist + genre).
+    Quick picks = the catalog Home shelf / top hits interleaved with a radio of a liked / recent song by another
+    artist. Genre rows ranked by the listener's genre (and, for "Arijit Singh", artist) scores (`rankGenreRows`,
+    `GENRE_ROWS`; + one "More <genre>" row for a favourite genre none covers); the **three lowest go into the
+    graveyard** (`OnlineRow.grave`, replaces the fixed title list). Genre rows stamp `genre` on catalog songs that
+    have none, so app-mode plays teach genre taste too. Cold start (new listener) = the old fixed home exactly.
+  - The whole home is **rebuilt when the listener changes** (log in / out, `TasteService.scope` effect; a
+    generation counter drops answers for the previous listener). Mixes cache (`marrowMixesLS`) is per scope too.
+  - App mode: `core/device/innertube.ts` keeps **one anonymous visitorData per account on the device**
+    (`marrowVisitorLS` {scope: {value, at}}, 30 days, ≤ 12 scopes; `YtMusicApi.setPersonalScope` → `setScope`, catalog
+    cache cleared on a switch). Only that opaque id goes to YouTube, never account data. Without a scope (Node tests,
+    YouTube watch) the old in-memory id + `visitorTtlS` applies.
+  - Fixed on the way: `playback-extras` keepalive event on pagehide now carries the login (the hosted server
+    refused it before, so the last song of a session was missing from the account's history).
+- Not per account yet (device-wide, owned by other code): play history `playSongDataLS` (graveyard old plays,
+  Speed dial), `resumeSongLS`, liked ids `likedsongDataLS`.
+- Tests: backend `ytmusic/tests/test_taste.py` (8); `frontend/test/personal-home.mjs` (24 checks, App mode, two
+  accounts with different histories → different rows / genre order / graveyard rows, logout → guest, login → other
+  account without reload, back again, per-account catalog ids, deltas reach only the logged-in account, visuals
+  still filled, each song once). Run on a COPY of the DB: Django `SQLITE_PATH=<copy> runserver 8011`, dev server
+  `MARROW_API_URL=http://localhost:8011/api/v1 npx ng serve --port 4292`, then
+  `APP=http://localhost:4292/ API=http://localhost:8011/api/v1 node --experimental-websocket test/personal-home.mjs`.
+
 ## UI rule: no research things in the app (user decision 2026-11-29)
 The project is still documented as research here, but the APP shows none of it: no Research panel, no "research"
 wording, no technical settings (server status, lyrics-provider chains, itag / kbps, SponsorBlock, PERF…). Backend

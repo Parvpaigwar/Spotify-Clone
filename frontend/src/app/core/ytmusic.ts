@@ -105,6 +105,17 @@ export interface LocalPlaylist { id: number; title: string; count: number; thumb
 
 /** `avatar` = profile picture: a skull path ("/theme/...", core/skulls.ts), an uploaded data:image URL (≤ 400 KB) or
  *  null (the top bar shows the initial). Set with `setAvatar` (POST auth/avatar). */
+/** Taste scores per artist / genre (core/taste.service.ts). */
+export interface TasteScores { artists: Record<string, number>; genres: Record<string, number>; updatedAt?: string | null }
+/** What the personal home is built from, per account (GET me/taste → seeds). Track videoIds are backend keys:
+ *  a YouTube id, "local:<n>" (Marrow's own songs) or "it:<n>" (iTunes cards from the website). */
+export interface HomeSeeds {
+  listenAgain: (YtTrack & { plays?: number })[];
+  recent: YtTrack[];
+  liked: YtTrack[];
+  topArtists: { name: string; plays: number }[];
+  searches: string[];
+}
 export interface MarrowUser { id: number; username: string; email?: string; emailVerified?: boolean; isAdmin?: boolean; avatar?: string | null }
 export type SavedKind = 'artist' | 'album' | 'playlist' | 'episode';
 export interface SavedItem { kind: SavedKind; id: string; title: string; subtitle?: string; thumbnails?: string[]; data?: any; savedAt: string }
@@ -269,6 +280,13 @@ export class YtMusicApi {
     this.deviceLyrics = via((videoId: string) => d.lyrics(videoId), async (_videoId: string): Promise<LyricsData | null> => null);
   }
 
+  /** App mode: whose catalog session this is ('u<id>' / 'guest'). The device keeps one anonymous visitor id per
+   *  Marrow account (core/device/innertube.ts), so the catalog's own Home feed learns each listener separately.
+   *  Only this opaque id goes to the catalog; never the account. Cached catalog answers are dropped on a switch. */
+  setPersonalScope(key: string): void {
+    if (this.device?.innertube.setScope(key)) this.device.catalog.clearCache();
+  }
+
   async get<T = any>(path: string, params: Record<string, any> = {}, signal?: AbortSignal): Promise<T> {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)]));
     return this.request<T>(`${path}${q.size ? `?${q}` : ''}`, { signal });
@@ -385,6 +403,20 @@ export class YtMusicApi {
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Token ${token}` } : {}) },
       body: JSON.stringify(patch),
     }).catch(() => {});
+  };
+
+  // Taste + home seeds per account (core/taste.service.ts, backend services/taste_service.py)
+  taste = () => this.get<{ taste: TasteScores; seeds: HomeSeeds }>('me/taste');
+  /** Score deltas ({artists: {name: +1}, genres: {...}}): the server adds them, so devices don't overwrite each other. */
+  addTaste = (delta: Partial<TasteScores>, leaving = false): Promise<{ taste: TasteScores }> => {
+    if (!leaving) return this.send<{ taste: TasteScores }>('POST', 'me/taste', delta);
+    const token = authToken.get();
+    return fetch(`${API}/me/taste`, {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Token ${token}` } : {}) },
+      body: JSON.stringify(delta),
+    }).then((r) => (r.ok ? r.json() : Promise.reject(new ApiError('HTTP', `Server error ${r.status}`, r.status))));
   };
 
   // Playlist order (drag to reorder on a playlist page): the full list of videoIds in the new order

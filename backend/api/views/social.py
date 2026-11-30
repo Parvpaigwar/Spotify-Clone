@@ -5,7 +5,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from api.auth import with_user
 from api.errors import error, handle_errors
-from services import preferences_service, social_service
+from services import preferences_service, social_service, taste_service
 
 from .library import _body, json_object
 
@@ -22,6 +22,21 @@ def preferences(request):
     if request.method != "GET":
         return error("METHOD_NOT_ALLOWED", request.method, 405)
     return JsonResponse({"preferences": preferences_service.get(request.marrow_user)})
+
+
+@csrf_exempt
+@handle_errors
+@with_user
+def taste(request):
+    """GET: {taste, seeds} for the personal home page · POST {artists, genres}: add score deltas → {taste}."""
+    if request.method == "POST":
+        body = json_object(request)
+        if body is None:
+            return error("BAD_REQUEST", "Send a JSON object {artists, genres}", 400)
+        return JsonResponse({"taste": taste_service.add(request.marrow_user, body)})
+    if request.method != "GET":
+        return error("METHOD_NOT_ALLOWED", request.method, 405)
+    return JsonResponse(taste_service.get(request.marrow_user))
 
 
 @handle_errors
