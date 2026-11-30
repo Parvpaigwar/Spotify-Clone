@@ -247,6 +247,35 @@ Rows recorded before accounts existed were given to `guest` (migration `ytmusic.
 | POST | `import/spotify/parse` | Spotify data export → `{playlists: [{title, items: [{title, artist, album, spotifyUri}]}], skipped, truncated, files}` (see below) |
 | POST | `library/import` | `{playlists: [{title, tracks: [track JSON]}]}` → 201 `{created: [{id, title, count}], skipped}` |
 
+### Share a playlist by link + Bone Blend (`api/views/share.py`, `services/share_service.py`, `services/blend_service.py`)
+
+Links: `https://marrow.fly.dev/listen/p/<token>` (playlist) and `…/listen/blend/<token>` (Blend invite); on a dev
+server `<origin>/p/<token>`. Tokens are `secrets.token_urlsafe(16)` (22 chars). Reading works without a login
+(`@public_reads`, like lyrics); the app still asks for an account before anything plays.
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| POST | `library/playlists/<id>/share` | — | `{token, path: "/p/<token>"}`: the playlist's one stable token (`ytmusic.ShareLink`, created on the first call). 404 someone else's |
+| POST | `library/shares` | `{source: "mix:daily-mix" \| "playlist:<id>", title, image?, tracks: [track JSON]}` | `{token, path}`: a **snapshot** of a made-for-you mix / catalog playlist (≤ 500 tracks; `image` = `/theme/…` or https). The same `source` again refreshes the snapshot under the same token. 400 `BAD_REQUEST` |
+| GET | `shared/<token>` | — (no login needed) | `{token, kind: "playlist"\|"snapshot", source, title, image, thumbnail, owner: {username, displayName, avatar}, isOwner, count, updatedAt, tracks: [track JSON + liked]}`. Own playlists are live (renames, new songs). 404 `NOT_FOUND` (deleted / wrong) |
+| POST | `shared/<token>/save` | — | 201 the viewer's new playlist (a copy; a snapshot's art becomes a random skull) |
+| GET · POST | `blends` | — · `{title?}` | `{blends: [{id, title, count, members}]}` · 201 the Blend (creator = first member; default name "<name>'s Bone Blend") |
+| GET · PATCH | `blends/<id>?refresh=1` · `{title}` | | the Blend: `{id, title, inviteToken, invitePath, createdBy, builtOn, maxMembers: 10, members: [{id, username, displayName, avatar, match}], match: {group, pair}, count, tracks: [track JSON + from: [user ids]], connecting: [...]}`. Members only (404 otherwise); `refresh=1` rebuilds now |
+| POST | `blends/<id>/leave` | — | `{deleted}`: the last member leaving deletes the Blend |
+| GET | `blends/invite/<token>` | — (no login needed) | `{title, members, memberCount, maxMembers, full, joined, id (only when joined)}` |
+| POST | `blends/invite/<token>/join` | — | the Blend (idempotent). 409 `BLEND_FULL` (10 members), 403 `LOGIN_REQUIRED` (guest), 401 |
+
+**Blend playlist** (≈ 50 songs, rebuilt once a day on the first read, and after a join / leave): per member, points
+per song = liked 3 + plays in the last 90 days (1 each, max 10) + in one of their playlists 1. (1) Songs 2+ members
+have come first (most members, then summed points), credited to all of them; (2) then members take turns (start
+rotates daily) with their next song from their top 30 (shuffled with a blend+day seed; songs by an artist another
+member also plays first), credited to that member.
+**Taste match**: top songs = 50 by points, top artists = 20 by summed points (first artist, case-insensitive);
+`overlap(X, Y) = |X ∩ Y| / min(|X|, |Y|)`; pair = `round(100 × (0.6 × overlap(artists) + 0.4 × overlap(songs)))`;
+member score = average of their pair scores; group = average over all pairs (2 members: the pair score). The overlap
+coefficient (not Jaccard) keeps a small library from always scoring low. Shown with one line of explanation in the
+Members sheet.
+
 ### Playlist import
 
 `POST import/spotify/parse`: multipart with one or more files (any field name), or JSON `{files: [{name, text}]}`,

@@ -15,6 +15,7 @@
     <button app-cover-choose [(image)]="newImage" [label]="false"></button>
     <input class="ytm-input" [value]="newTitle()" (input)="newTitle.set($any($event.target).value)" (keydown.escape)="toggleCreate()" placeholder="Name your playlist" aria-label="New playlist name" maxlength="120" />
     <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="busy()">Create</button>
+    <button class="lib-create-blend" type="button" (click)="startBlend()" [disabled]="blendEntry.busy()"><i class="fa-solid fa-bone" aria-hidden="true"></i> Or start a Bone Blend with friends</button>
   </form>
 }
 

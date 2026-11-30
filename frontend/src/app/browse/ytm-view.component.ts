@@ -29,6 +29,9 @@ import { ProfilePictureComponent } from './profile-picture.component';
 import { WhatsNewService } from './whats-new.service';
 import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 import { PlaybackHealthComponent } from './playback-health.component';
+import { BlendPageComponent } from './blend/blend-page.component';
+import { BlendEntryService } from './blend/blend-entry.service';
+import { ShareService } from './share/share.service';
 
 interface PageData {
   header?: YtHeader;
@@ -47,7 +50,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view' },
-  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -62,6 +65,8 @@ export class YtmViewComponent {
   protected readonly account$ = inject(AccountService);
   protected readonly importer = inject(ImportService);
   protected readonly lib = inject(LibraryItemsService);
+  protected readonly blendEntry = inject(BlendEntryService);
+  private readonly share = inject(ShareService);
 
   // Mode (core/mode.ts): the switch is a development tool
   protected readonly mode = MODE;
@@ -143,7 +148,10 @@ export class YtmViewComponent {
         }
         case 'local-playlist':
         case 'mix':
-          // the playlist page (playlist-page/) loads its own songs
+        case 'shared-playlist':
+        case 'blend':
+        case 'blend-invite':
+          // the playlist page (playlist-page/) and the Blend page (blend/) load their own songs
           this.data.set({});
           break;
         case 'library': {
@@ -240,6 +248,20 @@ export class YtmViewComponent {
     const kind = this.savedKind();
     return !!kind && this.actions.isSaved(kind, this.view()?.id);
   };
+
+  /** Catalog playlist → "Share · copy link": a snapshot of the songs on screen (share/share.service.ts). */
+  protected async shareCollection(): Promise<void> {
+    const v = this.view();
+    const d = this.data();
+    if (!v?.id || !d?.songs?.length) return;
+    const title = d.header?.title || v.title || 'Playlist';
+    try {
+      const { path } = await this.share.snapshotLink({ source: `${v.kind}:${v.id}`.slice(0, 96), title, image: /^(https:|\/theme\/)/.test(this.cover(d.header)) ? this.cover(d.header) : '', tracks: this.share.toTracks(d.songs) });
+      await this.share.copy(this.share.url(path), title);
+    } catch {
+      this.toast.showToast('serverDown');
+    }
+  }
 
   protected toggleSave(): void {
     const kind = this.savedKind();

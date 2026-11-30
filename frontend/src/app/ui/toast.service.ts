@@ -136,6 +136,45 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
             ["Raven dispatched", "A fresh code is on its way to {name}."],
         ],
     },
+    // share links + Bone Blend (browse/share, browse/blend)
+    linkCopied: {
+        art: [pin("vinyl-hands"), pin("dancing-earbuds")],
+        lines: [
+            ["Link copied", "Paste it anywhere: {name} is ready to dig up."],
+            ["Link copied", "Send it to a fellow skeleton."],
+        ],
+    },
+    linkCopyFailed: {
+        art: [pin("headache-headphones")],
+        lines: [["Couldn't copy the link", "Copy it by hand: {name}"]],
+    },
+    sharedSaved: {
+        art: [pin("red-headphones"), pin("vinyl-skull")],
+        lines: [["Saved to your library", "{name} is one of your playlists now."]],
+    },
+    blendJoined: {
+        art: [pin("dancing"), pin("dancing-earbuds")],
+        lines: [
+            ["You're in the Blend", "{name} now mixes your bones with theirs."],
+            ["Bones blended", "Welcome to {name}."],
+        ],
+    },
+    blendFull: {
+        art: [pin("headache-headphones")],
+        lines: [["This Blend is full", "Ten skeletons is the limit. Start a Blend of your own."]],
+    },
+    blendLogin: {
+        art: [pin("hooded-headphones")],
+        lines: [["Log in first", "Blends and saved playlists need a Marrow account."]],
+    },
+    blendLeft: {
+        art: [pin("moon-guitar")],
+        lines: [["You left the Blend", "{name} keeps rattling without you."]],
+    },
+    storySaved: {
+        art: [pin("vinyl-painting")],
+        lines: [["Story saved", "The picture is in your downloads."]],
+    },
     error: {
         art: [pin("headache-headphones"), pin("vinyl-skull")],
         lines: [

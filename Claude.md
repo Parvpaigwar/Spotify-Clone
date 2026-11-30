@@ -514,3 +514,22 @@ the top. "Everything plays through <audio>" holds for App mode, not Web mode.)
 - Frontend (`frontend/`): songs `yt:<videoId>` with `songAudio` = backend stream URL, so **everything plays through `<audio>`** (also with the screen off). Removed: `youtube.service.ts` (Data API), `audius*.ts`, the YouTube IFrame engine in `player.service.ts`, the card moon. Old `itunes:` cards are matched server-side (`/match`) and fall back to the 30 s preview. New: `core/ytmusic.ts` (API client, `trackToSong`, `YtSettings` in localStorage `ytSettingsLS`), `playback/radio.service.ts` (endless radio, album/playlist queues), `playback/playback-extras.service.ts` (listening events, SponsorBlock), `browse/view.service.ts` + `ytm-view.component.*` (album / artist / playlist / library / local playlist / stats / research / settings pages in the main view; ‹ › arrows = page history), `collection-card`, `track-list`, `playlist-picker`, `library-actions.service.ts`. Now Playing: Up next (collapsed to 1 row so lyrics keep room), artist/album links, Save, "via <provider>" on lyrics, word-level karaoke for RICH_SYNCED, lyrics offset. Search: Songs / Artists / Albums / Playlists + type-ahead. Home: YouTube Music Home shelves + the genre rows (now YT Music searches).
 - New styles only in `frontend/src/research.css` (imported at the top of `src/angular-shell.css`; `styles.css` stays the verbatim copy). `environment.apiBase` from `MARROW_API_URL` (default `http://localhost:8000/api/v1`).
 - E2E: `frontend/test/ytmusic.mjs` (25 checks, desktop + `MOBILE=1`, live services, cleans up its playlists). `test/functional.mjs` / `compare.mjs` (old vs new identical) no longer apply to search/online rows/playback sources: the Angular app now intentionally differs from the old vanilla app, which is unchanged and still what Netlify deploys (it still uses the YouTube Data API).
+
+## 2026-11-30: share a playlist by link + Bone Blend
+- **Share** (`browse/share/share.service.ts`): playlist page ⋯ → "Share · copy link" for own playlists (one stable
+  token, live), mixes except Your Episodes (snapshot) and the shared page itself; catalog playlist pages have a
+  "Share" pill (snapshot). Link = `https://marrow.fly.dev/listen/p/<token>` (dev: `<origin>/p/<token>`; the native
+  app hands out the website link). Copy = `navigator.share` on touch devices, else clipboard + toast "Link copied"
+  (Android WebView has no Web Share: clipboard; `@capacitor/share` would give the native sheet). Opening a link:
+  `ShareService.start()` (called from the library sidebar) reads the path once, waits for the login gate, opens view
+  `shared-playlist` (playlist page, read-only, "Save to your library" = copy). The address stays while that page is
+  open (reload works: Caddy's SPA fallback serves the app for `/listen/p/…`), then goes back to `/listen/`.
+- **Bone Blend** (`browse/blend/*`, `src/blend.css`; never "Spotify Blend" on screen): Profile → "Start a Bone
+  Blend", or the library "+" form's "Or start a Bone Blend with friends". Page = view `blend` (playlist-page look:
+  cover from the members' pictures drawn on a canvas, score, Invite, Story, ⋯ Members / Rename / Dig it up again /
+  Leave); invite link `/listen/blend/<token>` → view `blend-invite` → Join (`ViewService.replace`). Each song row
+  shows whose taste it came from (faces). Story = 1080×1920 PNG (`blend-story.ts`), Share (files) / Save image /
+  Copy link. Blends are in the sidebar (`library-items.service.ts`, key `blend:<id>`). Max 10 members, login
+  required (guest 403), last member leaving deletes it. Song picking + taste-match formula: `backend/README.md`.
+- Backend: `ytmusic.ShareLink`, `Blend`, `BlendMember` (migration 0011); endpoints in `backend/README.md`. Tests:
+  `ytmusic/tests/test_share_blend.py`, e2e `frontend/test/share-blend.mjs` (two throwaway `e2e_sb_*` accounts).
