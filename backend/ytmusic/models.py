@@ -178,6 +178,18 @@ class UserPreferences(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class TasteProfile(models.Model):
+    """The listener's taste scores (≈ the frontend's taste.service: play +1, finish +2, like +3, early skip −1.5)
+    per artist and per genre, kept per account so a new device / another account gets its own home page.
+    Devices send deltas (services/taste_service.add), so two devices of one account add up instead of
+    overwriting each other. Created on first use from the account's history (PlaybackEvent + LikedSong)."""
+
+    user = models.OneToOneField(USER, on_delete=models.CASCADE, related_name="marrow_taste")
+    artists = models.JSONField(default=dict)  # {"Arijit Singh": 12.5, ...}
+    genres = models.JSONField(default=dict)  # {"Bollywood": 6, ...}
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class SavedItem(models.Model):
     """Saved artists / albums / playlists / podcast episodes (Your Library chips). `data` is optional extra JSON,
     e.g. an episode's track JSON so it can be played without a lookup."""

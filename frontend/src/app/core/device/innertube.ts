@@ -31,9 +31,37 @@ export function visitorFromSwJs(text: string): string | null {
   }
 }
 
+/** Stored anonymous ids, one per Marrow account on this device (localStorage `marrowVisitorLS`):
+ *  {scope: {value, at}}. Scope = 'u<id>' (logged in) / 'guest'. */
+const VISITOR_LS = 'marrowVisitorLS';
+/** How long one listener keeps the same visitor id. SimpMusic stores its id for good (DataStore); a long-lived id is
+ *  what lets YouTube Music's Home feed learn what this listener plays (the /player and /next calls carry it). */
+const PERSONAL_VISITOR_MS = 30 * 24 * 3600 * 1000;
+const MAX_SCOPES = 12;
+
+type StoredVisitors = Record<string, { value: string; at: number }>;
+const readVisitors = (): StoredVisitors => {
+  try {
+    return JSON.parse(globalThis.localStorage?.getItem(VISITOR_LS) || '{}') || {};
+  } catch {
+    return {};
+  }
+};
+const writeVisitors = (all: StoredVisitors) => {
+  try {
+    const kept = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_SCOPES);
+    globalThis.localStorage?.setItem(VISITOR_LS, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    // no storage (Node tests, private mode): the id lives in memory only
+  }
+};
+
 export class InnerTube {
   private visitor: { value: string; until: number } | null = null;
   private visitorPending: Promise<string | null> | null = null;
+  /** Whose visitor id requests carry (setScope). null = not personal: the old behaviour, an in-memory id refreshed
+   *  every recipe.visitorTtlS (Node tests, the YouTube watch). */
+  private scope: string | null = null;
 
   constructor() {
     onRecipeChange(() => this.resetVisitor());
@@ -42,16 +70,40 @@ export class InnerTube {
   // ---------- anonymous visitor id ----------
   visitorData(): Promise<string | null> {
     if (this.visitor && this.visitor.until > Date.now()) return Promise.resolve(this.visitor.value);
+    if (this.scope) {
+      const stored = readVisitors()[this.scope];
+      if (stored && stored.at + PERSONAL_VISITOR_MS > Date.now()) {
+        this.visitor = { value: stored.value, until: stored.at + PERSONAL_VISITOR_MS };
+        return Promise.resolve(stored.value);
+      }
+    }
     // parallel first requests must share one id, not each fetch their own
     return (this.visitorPending ??= this.fetchVisitorData().finally(() => (this.visitorPending = null)));
   }
 
-  resetVisitor(): void {
+  /** Switch to another listener's id (a login / logout on this device). Returns true when it changed, so callers
+   *  drop cached answers (continuation tokens are bound to the id). Nothing about the account is sent anywhere:
+   *  the scope only picks which stored anonymous id to use. */
+  setScope(scope: string): boolean {
+    if (scope === this.scope) return false;
+    this.scope = scope;
     this.visitor = null;
+    this.visitorPending = null;
+    return true;
+  }
+
+  /** The scope requests run under (tests / diagnostics). */
+  get visitorScope(): string | null {
+    return this.scope;
+  }
+
+  resetVisitor(): void {
+    this.visitor = null; // a stored per-listener id is read again on the next request (kept across recipe updates)
   }
 
   private async fetchVisitorData(): Promise<string | null> {
     const r = recipe();
+    const scope = this.scope;
     let vd: string | null = null;
     try {
       const res = await deviceFetch(r.visitorUrl, { headers: { 'User-Agent': r.catalog.userAgent }, timeoutMs: r.requestTimeoutMs });
@@ -59,7 +111,12 @@ export class InnerTube {
     } catch {
       vd = null; // requests still work without it, just less reliably
     }
-    if (vd) this.visitor = { value: vd, until: Date.now() + r.visitorTtlS * 1000 };
+    if (scope !== this.scope) return vd; // the listener changed meanwhile: this id is nobody's to keep
+    if (vd && scope) {
+      const at = Date.now();
+      writeVisitors({ ...readVisitors(), [scope]: { value: vd, at } });
+      this.visitor = { value: vd, until: at + PERSONAL_VISITOR_MS };
+    } else if (vd) this.visitor = { value: vd, until: Date.now() + r.visitorTtlS * 1000 };
     return vd;
   }
 

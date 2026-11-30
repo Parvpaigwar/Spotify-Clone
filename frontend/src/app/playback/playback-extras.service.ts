@@ -4,7 +4,7 @@
 //  - SponsorBlock (§11): YouTube Music songs skip community-marked non-music parts (intros, talking, …).
 import { Injectable, inject } from '@angular/core';
 import { StoredSong } from '../core/models';
-import { API, YtMusicApi, YtSettings, songToTrack } from '../core/ytmusic';
+import { API, YtMusicApi, YtSettings, authToken, songToTrack } from '../core/ytmusic';
 import { PlayerService } from './player.service';
 
 const MIN_SECONDS = 5; // shorter listens are not stored
@@ -65,7 +65,10 @@ export class PlaybackExtrasService {
     const body = { track: songToTrack(c.song), startedAt: c.startedAt, listenedS: Math.round(c.listened), device: 'web' };
     if (leaving) {
       // the page is going away: keepalive lets the request finish
-      fetch(`${API}/events/playback`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+      // (with the login: without it the hosted server refuses the event and the account's history misses the song)
+      const token = authToken.get();
+      const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Token ${token}` } : {}) };
+      fetch(`${API}/events/playback`, { method: 'POST', keepalive: true, headers, body: JSON.stringify(body) }).catch(() => {});
       return;
     }
     this.api.playbackEvent(body).catch(() => {}); // stats are best-effort: never disturb playback
