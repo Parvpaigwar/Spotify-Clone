@@ -22,21 +22,7 @@
   }
 </div>
 
-<section class="App__section App__search">
-  <div id="searchResults" class="App__search-results" [hidden]="search.resultsHidden()">
-    @for (group of search.groups(); track group) {
-      <div class="App__search-group">
-        <div class="App__section-header"><h3>{{ group.title }}</h3><span class="App__search-note">{{ group.note }}</span></div>
-        <div class="App__section-grid-container songRow">
-          @for (song of group.songs(); track $index) {<div app-song-card [song]="song"></div>}
-          @for (item of group.collections(); track item.browseId) {<div app-collection-card [item]="item"></div>}
-        </div>
-        <p class="App__search-status" [class.is-empty]="group.statusEmpty()" [hidden]="group.statusHidden()">{{ group.status() }}</p>
-      </div>
-    }
-  </div>
-</section>
-
+<!-- Search results live on the search page since 2026-11-30 (search-page.component.ts, over this view) -->
 <!-- Phones: the dense home (m-home/), desktop: the page below, unchanged -->
 @if (phone()) {
 <div app-m-home [host]="this"></div>

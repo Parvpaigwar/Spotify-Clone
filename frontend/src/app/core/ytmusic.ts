@@ -86,6 +86,16 @@ export interface YtCollection {
   thumbnails: string[];
   playlistId?: string | null;
 }
+/** A result opened / played from search ("Recent searches" thumbnails). Songs carry their playable record in `data`. */
+export interface SearchRecentJson {
+  kind: 'song' | 'artist' | 'album' | 'playlist';
+  id: string;
+  title: string;
+  subtitle: string;
+  thumbnail: string;
+  data?: Record<string, any>;
+  at?: string;
+}
 export interface YtShelf { title: string; tracks: YtTrack[]; collections: YtCollection[]; moreBrowseId?: string | null }
 export interface YtHeader {
   title: string;
@@ -328,6 +338,14 @@ export class YtMusicApi {
   deviceLyrics = async (videoId: string): Promise<LyricsData | null> => null;
   /** Search history for searches run on the device (app mode); server mode records them itself. */
   recordSearch = (query: string) => this.send('POST', 'search/history', { query });
+  /** The search page's history (logged in): recent queries (deduped, newest first) + recently opened results. */
+  searchHistory = () => this.get<{ history: string[]; items: SearchRecentJson[] }>('search/history');
+  deleteSearchQuery = (q: string) => this.send('DELETE', `search/history?q=${encodeURIComponent(q)}`);
+  /** Clears the queries AND the recent items. */
+  clearSearchHistory = () => this.send('DELETE', 'search/history');
+  recordRecentItem = (item: SearchRecentJson) => this.send<{ items: SearchRecentJson[] }>('POST', 'search/recent', item);
+  deleteRecentItem = (kind: string, id: string) =>
+    this.send('DELETE', `search/recent/${encodeURIComponent(kind)}/${id.split('/').map(encodeURIComponent).join('/')}`);
 
   // lyrics + extras
   lyrics = (key: string, params: Record<string, any>) => this.get<LyricsResponse>(`lyrics/${encodeURIComponent(key)}`, params);

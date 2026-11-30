@@ -50,7 +50,7 @@ const songCount = await waitFor(`(() => { const g = [...document.querySelectorAl
 check("search returns YouTube Music songs", !!songCount, `${songCount} songs`);
 const groups = await waitFor(`(() => { const t = [...document.querySelectorAll('.App__search-group > .App__section-header h3')].map(e => e.textContent); return t.length > 2 && t.join(', '); })()`);
 check("search groups", groups.includes("Artists") || groups.includes("Albums"), groups);
-const sugg = await waitFor(`document.querySelectorAll('#searchSuggestions option').length`);
+const sugg = await waitFor(`document.querySelectorAll('.sp-suggest .sp-row').length`);
 check("type-ahead suggestions", !!sugg, `${sugg} suggestions`);
 await snap("search");
 

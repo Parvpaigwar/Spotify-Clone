@@ -1,4 +1,4 @@
-import { Component, DOCUMENT, ElementRef, NgZone, effect, inject, untracked, viewChild } from '@angular/core';
+import { ApplicationRef, Component, DOCUMENT, ElementRef, NgZone, effect, inject, untracked, viewChild } from '@angular/core';
 import { UiStateService } from '../core/ui-state.service';
 import { SearchService } from '../browse/search.service';
 import { ViewService, ViewKind } from '../browse/view.service';
@@ -17,6 +17,7 @@ import { AvatarComponent } from '../ui/avatar.component';
 export class TopBarComponent {
   private readonly document = inject(DOCUMENT);
   private readonly zone = inject(NgZone);
+  private readonly appRef = inject(ApplicationRef);
   protected readonly ui = inject(UiStateService);
   protected readonly search = inject(SearchService);
   protected readonly views = inject(ViewService);
@@ -26,14 +27,13 @@ export class TopBarComponent {
   private readonly input = viewChild.required<ElementRef<HTMLInputElement>>('searchInput');
 
   constructor() {
-    // Search focus requests (sidebar/browse button, footer "Dig up more songs")
+    // Search focus requests (sidebar/browse button, footer "Dig up more songs"): the search page opens
     effect(() => {
-      if (this.ui.focusSearch() > 0) this.input().nativeElement.focus();
+      if (this.ui.focusSearch() > 0) untracked(() => this.openSearch());
     });
-    // Searches started from a page (Browse tiles, a friend's song): show the words in the box
+    // Desktop: the page asks for the focus (↖ fill, ✕ clear): this box is its input
     effect(() => {
-      const ext = this.search.external();
-      if (ext) untracked(() => (this.input().nativeElement.value = ext.query));
+      if (this.search.focusRequest() > 0 && !this.phone()) untracked(() => this.input().nativeElement.focus());
     });
     // The home chips row blends into the purple greeting; only once the main view is scrolled does it get a soft
     // translucent fade behind it (body.is-main-scrolled, src/profile.css). Outside Angular: no change detection.
@@ -52,6 +52,7 @@ export class TopBarComponent {
   // back to the top. It used to reload the page, which stopped the music: never again.
   home(): void {
     this.ui.libraryDrawerOpen.set(false);
+    if (this.search.isOpen()) this.search.closePage();
     if (this.views.current()) return this.views.home();
     const main = this.document.querySelector<HTMLElement>('.App__main-view');
     if (!main || main.scrollTop === 0) return;
@@ -66,7 +67,31 @@ export class TopBarComponent {
     this.views.open({ kind });
   }
 
-  // Search as you type (after a short pause) and on Enter
+  private phone(): boolean {
+    return !!this.document.defaultView?.matchMedia?.('(max-width: 768px)').matches;
+  }
+
+  // The box was tapped / focused: the search page opens. Phones: render it now and move the focus (and the
+  // keyboard) to the page's own box while still inside the tap, so iOS / Android keep the keyboard up.
+  openSearch(): void {
+    const wasVisible = this.search.visible();
+    this.search.openPage(false);
+    if (!this.phone()) return void (this.document.activeElement !== this.input().nativeElement && this.input().nativeElement.focus());
+    if (!wasVisible) this.appRef.tick();
+    this.document.getElementById('searchPageInput')?.focus({ preventScroll: true });
+  }
+
+  closeSearch(): void {
+    this.search.closePage();
+    this.input().nativeElement.blur();
+  }
+
+  clearSearch(): void {
+    this.search.clear();
+    this.input().nativeElement.focus();
+  }
+
+  // Suggestions as you type, top results after a short pause, all results on Enter
   onInput(): void {
     const input = this.input().nativeElement;
     this.search.onInput(() => input.value);
@@ -74,7 +99,6 @@ export class TopBarComponent {
 
   submit(event: Event): void {
     event.preventDefault();
-    this.views.home(); // results show on the home page
     const input = this.input().nativeElement;
     this.search.onSubmit(input.value);
     input.blur(); // closes the phone keyboard
