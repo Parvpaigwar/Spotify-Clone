@@ -123,7 +123,9 @@ ADMIN_PASS env; 8/8 desktop + phone).
 `src/admin.css` (phone first, container queries because the main view's width depends on the side panels): 8 KPI
 tiles (listeners joined, active today/7d/30d, plays, minutes this week, verified emails, playlists, likes, searches),
 two inline-SVG 30-day bar charts (new listeners, plays; hover title per bar), top songs / artists / searches of the
-week, latest 20 listeners (masked emails, plays, joined / seen), "What's happening" feed (30 newest plays, likes,
+week, ALL listeners newest first (≤ 500; user decision 2026-11-30: admins see everything = FULL email, verified,
+plays total + this week, likes, playlists, searches, joined date-time, last login / seen, admin flag; only passwords and
+tokens never leave the server), "What's happening" feed (30 newest plays, likes,
 playlists, signups, searches), Refresh. Data: `GET admin/stats` (`services/admin_service.py`, `@staff_only` in
 `api/auth.py`; 403 FORBIDDEN for non-admins incl. guest). Same page in Web and App mode. Test: `frontend/test/admin.mjs`
 (ADMIN_USER / ADMIN_PASS / API env; 29/29 desktop + 400px phone; leaves an `e2e_admin_*` user), backend
@@ -529,6 +531,48 @@ released (stale sessions after a stop), a media button after the process died st
 startForeground (crash), cover downloads without timeouts. Untested until a phone build (no SDK on this Mac; CI
 `android-release.yml` compiles it): compile itself, lock screen / shade / AirPods, autoplay with the screen off.
 Not handled: audio focus (a phone call doesn't pause Marrow).
+
+## 2026-11-30 batch: playback fixes, phone polish, how the sessions work together
+**Working rules (developer's decision, 2026-11-30): several Claude sessions edit this repo at once (3 terminals + their
+agents). Nobody may revert or lose anybody else's work:** `git diff -- <file>` before editing (edits you didn't make
+belong to another session: keep them, build on top); never `git checkout -- / restore / reset / stash / clean` or a
+whole-file overwrite on the shared checkout; each session owns its files and asks the owner (cross-session message)
+before touching theirs; big features go to agent git worktrees (own branch), merged by one session, which checks that
+every session's changes survived; commit / push / deploy only with the user's go. Deploy the website from a clean
+`git worktree add --detach <pushed commit>` (never from the shared tree: it holds other sessions' unfinished work).
+Database migrations from parallel branches: `manage.py makemigrations --merge` at merge time (0010 merged two 0009s).
+- **Autoplay / "Play does nothing at 0:00"** (`playback/player.service.ts`): `markLookup()` clears the old `src` while
+  the next song's audio link is fetched (Play can't restart the finished song); start watchdog `START_TIMEOUT` 15 s
+  after an autoplay with no `playing` → the song's fallback once (fresh link; a timeout does NOT blame the player
+  client, an error does), then skip; Play on a stuck song (no src / error / readyState 0 / lookup > 4 s) →
+  `reloadCurrent` (PlaySongService.setReloadCurrent) starts it again. Pause while the ring spins cancels the lookup.
+  Phone-only root cause: Android froze the app in the background (fixed by the MarrowMedia foreground service).
+  Tests: `test/autoplay.mjs [app]` (MOBILE=1), `test/autoplay-stuck.mjs` (hangs the next song's googlevideo requests
+  via CDP Fetch, checks watchdog + Play recovery), `test/autoplay-hidden.mjs` (song ends while the page is hidden).
+- **Repeat + Previous** (spotify-clone-7e): repeat off (grey) / all (green + dot) / one (green + "1" badge), one =
+  replay on end, Next on one drops to all. `playback/session-history.service.ts`: ids in play order + cursor per
+  account (`marrowSessionLS:<userId|local>`); Back > 3 s in = restart, else step back without re-recording
+  (`playSong(id, {fromHistory})`); Next after Back walks forward first; a new pick drops the forward part.
+  Test `test/repeat-previous.mjs`.
+- **Speed dial** (`browse/m-home/m-home.component.ts stableRecent`): recent-play tiles keep their slots while the
+  page is used; a new song replaces the one that dropped out; a fresh load starts newest-first. Tile gap 6px.
+  Test `test/speed-dial.mjs`.
+- **Phone look** (≤768px): top bar floats over the main view, FULLY transparent also while scrolling (end of
+  `src/mobile.css`; main view `padding-top: var(--m-bar-h)`); player bar = gradient into the page, bottom 70% solid,
+  bigger (cover 56, play 54; `src/now-playing.css`, 7e). Home spacing scale (end of `src/mobile-home.css`): 28px
+  between sections, 14px heading → content, 14px between cards / list columns, 60px song rows, airy cover flow.
+  Lists on the page gutter: `.ytm-track` rows no side padding, number column 22–24px left-aligned
+  (`research.css`, `playlists.css`); song-details / queue lists the same, no empty number column (7e).
+- **Phone Now Playing** (7e): full-screen page (still `ui.panelExpanded`, so NavStack 'sheet' covers Back), sticky
+  header fully transparent, background from each cover (`core/cover-color.ts` → `--np-color`, reads a 32px variant and
+  only while the page is open, because image hosts answer 429 to bursts), lyrics Show more / less, compact no-lyrics
+  row (no empty gap).
+- **Covers that fail** (`core/image-fallback.ts`, by spotify-clone-98): one retry per URL (remembered as
+  `dataset.coverRetried` = the retry URL), then the skeleton; a cover set again later gets its own retry + fallback;
+  only `/theme/…` (the skeleton itself) stops. Test `test/cover-fail.mjs`.
+- **Releases today**: v1.0.2 APK (first with MarrowMedia + MarrowUpdater + OTA). Phones on 1.0.0 / 1.0.1 update by
+  hand once (old popup opens the APK in the browser, checked once a day); after that: OTA web bundles on the next
+  launches, new APKs via the hard in-app popup (checked at launch / resume / every 6 h).
 
 ## Now Playing visualizer (2026-11-29)
 `now-playing/visualizer/*`, `core/audio-analysis.service.ts` (+ `audio-analysis-track.ts`, `audio-route.ts`),
