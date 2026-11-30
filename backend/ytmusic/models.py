@@ -257,3 +257,55 @@ class EmailCode(models.Model):
     expires_at = models.DateTimeField()
     attempts = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ShareLink(models.Model):
+    """A "copy link" share of a playlist (services/share_service.py), read by anyone with the token
+    (GET shared/<token>; playing still needs a Marrow account in the app).
+    - `playlist` set: one of the owner's LocalPlaylists, shown live (renames / new songs show up); one stable token
+      per playlist, deleted with it.
+    - `playlist` null: a snapshot of a list Marrow builds or the catalog has (a made-for-you mix, a catalog
+      playlist): `source` names it ("mix:daily-mix", "playlist:VL…"); `title` / `image` / `tracks` (track JSON) are
+      what the owner saw when sharing. Sharing the same source again updates the snapshot; the token stays."""
+
+    token = models.CharField(max_length=32, unique=True)
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_share_links")
+    playlist = models.OneToOneField(LocalPlaylist, null=True, blank=True, on_delete=models.CASCADE, related_name="share_link")
+    source = models.CharField(max_length=96, blank=True, default="")
+    title = models.CharField(max_length=255, blank=True, default="")
+    image = models.CharField(max_length=1000, blank=True, default="")
+    tracks = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "source"], condition=~models.Q(source=""),
+                                               name="one_share_link_per_source")]
+
+
+class Blend(models.Model):
+    """"Bone Blend" (services/blend_service.py): one shared playlist from up to 10 members' tastes, rebuilt once a
+    day. `tracks` caches the last build: [{"v": videoId, "by": [user ids whose taste it came from]}]; `built_on` =
+    the day it was built (server-local date), None = rebuild on the next read (a member joined or left)."""
+
+    MAX_MEMBERS = 10
+
+    title = models.CharField(max_length=120)
+    invite_token = models.CharField(max_length=32, unique=True)
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name="marrow_blends_created")
+    created_at = models.DateTimeField(auto_now_add=True)
+    built_on = models.DateField(null=True, blank=True)
+    tracks = models.JSONField(default=list, blank=True)
+
+    def __str__(self):
+        return self.title
+
+
+class BlendMember(models.Model):
+    blend = models.ForeignKey(Blend, on_delete=models.CASCADE, related_name="members")
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_blend_memberships")
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["joined_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["blend", "user"], name="unique_blend_member")]

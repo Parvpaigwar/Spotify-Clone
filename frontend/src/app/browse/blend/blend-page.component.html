@@ -1,0 +1,150 @@
+<ng-template #face let-m>
+  <span class="bb-face" [class.bb-face--pic]="!!m.avatar" [style.--bb-face]="memberColor(m)" [attr.title]="m.displayName || m.username">
+    @if (m.avatar) {<span class="bb-face-pic" [class]="coverClassFor(m.avatar)"><img [src]="m.avatar" alt="" /></span>} @else {{{ initialOf(m) }}}
+  </span>
+</ng-template>
+
+<header class="ytm-hero pl-hero bb-hero" [style.--hero]="'url(&quot;' + cover() + '&quot;)'">
+  <span class="ytm-hero-cover pl-cover bb-cover"><img [src]="cover()" alt="" /></span>
+  <div class="ytm-hero-text">
+    <p class="ytm-kicker">{{ invite() ? 'Bone Blend invite' : 'Bone Blend' }}</p>
+    @if (renaming()) {
+      <form class="pl-rename" (submit)="$event.preventDefault(); rename()">
+        <input class="ytm-input" [value]="newName()" (input)="newName.set($any($event.target).value)" (keydown.escape)="renaming.set(false)" aria-label="Blend name" maxlength="120" />
+        <button class="ytm-pill ytm-pill--primary" type="submit">Save</button>
+        <button class="ytm-pill" type="button" (click)="renaming.set(false)">Cancel</button>
+      </form>
+    } @else {
+      <h1 [class.pl-title--long]="title().length > 16">{{ title() }}</h1>
+    }
+    @if (!loading()) {
+      @if (blend(); as b) {
+        <p class="ytm-sub pl-description bb-description">
+          @if (score() !== null) {
+            <span class="bb-score" data-bb-score>{{ score() }}%</span> {{ b.members.length === 2 ? 'taste match' : 'group taste match' }}@if (b.members.length > 2 && myMatch() !== null) {<span> · you {{ myMatch() }}%</span>}
+          } @else {
+            Your taste, waiting for company. Invite up to {{ b.maxMembers - 1 }} friends and the playlist blends itself.
+          }
+        </p>
+      } @else if (invite(); as inv) {
+        <p class="ytm-sub pl-description">{{ inv.members[0]?.displayName || 'Someone' }} wants to blend tastes with you. Join and Marrow digs up one playlist from all of you, fresh every day.</p>
+      }
+      <p class="ytm-sub pl-stats bb-stats">
+        <button class="bb-faces" type="button" (click)="blend() && openMembers()" [disabled]="!blend()" [attr.aria-label]="'Members: ' + members().length">
+          @for (m of members().slice(0, 5); track m.username) {<ng-container *ngTemplateOutlet="face; context: { $implicit: m }" />}
+        </button>
+        <b>{{ members().length }} {{ members().length === 1 ? 'member' : 'members' }}</b>
+        @if (blend()) {<span> • {{ songs().length }} song{{ songs().length === 1 ? '' : 's' }}@if (total()) {, {{ total() }}}</span>}
+      </p>
+    }
+  </div>
+</header>
+
+@if (loading()) {
+  <p class="App__search-status ytm-status">Digging it up…</p>
+} @else if (error()) {
+  <p class="App__search-status is-empty ytm-status">{{ error() }}</p>
+  <button class="ytm-pill" (click)="reload()">Try again</button>
+} @else if (invite(); as inv) {
+  <div class="pl-actions bb-invite-actions">
+    @if (inv.full) {
+      <p class="bb-note">This Blend is full ({{ inv.maxMembers }} members).</p>
+    } @else {
+      <button class="ytm-pill ytm-pill--primary bb-join" (click)="join()" [disabled]="joining()"><i class="fa-solid fa-bone" aria-hidden="true"></i> {{ joining() ? 'Joining…' : 'Join this Blend' }}</button>
+    }
+  </div>
+} @else if (blend(); as b) {
+  <div class="pl-actions">
+    <button class="ytm-play" (click)="playFrom(0)" [disabled]="!songs().length" [attr.aria-label]="'Play ' + title()"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+    <button class="ytm-icon pl-action" (click)="playFrom(0, true)" [disabled]="!songs().length" [attr.aria-label]="'Shuffle ' + title()" title="Shuffle play"><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
+    @if (canInvite()) {<button class="ytm-pill bb-invite" (click)="inviteLink()"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Invite</button>}
+    <button class="ytm-pill bb-story-button" (click)="openStory()"><i class="fa-regular fa-image" aria-hidden="true"></i> Story</button>
+    <div class="pl-more-wrap">
+      <button class="ytm-icon pl-action" (click)="toggleMenu($event)" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" [attr.aria-label]="'More options for ' + title()" title="More options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+      @if (menuOpen()) {
+        <div class="pl-menu pl-menu--header" role="menu" (click)="$event.stopPropagation()" (document:click)="closeMenus()" (keydown.escape)="closeMenus()">
+          @if (canInvite()) {<button role="menuitem" (click)="inviteLink()"><i class="fa-solid fa-link" aria-hidden="true"></i> Invite friends · copy link</button>}
+          <button role="menuitem" (click)="openStory()"><i class="fa-regular fa-image" aria-hidden="true"></i> Show the story</button>
+          <button role="menuitem" (click)="openMembers()"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Members</button>
+          @if (songs().length) {<button role="menuitem" (click)="saveAll($event)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save all to a playlist</button>}
+          <button role="menuitem" (click)="startRename()"><i class="fa-solid fa-pen" aria-hidden="true"></i> Rename</button>
+          <button role="menuitem" (click)="closeMenus(); reload(true)"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Dig it up again</button>
+          @if (confirmLeave()) {
+            <div class="pl-confirm">
+              <span>{{ b.members.length === 1 ? 'You are the last one: leaving buries this Blend.' : 'Leave “' + b.title + '”?' }}</span>
+              <button class="ytm-pill pl-danger" role="menuitem" (click)="leave()">Leave</button>
+              <button class="ytm-pill" role="menuitem" (click)="confirmLeave.set(false)">Stay</button>
+            </div>
+          } @else {
+            <button role="menuitem" class="pl-menu-danger" (click)="confirmLeave.set(true)"><i class="fa-solid fa-person-walking-arrow-right" aria-hidden="true"></i> Leave Blend</button>
+          }
+        </div>
+      }
+    </div>
+  </div>
+
+  @if (songs().length) {
+    <ol class="bb-tracks" aria-label="Songs in this Blend">
+      @for (s of songs(); track s.id; let i = $index) {
+        <li class="bb-track" [attr.data-song-id]="s.id" tabindex="0" (click)="playFrom(i)" (keydown.enter)="playFrom(i)">
+          <img class="bb-track-cover" [src]="s.image" alt="" loading="lazy" />
+          <span class="bb-track-main">
+            <b>{{ s.name }}</b>
+            <small>{{ s.singer }}</small>
+          </span>
+          <span class="bb-from" [attr.aria-label]="fromLabel(i)" [attr.title]="fromLabel(i)" data-bb-from>
+            @for (m of from(i); track m.username) {<ng-container *ngTemplateOutlet="face; context: { $implicit: m }" />}
+          </span>
+          <span class="bb-track-actions" (click)="$event.stopPropagation()">
+            <button class="ytm-icon" [class.is-on]="actions.isLiked(s.id)" (click)="actions.toggleLike(s)" [attr.aria-label]="(actions.isLiked(s.id) ? 'Unlike ' : 'Like ') + s.name" title="Like"><i [class]="actions.isLiked(s.id) ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" aria-hidden="true"></i></button>
+            <button class="ytm-icon bb-hide-phone" (click)="actions.playNext(s)" [attr.aria-label]="'Play ' + s.name + ' next'" title="Play next"><i class="fa-solid fa-list" aria-hidden="true"></i></button>
+            <button class="ytm-icon" (click)="actions.openPicker($event, [s])" [attr.aria-label]="'Save ' + s.name + ' to a playlist'" title="Save to playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+          </span>
+          <span class="bb-track-time">{{ time(s.duration) }}</span>
+        </li>
+      }
+    </ol>
+  } @else {
+    <div class="pl-empty">
+      <img src="/theme/pins/vinyl-skull.webp" alt="" aria-hidden="true" />
+      <p>Nothing to blend yet. Like a few songs or play some music, then dig it up again.</p>
+    </div>
+  }
+}
+
+@if (membersOpen() && blend(); as b) {
+  <div class="bb-overlay" (click)="closeMembers()">
+    <section class="bb-sheet" role="dialog" aria-modal="true" aria-label="Members" (click)="$event.stopPropagation()">
+      <header class="bb-sheet-head">
+        <h2>Members <small>{{ b.members.length }} / {{ b.maxMembers }}</small></h2>
+        <button class="ytm-icon" (click)="closeMembers()" aria-label="Close" title="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </header>
+      <ul class="bb-members">
+        @for (m of b.members; track m.username) {
+          <li class="bb-member">
+            <ng-container *ngTemplateOutlet="face; context: { $implicit: m }" />
+            <span class="bb-member-name"><b>{{ m.displayName || m.username }}</b>@if (m.id === b.createdBy) {<small>started it</small>}</span>
+            @if (m.match !== null && m.match !== undefined) {<span class="bb-member-match" data-bb-member-match>{{ m.match }}%</span>}
+          </li>
+        }
+      </ul>
+      <p class="bb-sheet-note">Match = how much your top artists (60%) and top songs (40%) overlap with each other member's, averaged.</p>
+      @if (canInvite()) {<button class="ytm-pill ytm-pill--primary" (click)="inviteLink()"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Invite friends</button>}
+    </section>
+  </div>
+}
+
+@if (storyOpen()) {
+  <div class="bb-overlay bb-overlay--story" (click)="closeStory()">
+    <section class="bb-story" role="dialog" aria-modal="true" aria-label="Blend story" (click)="$event.stopPropagation()">
+      @if (storyUrl(); as url) {<img class="bb-story-img" [src]="url" alt="Bone Blend story: taste match and the songs that connect you" />}
+      @else {<p class="App__search-status ytm-status">Carving the story…</p>}
+      <div class="bb-story-actions">
+        <button class="ytm-pill ytm-pill--primary" (click)="shareStory()" [disabled]="!storyUrl()"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Share</button>
+        <button class="ytm-pill" (click)="saveStory()" [disabled]="!storyUrl()"><i class="fa-solid fa-download" aria-hidden="true"></i> Save image</button>
+        <button class="ytm-pill" (click)="inviteLink()"><i class="fa-solid fa-link" aria-hidden="true"></i> Copy link</button>
+        <button class="ytm-icon" (click)="closeStory()" aria-label="Close" title="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
+    </section>
+  </div>
+}

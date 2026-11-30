@@ -1,0 +1,316 @@
+/* Share links + Bone Blend (browse/share, browse/blend). The Blend page reuses the playlist page's pieces
+   (.pl-hero, .pl-actions, .pl-menu, .pl-empty from playlists.css; .ytm-hero / .ytm-pill / .ytm-icon from research.css);
+   only what is new lives here: member faces, the attribution column, the members sheet and the story overlay. */
+
+/* ---------- a member's face (picture or initial) ---------- */
+.bb-face {
+  --bb-size: 28px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--bb-size);
+  height: var(--bb-size);
+  border-radius: 50%;
+  background: var(--bb-face, #7c4dff);
+  color: #f5ecdc;
+  font-size: calc(var(--bb-size) * 0.46);
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--bg, #120a1f);
+  overflow: hidden;
+}
+.bb-face--pic {
+  background: linear-gradient(145deg, #2a1446, #120a1f);
+}
+.bb-face-pic,
+.bb-face-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bb-face-pic img {
+  object-fit: cover;
+}
+.bb-face-pic.cover--skull img {
+  object-fit: contain;
+  transform: scale(1.1);
+}
+
+/* ---------- hero ---------- */
+.bb-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.bb-score {
+  font-weight: 900;
+  font-size: 1.35em;
+  color: var(--text);
+  margin-right: 2px;
+}
+.bb-stats {
+  gap: 8px;
+}
+.bb-faces {
+  display: inline-flex;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.bb-faces:disabled {
+  cursor: default;
+}
+.bb-faces .bb-face + .bb-face {
+  margin-left: -8px;
+}
+.bb-invite-actions {
+  margin-top: 14px;
+}
+.bb-join {
+  padding: 12px 22px;
+  font-size: 15px;
+}
+.bb-note {
+  color: var(--text-sub);
+}
+
+/* ---------- songs: cover · title · whose taste · actions · time ---------- */
+.bb-tracks {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.bb-track {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto 52px;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.bb-track:hover,
+.bb-track:focus-visible {
+  background-color: var(--hover);
+  outline: none;
+}
+.bb-track-cover {
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.bb-track-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.bb-track-main b,
+.bb-track-main small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bb-track-main b {
+  font-weight: 600;
+  font-size: 15px;
+}
+.bb-track-main small,
+.bb-track-time {
+  color: var(--text-sub);
+  font-size: 13px;
+}
+.bb-track-time {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bb-from {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 28px;
+}
+.bb-from .bb-face {
+  --bb-size: 24px;
+}
+.bb-from .bb-face + .bb-face {
+  margin-left: -7px;
+}
+.bb-track-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.bb-track:hover .bb-track-actions,
+.bb-track:focus-within .bb-track-actions,
+.bb-track-actions:has(.is-on) {
+  opacity: 1;
+}
+
+/* ---------- overlays: members sheet + story ---------- */
+.bb-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(6, 3, 12, 0.72);
+  backdrop-filter: blur(6px);
+}
+.bb-sheet {
+  width: min(420px, 100%);
+  max-height: min(640px, 90vh);
+  overflow: auto;
+  padding: 18px 20px 20px;
+  border-radius: 14px;
+  background: #1a1028;
+  border: 1px solid rgba(245, 236, 220, 0.1);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+.bb-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.bb-sheet-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.bb-sheet-head small {
+  color: var(--text-sub);
+  font-weight: 500;
+  font-size: 13px;
+  margin-left: 6px;
+}
+.bb-members {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.bb-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bb-member .bb-face {
+  --bb-size: 40px;
+}
+.bb-member-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bb-member-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bb-member-name small,
+.bb-sheet-note {
+  color: var(--text-sub);
+  font-size: 12px;
+}
+.bb-member-match {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.bb-sheet-note {
+  margin: 0 0 14px;
+  line-height: 1.4;
+}
+.bb-story {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-height: 100%;
+}
+.bb-story-img {
+  height: min(72vh, 900px);
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  object-fit: contain;
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+.bb-story-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ---------- library: "start a Bone Blend" under the create form ---------- */
+.lib-create {
+  flex-wrap: wrap;
+}
+.lib-create-blend {
+  flex-basis: 100%;
+  padding: 6px 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.lib-create-blend:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.lib-create-blend i {
+  margin-right: 4px;
+}
+
+/* ---------- phones: rows on the page gutter, no number column, 28px between sections ---------- */
+@media (max-width: 768px) {
+  .bb-page .pl-actions {
+    margin-bottom: 28px;
+  }
+  .bb-tracks {
+    margin-top: 14px;
+  }
+  .bb-track {
+    grid-template-columns: 44px minmax(0, 1fr) auto auto;
+    gap: 12px;
+    padding: 6px 0;
+    border-radius: 0;
+  }
+  .bb-track-cover {
+    width: 44px;
+    height: 44px;
+  }
+  .bb-track-time,
+  .bb-hide-phone {
+    display: none;
+  }
+  .bb-track-actions {
+    opacity: 1;
+  }
+  .bb-story-img {
+    height: auto;
+    width: min(100%, calc((100vh - 140px) * 9 / 16));
+  }
+  .bb-overlay--story {
+    padding: 12px;
+  }
+}
+@media (max-width: 768px) {
+  .bb-page .pl-actions {
+    gap: 10px;
+  }
+  .bb-page .pl-actions .ytm-pill {
+    padding: 8px 12px;
+  }
+}

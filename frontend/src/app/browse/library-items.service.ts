@@ -9,6 +9,7 @@ import { playlistCover } from '../core/skulls';
 import { LibraryActionsService } from './library-actions.service';
 import { MIXES } from './mixes.service';
 import { View, ViewService } from './view.service';
+import { BlendService } from './blend/blend.service';
 
 export type LibraryFilter = 'playlists' | 'artists' | 'albums' | 'podcasts' | null;
 export type LibrarySort = 'recents' | 'alpha' | 'creator';
@@ -48,6 +49,7 @@ export class LibraryItemsService {
   private readonly actions = inject(LibraryActionsService);
   private readonly views = inject(ViewService);
   private readonly account = inject(AccountService);
+  private readonly blends = inject(BlendService);
 
   readonly filter = signal<LibraryFilter>(null);
   readonly query = signal('');
@@ -58,7 +60,7 @@ export class LibraryItemsService {
     // Remember what was opened (for "Recents")
     effect(() => {
       const v = this.views.current();
-      if (!v || !['mix', 'local-playlist', 'artist', 'album', 'playlist'].includes(v.kind)) return;
+      if (!v || !['mix', 'local-playlist', 'artist', 'album', 'playlist', 'blend'].includes(v.kind)) return;
       untracked(() => this.touch(`${v.kind}:${v.id}`));
     });
     // Per-user data after login / logout
@@ -112,6 +114,13 @@ export class LibraryItemsService {
     add({ key: 'mix:liked', type: 'playlist', title: liked.title, meta: `Playlist • ${this.actions.likedIds().size} songs`, creator: me, image: liked.image, coverClass: liked.coverClass, round: false, pinned: true, view: { kind: 'mix', id: 'liked', title: liked.title } });
     for (const pl of this.actions.playlists()) {
       add({ key: `local-playlist:${pl.id}`, type: 'playlist', title: pl.title, meta: `Playlist • ${me} • ${pl.count} ${pl.count === 1 ? 'song' : 'songs'}`, creator: me, ...playlistCover(pl), round: false, pinned: false, view: { kind: 'local-playlist', id: pl.id, title: pl.title } });
+    }
+    // Bone Blends the listener is in (browse/blend/): cover = the members' pictures
+    const covers = this.blends.covers();
+    for (const b of this.blends.blends()) {
+      const n = b.members.length;
+      const image = covers[BlendService.key(b.members)] || this.blends.cover(b.members);
+      add({ key: `blend:${b.id}`, type: 'playlist', title: b.title, meta: `Bone Blend • ${n} ${n === 1 ? 'member' : 'members'}`, creator: b.members[0]?.displayName || me, image, coverClass: 'cover--photo', round: false, pinned: false, view: { kind: 'blend', id: b.id, title: b.title } });
     }
     const episodes = MIXES.find((m) => m.id === 'episodes')!;
     const savedEpisodes = this.actions.saved().filter((s) => s.kind === 'episode').length;

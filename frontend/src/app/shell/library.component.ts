@@ -4,6 +4,8 @@ import { ViewKind, ViewService } from '../browse/view.service';
 import { LibraryActionsService } from '../browse/library-actions.service';
 import { LibraryFilter, LibraryItemsService } from '../browse/library-items.service';
 import { CoverChooseComponent } from '../browse/cover-picker.component';
+import { BlendEntryService } from '../browse/blend/blend-entry.service';
+import { ShareService } from '../browse/share/share.service';
 
 // Left: Your Library (old index.html lines 69-169). Host = <nav class="App__nav-bar" aria-label="Your Library">.
 // Chips filter the list (Playlists / Artists / Albums / Podcasts), the magnifier filters it by text, the sort
@@ -23,8 +25,11 @@ export class LibraryComponent {
   protected readonly lib = inject(LibraryItemsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly ui = inject(UiStateService);
+  protected readonly blendEntry = inject(BlendEntryService);
 
   constructor() {
+    // A share link (/p/<token>) or a Bone Blend invite (/blend/<token>) in the address: open it (once logged in)
+    inject(ShareService).start();
     // Opening a page from the drawer closes it (the page is what the listener wants to see)
     effect(() => {
       this.views.current();
@@ -77,6 +82,11 @@ export class LibraryComponent {
     this.newTitle.set('');
     this.newImage.set(null);
     if (this.creating()) setTimeout(() => this.host.nativeElement.querySelector<HTMLInputElement>('.lib-create input')?.focus());
+  }
+
+  protected startBlend(): void {
+    this.creating.set(false);
+    this.blendEntry.create();
   }
 
   protected async create(): Promise<void> {

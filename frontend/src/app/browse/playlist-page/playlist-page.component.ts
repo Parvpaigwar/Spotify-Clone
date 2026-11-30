@@ -8,7 +8,8 @@ import { View, ViewService } from '../view.service';
 import { TrackListComponent, TrackMove } from '../track-list.component';
 import { MixId, MixesService, mixInfo } from '../mixes.service';
 import { CoverPickerComponent } from '../cover-picker.component';
-import { playlistCover } from '../../core/skulls';
+import { coverClassFor, playlistCover, skullFor } from '../../core/skulls';
+import { SharedPlaylist, ShareService } from '../share/share.service';
 import { NavStackService } from '../../core/nav-stack.service';
 
 /** "1 hr 12 min" / "34 min 10 sec" */
@@ -32,6 +33,7 @@ const moved = <T,>(list: T[], { from, to }: TrackMove): T[] => {
 // One playlist page for every list of songs the listener owns or Marrow builds for them:
 //  - the built-in mixes (view kind 'mix', id = MixId; contents in mixes.service.ts, order in preferences)
 //  - the listener's own playlists on Marrow's server (kind 'local-playlist'; order / name saved on the server)
+//  - a playlist someone shared by link (kind 'shared-playlist', id = share token; read-only, "Save to your library")
 // Header (cover, title, description, songs + total time, Play / Shuffle / ⋯) and a song list that can be dragged
 // into a new order (track-list.component.ts).
 @Component({
@@ -49,24 +51,35 @@ export class PlaylistPageComponent {
   private readonly api = inject(YtMusicApi);
   private readonly account = inject(AccountService);
   private readonly toast = inject(ToastService);
+  private readonly share = inject(ShareService);
 
   protected readonly songs = signal<SongData[]>([]);
   protected readonly local = signal<LocalPlaylist | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly custom = signal(false); // a mix in the listener's own order
+  protected readonly shared = signal<SharedPlaylist | null>(null); // a playlist opened from a share link
 
   protected readonly mix = computed(() => (this.view().kind === 'mix' ? mixInfo(this.view().id) ?? null : null));
-  protected readonly title = computed(() => this.mix()?.title ?? this.local()?.title ?? this.view().title ?? 'Playlist');
+  protected readonly title = computed(() => this.mix()?.title ?? this.local()?.title ?? this.shared()?.title ?? this.view().title ?? 'Playlist');
   // own playlists: the chosen cover (skull or upload) → the first song's thumbnail → a skull (core/skulls.ts)
   private readonly localCover = computed(() => {
+    const sh = this.shared();
+    if (sh) {
+      const image = sh.image || sh.thumbnail || skullFor(sh.token);
+      return { image, coverClass: coverClassFor(image) };
+    }
     const pl = this.local();
     return pl ? playlistCover(pl) : { image: '/theme/pins/vinyl-hands.webp', coverClass: 'cover--pin' };
   });
   protected readonly cover = computed(() => this.mix()?.image ?? this.localCover().image);
   protected readonly coverClass = computed(() => this.mix()?.coverClass ?? this.localCover().coverClass);
   protected readonly pickingCover = signal(false);
-  protected readonly owner = computed(() => (this.mix() ? 'Marrow' : this.account.user()?.username || 'You'));
+  protected readonly owner = computed(() => (this.mix() ? 'Marrow' : this.shared()?.owner.displayName || this.account.user()?.username || 'You'));
+  protected readonly ownerPic = computed(() => this.shared()?.owner.avatar || '/icons/nocturne-32.png');
+  /** "Share · copy link": own playlists, the shared one, and every mix that is a list of songs (not Your Episodes). */
+  protected readonly shareable = computed(() => !!this.local() || !!this.shared() || (!!this.mix() && this.mix()!.id !== 'episodes' && this.songs().length > 0));
+  protected readonly saving = signal(false);
   protected readonly total = computed(() => {
     const list = this.songs();
     const known = list.filter((s) => s.duration);
@@ -112,7 +125,7 @@ export class PlaylistPageComponent {
   }
 
   protected readonly unit = computed(() => (this.mix()?.id === 'episodes' ? 'episode' : 'song'));
-  protected readonly removable = computed(() => !this.mix() || !!this.mix()!.removeLabel);
+  protected readonly removable = computed(() => !this.shared() && (!this.mix() || !!this.mix()!.removeLabel));
   protected readonly removeLabel = computed(() => this.mix()?.removeLabel || 'Remove from this playlist');
   protected readonly refreshable = computed(() => !!this.mix() && this.mix()!.refresh !== 'never');
 
@@ -163,6 +176,7 @@ export class PlaylistPageComponent {
       this.loading.set(true);
       this.songs.set([]);
       this.local.set(null);
+      this.shared.set(null);
       this.closeSearch();
     }
     try {
@@ -171,6 +185,11 @@ export class PlaylistPageComponent {
         songs = await this.mixes.load(v.id as MixId, fresh);
         if (token !== this.token) return;
         this.custom.set(!!this.mixes.savedOrder(String(v.id))?.length);
+      } else if (v.kind === 'shared-playlist') {
+        const sh = await this.share.shared(String(v.id));
+        if (token !== this.token) return;
+        this.shared.set(sh);
+        songs = this.mixes.withDurations((sh.tracks || []).map((t) => this.share.toSong(t)));
       } else {
         const pl = await this.api.localPlaylist(Number(v.id));
         if (token !== this.token) return;
@@ -183,7 +202,7 @@ export class PlaylistPageComponent {
         if (token === this.token) this.songs.update((list) => list.map((s) => (String(s.id) === id ? { ...s, duration: seconds } : s)));
       });
     } catch (e) {
-      if (token === this.token) this.error.set(e?.code === 'OFFLINE' ? "Marrow's server isn't reachable right now." : e?.message || 'Something went wrong');
+      if (token === this.token) this.error.set(e?.code === 'NOT_FOUND' && v.kind === 'shared-playlist' ? 'This link leads to an empty grave: the playlist was deleted or the link is wrong.' : e?.code === 'OFFLINE' ? "Marrow's server isn't reachable right now." : e?.message || 'Something went wrong');
     } finally {
       if (token === this.token) this.loading.set(false);
     }
@@ -202,6 +221,7 @@ export class PlaylistPageComponent {
 
   // ---------- order ----------
   protected async reorder(move: TrackMove): Promise<void> {
+    if (this.shared()) return; // someone else's playlist: read-only
     const before = this.songs();
     const next = moved(before, move);
     this.songs.set(next);
@@ -275,6 +295,44 @@ export class PlaylistPageComponent {
   protected saveAll(event: Event): void {
     this.menuOpen.set(false);
     if (this.songs().length) this.actions.openPicker(event, this.songs());
+  }
+
+  /** "Share · copy link": own playlist → its stable token; a mix → a snapshot of the songs on screen. */
+  protected async shareLink(): Promise<void> {
+    this.menuOpen.set(false);
+    const title = this.title();
+    try {
+      let path: string;
+      const pl = this.local();
+      const sh = this.shared();
+      const mix = this.mix();
+      if (pl) path = (await this.share.playlistLink(pl.id)).path;
+      else if (sh) path = `/p/${sh.token}`;
+      else if (mix) path = (await this.share.snapshotLink({ source: `mix:${mix.id}`, title, image: mix.image, tracks: this.share.toTracks(this.songs()) })).path;
+      else return;
+      await this.share.copy(this.share.url(path), title);
+    } catch {
+      this.toast.showToast('serverDown');
+    }
+  }
+
+  /** A shared playlist → "Save to your library": a copy of it among the listener's own playlists. */
+  protected async saveShared(): Promise<void> {
+    const sh = this.shared();
+    this.menuOpen.set(false);
+    if (!sh || this.saving()) return;
+    if (!this.account.user()) return this.toast.showToast('blendLogin');
+    this.saving.set(true);
+    try {
+      const copy = await this.share.saveCopy(sh.token);
+      this.actions.refreshPlaylists();
+      this.toast.showToast('sharedSaved', copy.title);
+      this.views.open({ kind: 'local-playlist', id: copy.id, title: copy.title });
+    } catch {
+      this.toast.showToast('serverDown');
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   protected startRename(): void {
