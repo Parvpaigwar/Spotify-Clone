@@ -2254,3 +2254,55 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
     min-height: 0;
   }
 }
+
+/* ===== Phone player bar v2 (user 2026-11-30): progress ABOVE the controls (full width, times underneath),
+   a slightly smaller play button, bigger side controls, everything on one gutter. ===== */
+@media (max-width: 768px) {
+  .App__now-playing-bar .function { gap: 8px; padding: 14px 16px 12px; }
+  .App__now-playing-bar .playback {
+    width: 100%;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .App__now-playing-bar #player {
+    order: -1; /* progress first, controls below */
+    width: 100%;
+  }
+  .App__now-playing-bar #song-info {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    row-gap: 2px;
+    column-gap: 0;
+  }
+  .App__now-playing-bar #progress-container {
+    order: -1;
+    flex: 1 0 100%;
+    height: 18px;
+  }
+  .App__now-playing-bar #progress-container::before,
+  .App__now-playing-bar #progress-bar { top: 6px; height: 5px; border-radius: 3px; }
+  .App__now-playing-bar #progress-dot { width: 15px; height: 15px; }
+  .App__now-playing-bar #current-time,
+  .App__now-playing-bar #song-duration {
+    min-width: 0;
+    font-size: 12px;
+    text-align: left;
+  }
+  .App__now-playing-bar #song-duration { text-align: right; }
+  .App__now-playing-bar .upper {
+    justify-content: space-between;
+    padding: 0;
+  }
+  .App__now-playing-bar .upper button {
+    width: 48px;
+    height: 48px;
+    font-size: 24px;
+  }
+  .App__now-playing-bar .upper .backwardButton,
+  .App__now-playing-bar .upper .forwardButton { font-size: 28px; }
+  .App__now-playing-bar .upper .pauseButton {
+    width: 46px;
+    height: 46px;
+    font-size: 18px;
+  }
+}
