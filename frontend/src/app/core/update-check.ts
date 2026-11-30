@@ -1,11 +1,15 @@
-// App update checker (native builds only; the website is always the latest). At most once a day it asks GitHub's
+// App update checker (native builds only; the website is always the latest). At most every 6 hours it asks GitHub's
 // free Releases API for the latest release (unauthenticated: 60 requests / hour / IP) and compares its tag with the
-// app's own version (package.json → scripts/env.mjs → environment.appVersion). Framework-free: tested in Node by
-// test/resilience.mjs; UpdateBannerComponent shows the result.
+// app's own version (package.json → scripts/env.mjs → environment.appVersion). Every newer release is a HARD update
+// (non-dismissible popup, installed in-app by core/updater.ts) unless its notes contain "[optional]".
+// Framework-free: tested in Node by test/resilience.mjs; ui/update-popup.component.ts shows the result.
 import { deviceStore, logEvent, now } from './device/health';
 import { getTransport } from './device/http';
 
-export const CHECK_EVERY_MS = 24 * 3600 * 1000;
+export const CHECK_EVERY_MS = 6 * 3600 * 1000;
+/** a newer release without its APK yet (CI still uploading) is asked again soon instead of after 6 h */
+const RECHECK_NO_APK_MS = 10 * 60 * 1000;
+export const OPTIONAL_MARK = /\[optional\]/i;
 const STATE_KEY = 'marrowUpdateCheckLS';
 const SNOOZE_KEY = 'marrowUpdateSnoozeLS';
 
@@ -46,8 +50,16 @@ export interface ReleaseInfo {
   /** the APK asset when the release has one, else the release page */
   url: string;
   pageUrl: string;
-  /** release notes (plain text, trimmed) */
+  /** release notes (plain text, trimmed, without the [optional] mark) */
   notes: string;
+  /** the *.apk asset itself (null = release has no APK: never shown) */
+  apkUrl?: string | null;
+  /** asset SHA-256 hex from GitHub's asset.digest ("sha256:…"), null when GitHub gave none */
+  sha256?: string | null;
+  /** asset size in bytes */
+  size?: number | null;
+  /** notes contained "[optional]": the old dismissible popup instead of a hard update */
+  optional?: boolean;
 }
 
 export type JsonFetcher = (url: string) => Promise<{ status: number; json: () => Promise<any> }>;
@@ -64,8 +76,20 @@ export function releaseFromApi(r: any): ReleaseInfo | null {
   if (!r || typeof r.tag_name !== 'string' || r.draft || r.prerelease) return null;
   const apk = (r.assets || []).find((a: any) => /\.apk$/i.test(a?.name || '') && typeof a.browser_download_url === 'string');
   const page = typeof r.html_url === 'string' ? r.html_url : '';
-  const notes = typeof r.body === 'string' ? r.body.replace(/\r/g, '').trim().slice(0, 600) : '';
-  return { tag: r.tag_name, name: r.name || r.tag_name, url: apk?.browser_download_url || page, pageUrl: page, notes };
+  const body = typeof r.body === 'string' ? r.body.replace(/\r/g, '') : '';
+  const notes = body.replace(OPTIONAL_MARK, '').replace(/[ \t]+\n/g, '\n').trim().slice(0, 1200);
+  const digest = typeof apk?.digest === 'string' ? /^sha256:([0-9a-f]{64})$/i.exec(apk.digest.trim()) : null;
+  return {
+    tag: r.tag_name,
+    name: r.name || r.tag_name,
+    url: apk?.browser_download_url || page,
+    pageUrl: page,
+    notes,
+    apkUrl: apk?.browser_download_url || null,
+    sha256: digest ? digest[1].toLowerCase() : null,
+    size: typeof apk?.size === 'number' && apk.size > 0 ? apk.size : null,
+    optional: OPTIONAL_MARK.test(body),
+  };
 }
 
 interface State {
@@ -74,8 +98,8 @@ interface State {
 }
 
 /**
- * The newer release, or null (up to date / no release yet / error). Asks GitHub at most once per CHECK_EVERY_MS;
- * in between, the last answer is reused. force: ignore the daily limit (tests).
+ * The newer release, or null (up to date / no release yet / error). Asks GitHub at most once per CHECK_EVERY_MS
+ * (every 10 min while the newer release has no APK yet); in between, the last answer is reused. force: ignore that.
  */
 export async function checkForUpdate(appVersion: string, releasesUrl: string, fetcher: JsonFetcher = defaultFetcher, force = false): Promise<ReleaseInfo | null> {
   let state: State | null = null;
@@ -84,7 +108,8 @@ export async function checkForUpdate(appVersion: string, releasesUrl: string, fe
   } catch {
     state = null;
   }
-  if (force || !state || now() - state.checkedAt >= CHECK_EVERY_MS) {
+  const every = state?.latest && !state.latest.apkUrl && isNewer(state.latest.tag, appVersion) ? RECHECK_NO_APK_MS : CHECK_EVERY_MS;
+  if (force || !state || now() - state.checkedAt >= every) {
     try {
       const res = await fetcher(releasesUrl);
       // 404 = the repo has no release yet: a normal answer
@@ -118,17 +143,28 @@ export function isSnoozed(tag: string): boolean {
 
 export type UpdatePopup =
   | { kind: 'none' }
+  /** optional release ("[optional]" in its notes): dismissible, Later = snooze 24 h */
   | { kind: 'available'; release: ReleaseInfo }
-  | { kind: 'required'; minVersion: string; url: string; message: string | null; release: ReleaseInfo | null };
+  /**
+   * hard update, cannot be dismissed. reason 'release' = a newer release with an APK; 'recipe' = below the recipe's
+   * minAppVersion. release = the newer release to install in-app (null → only "Download in browser" with url).
+   */
+  | { kind: 'required'; reason?: 'release' | 'recipe'; minVersion: string; url: string; message: string | null; release: ReleaseInfo | null };
+
+/** The APK link of a release (older cached answers have only url). */
+export const apkOf = (r: ReleaseInfo | null | undefined): string | null => (r ? r.apkUrl ?? (/\.apk$/i.test(r.url) ? r.url : null) : null);
 
 /**
- * Which popup to show. Single source of truth: the latest GitHub release (its tag + *.apk asset) for "a new Marrow is
- * out", and marrow-recipe.json's minAppVersion (+ message) for "please update" (not dismissible).
+ * Which popup to show. Sources of truth: the latest GitHub release (tag + *.apk asset + notes) and marrow-recipe.json's
+ * minAppVersion (+ message). Every newer release WITH an APK is a hard update unless its notes say "[optional]"; a
+ * newer release without an APK (CI still uploading it) shows nothing yet; below minAppVersion is always hard.
  */
 export function popupState(appVersion: string, latest: ReleaseInfo | null, minAppVersion: string | null, message: string | null, fallbackUrl: string): UpdatePopup {
+  const installable = latest && isNewer(latest.tag, appVersion) && apkOf(latest) ? latest : null;
   if (minAppVersion && compareVersions(minAppVersion, appVersion) === 1) {
-    return { kind: 'required', minVersion: minAppVersion, url: latest?.url || fallbackUrl, message, release: latest };
+    return { kind: 'required', reason: 'recipe', minVersion: minAppVersion, url: installable?.url || latest?.url || fallbackUrl, message, release: installable };
   }
-  if (latest && isNewer(latest.tag, appVersion) && !isSnoozed(latest.tag)) return { kind: 'available', release: latest };
-  return { kind: 'none' };
+  if (!installable) return { kind: 'none' };
+  if (installable.optional) return isSnoozed(installable.tag) ? { kind: 'none' } : { kind: 'available', release: installable };
+  return { kind: 'required', reason: 'release', minVersion: installable.tag.replace(/^v/i, ''), url: installable.url, message: null, release: installable };
 }

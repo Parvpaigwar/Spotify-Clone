@@ -4,6 +4,12 @@
 #  - "Run workflow" (Actions tab) → test build only: the APK is attached to the run as an artifact, no release.
 # Secrets (repo Settings → Secrets → Actions): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS.
 # The keystore lives outside the repo (../marrow-signing); every version MUST be signed with it or updates fail.
+# Phones update themselves from the latest release (in-app download + installer, Claude.md "App updates"):
+#  - every new release is a HARD update (the app can't be used until it is installed);
+#  - put "[optional]" in the annotated tag's message (git tag -a v1.2.0 -m "Notes… [optional]") or edit the release
+#    notes on GitHub to make it a dismissible "A new Marrow is out" popup instead.
+# versionCode = major*10000 + minor*100 + patch (v1.0.2 → 10002): Android refuses an update whose versionCode is not
+# higher than the installed one, so it must grow with every tag (the first releases used the run number: 2, 3).
 name: Android app release
 
 on:
@@ -39,6 +45,30 @@ jobs:
 
       - run: npm ci
 
+      - name: Version code from the tag (v1.2.3 → 10203) + release notes from the annotated tag message
+        id: ver
+        working-directory: .
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+            if ! [[ "$V" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-.*)?$ ]]; then echo "Tag must be vMAJOR.MINOR.PATCH, got $GITHUB_REF_NAME"; exit 1; fi
+            MA=${BASH_REMATCH[1]}; MI=${BASH_REMATCH[2]}; PA=${BASH_REMATCH[3]}
+            if [ "$MI" -gt 99 ] || [ "$PA" -gt 99 ]; then echo "minor and patch must be < 100 (versionCode scheme)"; exit 1; fi
+            CODE=$((10#$MA * 10000 + 10#$MI * 100 + 10#$PA))
+            if [ "$CODE" -le 3 ]; then echo "versionCode $CODE is not above the old run-number codes (≤ 3)"; exit 1; fi
+            # actions/checkout can drop the tag annotation: fetch the tag object itself
+            git fetch --force --depth=1 origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            NOTES=""
+            if [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = "tag" ]; then
+              NOTES="$(git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(contents)' | sed '/-----BEGIN PGP SIGNATURE-----/,$d')"
+            fi
+          else
+            CODE="$GITHUB_RUN_NUMBER"; NOTES=""
+          fi
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          { echo "notes<<MARROW_EOF"; echo "$NOTES"; echo "MARROW_EOF"; } >> "$GITHUB_OUTPUT"
+          echo "versionCode $CODE"
+
       - name: App version = the release tag (v1.2.3 → 1.2.3), so the in-app update check compares correctly
         if: github.ref_type == 'tag'
         run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
@@ -63,7 +93,7 @@ jobs:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/marrow-release.p12
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          MARROW_VERSION_CODE: ${{ github.run_number }}
+          MARROW_VERSION_CODE: ${{ steps.ver.outputs.code }}
           MARROW_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('0.0.{0}-test', github.run_number) }}
 
       - name: Name and check it
@@ -86,5 +116,7 @@ jobs:
           name: Marrow ${{ github.ref_name }}
           files: ${{ runner.temp }}/marrow.apk
           body: |
+            ${{ steps.ver.outputs.notes }}
+
             Marrow for Android. Download **marrow.apk**, open it, and allow installs from your browser if asked.
             Android 6.0 or newer. Music is fetched on your phone; your account, playlists and likes sync with Marrow's server.

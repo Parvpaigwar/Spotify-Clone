@@ -7,7 +7,7 @@ android {
         applicationId "com.parvpaigwar.marrow"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Set by the release workflow (.github/workflows/android-release.yml): run number + tag
+        // Set by the release workflow (.github/workflows/android-release.yml): code = major*10000+minor*100+patch, name = tag
         versionCode((System.getenv("MARROW_VERSION_CODE") ?: "1") as int)
         versionName(System.getenv("MARROW_VERSION_NAME") ?: "1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
