@@ -6,6 +6,7 @@ import { ToastService } from '../../ui/toast.service';
 import { LibraryActionsService } from '../library-actions.service';
 import { ViewService } from '../view.service';
 import type { SongMenuRequest } from './viz-base';
+import { NavStackService } from '../../core/nav-stack.service';
 
 // The ⋮ menu of a home song (phone list rows and every home visual, phone and desktop): Play next, Save to
 // playlist, Like, Go to <artist>. Fixed at the button; a page scroll, a click elsewhere or Escape closes it.
@@ -38,6 +39,7 @@ export class SongMenuComponent {
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly at = signal<{ song: SongData; x: number; y: number; up: boolean } | null>(null);
+  private readonly navMenu = inject(NavStackService).overlay('menu', () => !!this.at(), () => this.close()); // Back closes it
   protected readonly img = (src: string) => imageUrl(src);
 
   constructor() {

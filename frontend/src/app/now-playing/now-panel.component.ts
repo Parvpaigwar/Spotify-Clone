@@ -23,6 +23,7 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 import { PlaybackModeService } from '../playback/playback-mode.service';
 import { SeekBarComponent } from './seek-bar.component';
 import { coverColor } from '../core/cover-color';
+import { NavStackService } from '../core/nav-stack.service';
 
 // Now Playing panel: the video (web mode) or cover + spinning record, song info (artist / album link to their pages), where it plays from,
 // the ride pill, Up next (radio / album / playlist queue) and the lyrics.
@@ -294,6 +295,7 @@ export class NowPanelComponent {
   protected readonly moved = signal(false);
   protected readonly lyricsOpen = signal(false);
   protected readonly menuOpen = signal(false);
+  private readonly navMenu = inject(NavStackService).overlay('menu', () => this.menuOpen(), () => this.menuOpen.set(false)); // Back closes it
   /** Length the player reports (for songs whose data has none, e.g. Marrow's own files). */
   private readonly playerDuration = signal(0);
   protected readonly copied = signal(false);

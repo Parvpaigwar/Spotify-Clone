@@ -5,6 +5,7 @@ import { StorageService } from '../core/storage.service';
 import { UiStateService } from '../core/ui-state.service';
 import { LibraryActionsService } from './library-actions.service';
 import { ViewService } from './view.service';
+import { NavStackService } from '../core/nav-stack.service';
 
 const time = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
 
@@ -131,6 +132,7 @@ export class TrackListComponent {
 
   // ---------- ⋯ menu ----------
   protected readonly menuAt = signal<{ index: number; x: number; y: number } | null>(null);
+  private readonly navMenu = inject(NavStackService).overlay('menu', () => !!this.menuAt(), () => this.menuAt.set(null)); // Back closes it
 
   protected openMenu(event: MouseEvent, index: number): void {
     event.stopPropagation();

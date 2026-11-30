@@ -174,6 +174,17 @@ export class SearchService {
     this.run(value);
   }
 
+  /** Back from the results (NavStackService): hide them and empty the box. */
+  clear(): void {
+    clearTimeout(this.timer);
+    this.controller?.abort();
+    this.resultsHidden.set(true);
+    this.groups.set([]);
+    this.suggestions.set([]);
+    const input = this.document.getElementById('searchInput') as HTMLInputElement | null;
+    if (input) input.value = '';
+  }
+
   /** A search started from a page (Browse tiles, a friend's song): the top bar puts the words in the box. */
   readonly external = signal<{ query: string } | null>(null);
   searchFor(query: string): void {

@@ -9,6 +9,7 @@ import { TrackListComponent, TrackMove } from '../track-list.component';
 import { MixId, MixesService, mixInfo } from '../mixes.service';
 import { CoverPickerComponent } from '../cover-picker.component';
 import { playlistCover } from '../../core/skulls';
+import { NavStackService } from '../../core/nav-stack.service';
 
 /** "1 hr 12 min" / "34 min 10 sec" */
 export const totalTime = (seconds: number): string => {
@@ -117,6 +118,7 @@ export class PlaylistPageComponent {
 
   // header ⋯ menu, rename, delete
   protected readonly menuOpen = signal(false);
+  private readonly navMenu = inject(NavStackService).overlay('menu', () => this.menuOpen(), () => this.menuOpen.set(false)); // Back closes it
   protected readonly renaming = signal(false);
   protected readonly newName = signal('');
   protected readonly confirmDelete = signal(false);
