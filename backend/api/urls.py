@@ -62,3 +62,18 @@ urlpatterns = [
     path("research/traces", library.research),
     path("accounts/youtube", library.youtube_account),
 ]
+
+# share a playlist by link + Bone Blend (api/views/share.py)
+from .views import share  # noqa: E402
+
+urlpatterns += [
+    path("library/playlists/<int:pk>/share", share.playlist_share),
+    path("library/shares", share.snapshot_share),
+    path("shared/<str:token>", share.shared),
+    path("shared/<str:token>/save", share.shared_save),
+    path("blends", share.blends),
+    path("blends/<int:pk>", share.blend_detail),
+    path("blends/<int:pk>/leave", share.blend_leave),
+    path("blends/invite/<str:token>", share.blend_invite),
+    path("blends/invite/<str:token>/join", share.blend_join),
+]
