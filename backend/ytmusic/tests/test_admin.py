@@ -1,4 +1,4 @@
-"""Admin overview: GET /api/v1/admin/stats (staff only, masked emails, counts, charts, feed)."""
+"""Admin overview: GET /api/v1/admin/stats (staff only, full listener details, counts, charts, feed)."""
 
 import json
 from datetime import timedelta
@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from services.admin_service import mask_email
+from services.admin_service import show_email
 from ytmusic.models import PlaybackEvent
 
 from .test_accounts import PASSWORD, TRACK, TRACK2, get, post
@@ -79,7 +79,7 @@ class AdminStatsTests(TestCase):
         self.assertEqual(sum(x["count"] for x in d["charts"]["plays"]), 4)
         latest = {u["username"]: u for u in d["latestUsers"]}
         self.assertEqual(set(latest), {"boss", "bob", "carol"})
-        self.assertEqual(latest["bob"]["email"], "b***@example.com")
+        self.assertTrue(latest["bob"]["email"].endswith("@example.com"))
         self.assertEqual(latest["carol"]["email"], "")
         self.assertEqual(latest["bob"]["plays"], 3)
         self.assertTrue(latest["boss"]["isAdmin"])
@@ -89,11 +89,10 @@ class AdminStatsTests(TestCase):
         self.assertEqual(ats, sorted(ats, reverse=True))
         # nothing secret in the answer
         raw = json.dumps(d)
-        for secret in ("parv@gmail.com", "bob.smith@", PASSWORD, boss, bob, "password", "key_hash"):
+        for secret in (PASSWORD, boss, bob, "password", "key_hash"):
             self.assertNotIn(secret, raw)
 
-    def test_mask_email(self):
-        self.assertEqual(mask_email("parv@gmail.com"), "p***@gmail.com")
-        self.assertEqual(mask_email("x@y.z"), "x***@y.z")
-        self.assertEqual(mask_email("abc@no-email.marrow.invalid"), "")
-        self.assertEqual(mask_email(""), "")
+    def test_show_email(self):
+        self.assertEqual(show_email("parv@gmail.com"), "parv@gmail.com")
+        self.assertEqual(show_email("abc@no-email.marrow.invalid"), "")
+        self.assertEqual(show_email(""), "")

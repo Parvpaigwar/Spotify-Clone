@@ -1,12 +1,12 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { AccountService } from '../core/account.service';
 import { YtMusicApi } from '../core/ytmusic';
 import { FALLBACK_IMAGE } from '../core/media';
 import { ViewService } from './view.service';
 
 // Admin overview (Profile → Admin, only for Marrow admins = Django is_staff): how many people joined and what is
-// happening in the app. Data: GET admin/stats (server answers 403 to everyone else). Emails arrive masked.
+// happening in the app. Data: GET admin/stats (server answers 403 to everyone else). Admins see every listener with full details (user decision 2026-11-30).
 // Same page in Web and App mode (it only reads Marrow's own server).
 
 interface DayCount { date: string; count: number }
@@ -24,7 +24,7 @@ const FEED_VERB: Record<string, string> = {
 @Component({
   selector: 'section[app-admin-page]',
   host: { class: 'mw-page adm' },
-  imports: [DecimalPipe],
+  imports: [DatePipe, DecimalPipe],
   template: `
     <header class="mw-page-head">
       <img class="mw-page-art" src="/theme/pins/vinyl-skull.webp" alt="" aria-hidden="true" />
@@ -112,7 +112,7 @@ const FEED_VERB: Record<string, string> = {
 
         <div class="adm-cols adm-cols--2">
           <section class="adm-card">
-            <div class="adm-card-head"><h2>Latest listeners</h2><span class="App__search-note">newest first</span></div>
+            <div class="adm-card-head"><h2>All listeners</h2><span class="App__search-note">{{ d.latestUsers.length }} · newest first</span></div>
             <ul class="adm-users">
               @for (u of d.latestUsers; track u.username) {
                 <li [attr.data-user]="u.username">
@@ -120,7 +120,8 @@ const FEED_VERB: Record<string, string> = {
                   <span class="adm-main">
                     <b>{{ u.username }} @if (u.isAdmin) {<em class="adm-tag">admin</em>}</b>
                     <small>{{ u.email || 'no email' }}@if (u.verified) { <i class="fa-solid fa-circle-check adm-ok" title="Email verified" aria-label="verified"></i>}</small>
-                    <small>joined {{ ago(u.joined) }}@if (u.lastSeen) { · seen {{ ago(u.lastSeen) }}}</small>
+                    <small>joined {{ u.joined | date: 'd MMM y, HH:mm' }}@if (u.lastSeen) { · seen {{ ago(u.lastSeen) }}}</small>
+                    <small>{{ u.likes || 0 }} likes · {{ u.playlists || 0 }} playlists · {{ u.searches || 0 }} searches · {{ u.playsWeek || 0 }} plays this week</small>
                   </span>
                   <span class="adm-num">{{ u.plays | number }}<small> plays</small></span>
                 </li>

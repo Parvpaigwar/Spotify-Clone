@@ -1,7 +1,7 @@
 // Admin overview page (browse/admin-page.component.ts + GET admin/stats) end to end in Chrome, desktop (1440×900)
 // and phone (400×860), Web mode (nothing is played):
 // an admin (Django is_staff) sees "Admin" in the Profile page's More list → the page shows KPI tiles, the two
-// 30-day charts, top lists, latest listeners (masked emails) and the activity feed; Refresh reloads it.
+// 30-day charts, top lists, all listeners (full details) and the activity feed; Refresh reloads it.
 // A normal account sees no Admin row and the server answers 403.
 // Screenshots into test/out/admin/ (top / middle / bottom of the page).
 // Needs: the dev server (APP), Django (API) and a staff user: ADMIN_USER / ADMIN_PASS env.
@@ -53,7 +53,7 @@ check("server: admin/stats is 403 for a normal user", forbidden.status === 403 &
 const stats = await api("admin/stats", null, admin.data.token);
 check("server: admin/stats is 200 for the admin", stats.status === 200 && typeof stats.data?.users?.total === "number",
   `users ${stats.data?.users?.total}, plays ${stats.data?.plays?.total}`);
-check("server: no full emails in the answer", !/[a-z0-9._-]{2,}@/i.test(JSON.stringify(stats.data?.latestUsers || [])));
+check("server: listeners carry full details", (stats.data?.latestUsers || []).every((u) => "likes" in u && "playlists" in u && "searches" in u));
 
 // page.goto waits for the load event; never hang the run on it
 const go = (page, url) => Promise.race([page.goto(url), sleep(20000)]);
@@ -101,7 +101,7 @@ async function run(mobile, port) {
     }))()`);
     check(`${tag}: total users matches the server`, Number(info.total.replace(/\D/g, "")) === stats.data.users.total, info.total);
     check(`${tag}: two 30-day charts`, info.charts === 2 && info.bars.every((n) => n === 30), JSON.stringify(info.bars));
-    check(`${tag}: latest listeners listed`, info.users === Math.min(20, stats.data.latestUsers.length), `${info.users}`);
+    check(`${tag}: latest listeners listed`, info.users === stats.data.latestUsers.length, `${info.users}`);
     check(`${tag}: activity feed listed`, info.feed === stats.data.activity.length, `${info.feed}`);
     check(`${tag}: no streaming-service names / research wording`, !/youtube|spotify|research/i.test(info.text));
     check(`${tag}: nothing wider than the screen`, !info.overflow);

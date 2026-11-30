@@ -1,7 +1,8 @@
 """Admin overview (GET /api/v1/admin/stats, staff only): how many people joined and what is happening in the app.
 
-Privacy: no passwords, tokens or full emails leave this module. Emails are masked (p***@gmail.com); search
-queries are shown as typed (no account data in them). Day buckets follow the admin's browser time zone
+Admins see everything about listeners (user decision 2026-11-30): full emails, every account (newest first, up to
+ALL_USERS), and per-user plays / likes / playlists / searches / last seen. Only passwords and login tokens never leave
+this module. Search queries are shown as typed. Day buckets follow the admin's browser time zone
 (`tz_offset_min` = getTimezoneOffset(), minutes UTC - local), like analytics_service.summary.
 "Active" = played a song, used or got a login token (signup / login), or searched in that window (the guest user is not counted).
 """
@@ -20,17 +21,16 @@ from .auth_service import GUEST_EMAIL, GUEST_USERNAME, NO_EMAIL_DOMAIN
 CHART_DAYS = 30
 TOP_DAYS = 7
 TOP_N = 10
-LATEST_USERS = 20
+ALL_USERS = 500  # every listener, newest first (capped so the answer stays small)
 FEED_SIZE = 30
 
 
-def mask_email(email: str) -> str:
-    """'parv@gmail.com' -> 'p***@gmail.com'; placeholder / guest addresses -> ''."""
+def show_email(email: str) -> str:
+    """The listener's real email for the admin; placeholder (no email given) / guest addresses -> ''."""
     email = (email or "").strip()
     if not email or email.endswith(NO_EMAIL_DOMAIN) or email == GUEST_EMAIL or "@" not in email:
         return ""
-    local, _, domain = email.rpartition("@")
-    return f"{local[:1]}***@{domain}"
+    return email
 
 
 def _real_users():
@@ -95,12 +95,19 @@ def stats(tz_offset_min: int = 0) -> dict:
 
     play_counts = dict(plays.values("user").annotate(n=Count("id")).values_list("user", "n"))
     last_seen = dict(AuthToken.objects.values("user").annotate(at=Max("last_used_at")).values_list("user", "at"))
+    all_plays = dict(PlaybackEvent.objects.values("user").annotate(n=Count("id")).values_list("user", "n"))
+    likes = dict(LikedSong.objects.values("user").annotate(n=Count("id")).values_list("user", "n"))
+    playlists = dict(LocalPlaylist.objects.values("user").annotate(n=Count("id")).values_list("user", "n"))
+    search_counts = dict(SearchHistory.objects.values("user").annotate(n=Count("id")).values_list("user", "n"))
     latest = []
-    for u in users.order_by("-date_joined", "-id")[:LATEST_USERS]:
+    for u in users.order_by("-date_joined", "-id")[:ALL_USERS]:
         seen = max([d for d in (last_seen.get(u.id), u.last_login) if d], default=None)
-        latest.append({"username": u.username, "email": mask_email(u.email), "joined": u.date_joined,
-                       "verified": bool(u.email_verified_at), "plays": play_counts.get(u.id, 0),
-                       "lastSeen": seen, "isAdmin": bool(u.is_staff), "avatar": u.avatar or None})
+        latest.append({"id": u.id, "username": u.username, "email": show_email(u.email), "joined": u.date_joined,
+                       "verified": bool(u.email_verified_at), "verifiedAt": u.email_verified_at,
+                       "plays": all_plays.get(u.id, 0), "playsWeek": play_counts.get(u.id, 0),
+                       "likes": likes.get(u.id, 0), "playlists": playlists.get(u.id, 0),
+                       "searches": search_counts.get(u.id, 0), "lastLogin": u.last_login, "lastSeen": seen,
+                       "isAdmin": bool(u.is_staff), "isActive": bool(u.is_active), "avatar": u.avatar or None})
 
     return {
         "generatedAt": now,
