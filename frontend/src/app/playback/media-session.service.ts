@@ -1,21 +1,73 @@
-// Phone / OS media controls (Android notification, lock screen, headphone buttons, desktop media keys).
+// Phone / OS media controls (lock screen, notification, quick settings, headphone / AirPods buttons, desktop media keys).
 // Shows the song name, singer and cover instead of the page title, and wires prev / play / pause / next / seek.
-// Note: while a YouTube song plays, the YouTube player (its own frame) may show its own info there instead.
-import { Injectable, inject } from '@angular/core';
+//  - Android app: Marrow's own native plugin "MarrowMedia" (frontend/android/app/src/main/java/com/parvpaigwar/marrow/
+//    media/): a real MediaSession + media notification + a mediaPlayback foreground service, because the Android
+//    WebView ignores navigator.mediaSession and would otherwise be frozen in the background (the next song never loaded).
+//  - Website and iOS: the web Media Session API (navigator.mediaSession), unchanged.
+// Note: while a web-mode video song plays, the video player (its own frame) may show its own info there instead.
+import { DestroyRef, Injectable, effect, inject } from '@angular/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { PluginListenerHandle } from '@capacitor/core';
 import { StoredSong } from '../core/models';
+import { AccountService } from '../core/account.service';
 import { PlayerService } from './player.service';
+
+type NativeAction = 'play' | 'pause' | 'stop' | 'nexttrack' | 'previoustrack' | 'seekto';
+interface MarrowMediaPlugin {
+  setMetadata(options: { title: string; artist: string; album: string; artwork?: string }): Promise<void>;
+  setPlaybackState(options: { state: 'playing' | 'paused' | 'none'; position?: number; duration?: number }): Promise<void>;
+  setPositionState(options: { position: number; duration: number; playbackRate?: number }): Promise<void>;
+  addListener(event: 'action', cb: (e: { action: NativeAction; seekTime?: number }) => void): Promise<PluginListenerHandle>;
+}
+// Only a proxy; nothing is called on the website (isPluginAvailable is false there)
+const MarrowMedia = registerPlugin<MarrowMediaPlugin>('MarrowMedia');
+
+const LOGO_PATH = '/icons/marrow-artwork-512.png';
+const PAUSED_KEEP_MS = 10 * 60_000; // paused this long → the notification / lock-screen player goes away
+const POSITION_EVERY_MS = 5_000; // the system moves the progress bar by itself in between
+
+/** The biggest version of a cover the image servers offer (they're scaled down to ~384 px on the phone). */
+export const largestCover = (src: string): string =>
+  src
+    .replace(/=w\d+-h\d+/, '=w544-h544') // catalog covers (googleusercontent)
+    .replace(/\/\d+x\d+bb\./, '/600x600bb.'); // iTunes artwork
 
 @Injectable({ providedIn: 'root' })
 export class MediaSessionService {
   private readonly player = inject(PlayerService);
+  private readonly account = inject(AccountService);
 
-  private readonly supported = 'mediaSession' in navigator;
-  private readonly LOGO = { src: new URL('/icons/marrow-artwork-512.png', location.href).href, sizes: '512x512', type: 'image/png' };
+  private readonly native = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('MarrowMedia');
+  private readonly supported = this.native || 'mediaSession' in navigator;
+  private readonly LOGO = { src: new URL(LOGO_PATH, location.href).href, sizes: '512x512', type: 'image/png' };
   private playing = false;
+
+  // Native only
+  private shown = false; // the notification / lock-screen player is up (between the first play and 'none')
+  private pausedTimer: ReturnType<typeof setTimeout> | undefined;
+  private logoData: Promise<string | undefined> | undefined;
+  private metaSeq = 0;
+
+  constructor() {
+    if (!this.native) return;
+    // Logging out stops the music (app.ts) and the lock screen must not keep showing the last song
+    effect(() => {
+      if (this.account.locked()) this.hideNative();
+    });
+    inject(DestroyRef).onDestroy(() => this.hideNative());
+  }
 
   // song: an entry from songsLS ({ songName, songSinger, songImage })
   setMediaSong = (song: StoredSong) => {
     if (!this.supported || !song) return;
+    if (this.native) {
+      const seq = ++this.metaSeq;
+      void this.nativeArtwork(song.songImage).then((artwork) => {
+        if (seq !== this.metaSeq) return; // a newer song arrived while this cover was being read
+        MarrowMedia.setMetadata({ title: song.songName || '', artist: song.songSinger || '', album: 'Marrow', artwork }).catch(() => {});
+      });
+      return;
+    }
     const artwork: MediaImage[] = [];
     if (song.songImage) artwork.push({ src: new URL(song.songImage, location.href).href, sizes: '400x400' });
     artwork.push(this.LOGO); // fallback if the cover can't load
@@ -30,6 +82,7 @@ export class MediaSessionService {
   // actions: { next, previous } from NavigationService.init (same as the player-bar buttons)
   setupMediaSession = ({ next, previous }: { next: () => void; previous: () => void }) => {
     if (!this.supported) return;
+    if (this.native) return this.setupNative({ next, previous });
     const { onPlayStateChange, onTimeUpdate, seek, toggle } = this.player;
     const session = navigator.mediaSession;
     const handle = (action: MediaSessionAction, fn: MediaSessionActionHandler) => {
@@ -72,4 +125,96 @@ export class MediaSessionService {
       }
     });
   };
+
+  // ---- Android app (MarrowMedia plugin) ----
+
+  private setupNative({ next, previous }: { next: () => void; previous: () => void }) {
+    const { onPlayStateChange, onTimeUpdate, toggle, seekTo } = this.player;
+    let last = { current: 0, duration: 0 };
+
+    // Lock screen / notification / quick settings / headset buttons → the same actions as the player bar
+    void MarrowMedia.addListener('action', ({ action, seekTime }) => {
+      switch (action) {
+        case 'play':
+          if (!this.playing) toggle();
+          break;
+        case 'pause':
+        case 'stop':
+          if (this.playing) toggle();
+          break;
+        case 'nexttrack':
+          next();
+          break;
+        case 'previoustrack':
+          previous();
+          break;
+        case 'seekto':
+          if (typeof seekTime === 'number' && Number.isFinite(seekTime)) seekTo(seekTime);
+          break;
+      }
+    }).catch(() => {});
+
+    onPlayStateChange((isPlaying) => {
+      this.playing = isPlaying;
+      clearTimeout(this.pausedTimer);
+      if (!isPlaying && !this.shown) return; // nothing played yet (startup song waiting in the bar): show nothing
+      this.shown = true;
+      const { current, duration } = last;
+      const times = duration && Number.isFinite(duration) ? { position: Math.min(current, duration), duration } : {};
+      MarrowMedia.setPlaybackState({ state: isPlaying ? 'playing' : 'paused', ...times }).catch(() => {});
+      // Paused for a long time: hide the player and let the background service go
+      if (!isPlaying) this.pausedTimer = setTimeout(() => this.hideNative(), PAUSED_KEEP_MS);
+    });
+
+    // Progress: every few seconds while playing, at once after a seek / new song (the system extrapolates between)
+    let lastSent = 0;
+    let lastPos = 0;
+    onTimeUpdate(({ current, duration }) => {
+      last = { current, duration };
+      if (!this.shown || !duration || !Number.isFinite(duration)) return;
+      const now = Date.now();
+      const expected = lastPos + (this.playing ? (now - lastSent) / 1000 : 0);
+      const jumped = Math.abs(current - expected) > 2;
+      if (!jumped && now - lastSent < POSITION_EVERY_MS) return;
+      lastSent = now;
+      lastPos = current;
+      MarrowMedia.setPositionState({ position: Math.min(current, duration), duration, playbackRate: 1 }).catch(() => {});
+    });
+  }
+
+  private hideNative() {
+    clearTimeout(this.pausedTimer);
+    if (!this.shown) return;
+    this.shown = false;
+    MarrowMedia.setPlaybackState({ state: 'none' }).catch(() => {});
+  }
+
+  /** A URL the native side can load: https covers as they are (largest size), the app's own files (the logo, local
+   *  covers) as data: URLs, because https://localhost only exists inside the WebView. */
+  private async nativeArtwork(src: string | undefined): Promise<string | undefined> {
+    if (src) {
+      const url = new URL(src, location.href);
+      if (url.origin !== location.origin && /^https?:$/.test(url.protocol)) return largestCover(url.href);
+      if (url.protocol === 'data:') return url.href;
+      const own = await toDataUrl(url.href);
+      if (own) return own;
+    }
+    return (this.logoData ??= toDataUrl(this.LOGO.src));
+  }
+}
+
+async function toDataUrl(url: string): Promise<string | undefined> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return undefined;
+    const blob = await res.blob();
+    return await new Promise<string | undefined>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+      reader.onerror = () => resolve(undefined);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return undefined;
+  }
 }
