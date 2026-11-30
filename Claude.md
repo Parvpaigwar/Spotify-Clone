@@ -386,6 +386,30 @@ Anything that moves continuously (ride lane, lyrics, visualizers) runs in reques
 transform / opacity / clip-path. The player's timeupdate / video poll also run outside Angular (their listeners
 touch the DOM or signals directly), so they don't trigger app-wide change detection 4×/s.
 
+## Android lock screen / notification / headset buttons (2026-11-30)
+The Android WebView ignores `navigator.mediaSession` and Android may freeze a backgrounded app, so on the phone
+there was no lock-screen player, no notification, AirPods buttons did nothing and the next song often never loaded
+with the screen off. Fix = Marrow's OWN local Capacitor plugin `MarrowMedia` (no npm package), in
+`frontend/android/app/src/main/java/com/parvpaigwar/marrow/media/`: `NowPlaying.java` (one MediaSessionCompat:
+lock screen, quick-settings media controls, headset / AirPods / car buttons; MediaStyle notification with
+Previous / Play-Pause / Next, channel "Now playing"), `MediaPlaybackService.java` (foreground service type
+mediaPlayback while playing or paused; partial wake lock while playing + 60 s after a pause = the gap between songs;
+always calls startForeground first so a start can never crash; swiping the app away stops it),
+`MarrowMediaPlugin.java` (registered in `MainActivity`; covers downloaded natively with timeouts, scaled to 384 px;
+asks POST_NOTIFICATIONS once on Android 13+ at the first play; keeps the WebView renderer important). Manifest:
+FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK (Android 14), POST_NOTIFICATIONS, WAKE_LOCK + the service;
+`androidx.media:media` 1.7.0 (`variables.gradle` androidxMediaVersion). JS: `playback/media-session.service.ts` uses
+the plugin when `Capacitor.isPluginAvailable('MarrowMedia')` (Android app only), else the web API exactly as before
+(website, iOS). Shown from the first real play (not for the paused startup song), position every 5 s / after seeks,
+hidden after 10 min paused, on logout (`account.locked()`) and when the app closes. Buttons → the player bar's
+actions (toggle, `nextFromUser`, `backwardButton`, `seekTo`). No service names in the notification (title, artist,
+"Marrow"). Why not `@jofr/capacitor-media-session` (Capacitor 6 only) / `@capgo/capacitor-media-session` 7.3.0: no
+FOREGROUND_SERVICE_MEDIA_PLAYBACK (startForeground throws on Android 14 with targetSdk 35), the MediaSession is never
+released (stale sessions after a stop), a media button after the process died starts its service without
+startForeground (crash), cover downloads without timeouts. Untested until a phone build (no SDK on this Mac; CI
+`android-release.yml` compiles it): compile itself, lock screen / shade / AirPods, autoplay with the screen off.
+Not handled: audio focus (a phone call doesn't pause Marrow).
+
 ## Now Playing visualizer (2026-11-29)
 `now-playing/visualizer/*`, `core/audio-analysis.service.ts` (+ `audio-analysis-track.ts`, `audio-route.ts`),
 `src/visualizer.css`, `test/visualizer.mjs`. A "Visualizer" tab next to Lyrics / Queue, and a full-bleed hero on the
