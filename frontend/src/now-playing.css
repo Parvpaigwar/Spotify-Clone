@@ -1448,3 +1448,809 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   }
   .App__now-panel.is-expanded .App__song-menu i { width: 16px; color: var(--text-sub); text-align: center; }
 }
+
+/* ===== Progress bar: drag to seek (player-bar.component.ts) ===== */
+#progress-container {
+  touch-action: none; /* a horizontal drag on the bar never scrolls the page */
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+#progress-container::after {
+  /* taller invisible hit area (fingers): 28px tall, the visible bar stays 4px */
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+#progress-dot {
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+#progress-container.is-dragging #progress-bar,
+#progress-container:focus-visible #progress-bar {
+  background-color: var(--mood-accent, var(--green));
+}
+#progress-container.is-dragging #progress-dot {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.3);
+}
+#progress-container.is-dragging { cursor: grabbing; }
+#progress-container:focus-visible { outline: none; }
+#progress-container:focus-visible #progress-dot { opacity: 1; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35); }
+
+/* ===== Smooth open / close of Now Playing (core/view-transition.ts, View Transitions API) =====
+   The panel is one named layer: side panel ↔ song page (desktop) and mini video ↔ sheet (phone) morph in place;
+   when it appears or disappears (only one snapshot), it slides in / out. The rest of the page cross-fades. */
+.App__now-panel {
+  view-transition-name: now-panel;
+}
+::view-transition-group(now-panel) {
+  animation-duration: 0.38s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(now-panel),
+::view-transition-new(now-panel) {
+  animation-duration: 0.3s;
+  /* keep the content's aspect while the box morphs (no squashed text) */
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
+}
+::view-transition-new(now-panel):only-child {
+  animation: marrow-panel-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+::view-transition-old(now-panel):only-child {
+  animation: marrow-panel-out 0.24s cubic-bezier(0.4, 0, 1, 1) both;
+}
+@keyframes marrow-panel-in {
+  from { transform: translateX(32px); opacity: 0; }
+}
+@keyframes marrow-panel-out {
+  to { transform: translateX(32px); opacity: 0; }
+}
+@media (max-width: 768px) {
+  /* phone: the sheet rises from the player bar and drops back into it */
+  ::view-transition-group(now-panel) { animation-duration: 0.4s; }
+  @keyframes marrow-panel-in {
+    from { transform: translateY(100%); }
+  }
+  @keyframes marrow-panel-out {
+    to { transform: translateY(100%); }
+  }
+}
+
+/* ===== Phone: Now Playing is a full-screen PAGE (user decision 2026-11-30, "Full-screen Now Playing") =====
+   Still driven by ui.panelExpanded (so Back / Android back close it through the nav stack). It covers the top bar,
+   keeps the player bar under it, has its own header (⌄ · Now playing · tools) and an opaque mood-tinted
+   background, and slides up / down with the View Transition (core/view-transition.ts) — the old CSS `sheetUp`
+   animation is switched off where view transitions exist, so only one animation runs. */
+@media (max-width: 768px) {
+  @supports (view-transition-name: none) {
+    .App__now-panel.is-expanded { animation: none; }
+  }
+  .App__now-panel.is-expanded {
+    z-index: 60; /* above the top bar and the page; the player bar stays visible below (inset bottom) */
+    padding-left: 18px;
+    padding-right: 18px;
+    background:
+      radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--mood-accent, #8b5cf6) 26%, transparent) 0%, transparent 70%),
+      linear-gradient(180deg, #17121f 0%, #0c0a10 60%);
+    background-attachment: local, local;
+    box-shadow: none;
+  }
+  .App__now-panel.is-expanded .App__now-panel-header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 56px;
+    margin-left: -18px;
+    margin-right: -18px;
+    padding-left: 6px;
+    padding-right: 8px;
+    padding-bottom: 6px;
+    background: color-mix(in srgb, #120e18 82%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .App__now-panel.is-expanded .App__now-head-tools { display: contents; }
+  .App__now-panel.is-expanded .App__now-sizes,
+  .App__now-panel.is-expanded .App__now-collapse,
+  .App__now-panel.is-expanded .App__now-mini { display: none; }
+  /* ⌄ on the left, like every music app's Now Playing */
+  .App__now-panel.is-expanded .App__now-panel-close {
+    order: -1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border-radius: 50%;
+    font-size: 18px;
+    color: var(--text);
+    background: transparent;
+  }
+  .App__now-panel.is-expanded .App__now-panel-title {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-sub);
+  }
+  .App__now-panel.is-expanded .App__now-panel-title img { display: none; }
+  .App__now-panel.is-expanded .App__now-game,
+  .App__now-panel.is-expanded .App__now-viz-btn {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+  }
+  /* keep the page from scrolling the home page behind it */
+  body:has(.App__now-panel.is-expanded:not([hidden])) { overflow: hidden; }
+}
+/* The player bar is its own layer during the transition and never moves: on phones the full-screen page slides up
+   over it (the bar is hidden while the page is open) and slides down to show it again. */
+#playingBar {
+  view-transition-name: player-bar;
+}
+::view-transition-group(player-bar) {
+  animation: none;
+}
+::view-transition-old(player-bar),
+::view-transition-new(player-bar) {
+  animation: none;
+}
+/* Phone page header (user 2026-11-30): no separate bar and no "Now playing" text; ⌄ and the tools sit right on the
+   page's own background and scroll away with it. */
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__now-panel-header {
+    position: relative;
+    top: auto;
+    min-height: 48px;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-bottom: 0;
+    box-shadow: none;
+    padding-bottom: 0;
+  }
+  .App__now-panel.is-expanded .App__now-panel-title {
+    visibility: hidden; /* keeps ⌄ left and the tools right */
+  }
+}
+/* Phone page: lyrics are part of the page (user 2026-11-30, like the desktop song page), not a separate card.
+   They keep their own synced auto-scrolling area, faded at the edges so the lines melt into the background. */
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__lyrics,
+  .App__now-panel.is-expanded[data-tab] .App__lyrics {
+    margin: 8px 0 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+  .App__now-panel.is-expanded .App__lyrics-head {
+    padding: 0 0 10px;
+    font-size: 22px;
+    letter-spacing: 0;
+  }
+  .App__now-panel.is-expanded .App__lyrics-head img {
+    width: 32px;
+    height: 32px;
+  }
+  .App__now-panel.is-expanded #lyricsPuller {
+    display: none;
+  }
+  .App__now-panel.is-expanded .App__lyrics-body {
+    padding-left: 0;
+    padding-right: 0;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 7%, #000 85%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 7%, #000 85%, transparent 100%);
+  }
+  .App__now-panel.is-expanded .App__lyrics-body.is-loading,
+  .App__now-panel.is-expanded .App__lyrics-body.is-none {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .App__now-panel.is-expanded .App__lyrics-message {
+    align-items: flex-start;
+    flex-direction: row;
+    gap: 14px;
+    padding: 0;
+    text-align: left;
+  }
+  .App__now-panel.is-expanded .App__lyrics-art {
+    width: 64px;
+    height: 64px;
+    margin: 0;
+  }
+}
+
+/* ===== Phone Now Playing page v2 (user 2026-11-30, Spotify-style): one full-screen page with its own player.
+   ⌄ · "Playing from …" · ⋮ → big cover → title / artist + save / like → drag-to-seek → big controls → small tools,
+   then scroll: up next, lyrics, recommended, artist, queue. No boxes: sections are separated by space and headings.
+   The player bar is hidden while it is open (the page has the controls). */
+.App__np-player,
+.App__np-from,
+.App__np-more {
+  display: none;
+}
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded {
+    inset: 0;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--mood-accent, #8b5cf6) 34%, #120d18) 0%, #120d18 46%, #0b090e 100%);
+    background-attachment: local;
+  }
+  body:has(.App__now-panel.is-expanded:not([hidden])) #playingBar {
+    visibility: hidden;
+  }
+
+  /* header: ⌄ | Playing from … | ⋮ (right on the page, no bar) */
+  .App__now-panel.is-expanded .App__now-panel-header {
+    margin-left: -20px;
+    margin-right: -20px;
+    padding-left: 6px;
+    padding-right: 6px;
+    min-height: 56px;
+  }
+  .App__now-panel.is-expanded .App__now-panel-title,
+  .App__now-panel.is-expanded .App__now-game,
+  .App__now-panel.is-expanded .App__now-viz-btn {
+    display: none;
+  }
+  .App__now-panel.is-expanded .App__np-from {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.25;
+    text-align: center;
+  }
+  .App__np-from small { font-size: 11px; color: var(--text-sub); letter-spacing: 0.02em; }
+  .App__np-from b {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 13px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .App__now-panel.is-expanded .App__np-more {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text);
+    font-size: 18px;
+  }
+
+  /* big flat cover */
+  .App__now-panel.is-expanded .App__now-stage {
+    margin-top: 18px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .App__now-panel.is-expanded .App__now-stage::before,
+  .App__now-panel.is-expanded .App__now-stage::after,
+  .App__now-panel.is-expanded .App__now-stage-skeleton,
+  .App__now-panel.is-expanded .App__now-vinyl {
+    display: none;
+  }
+  .App__now-panel.is-expanded .App__now-art {
+    width: 100%;
+    margin: 0;
+  }
+  .App__now-panel.is-expanded .App__now-cover {
+    width: 100%;
+    aspect-ratio: 1;
+    height: auto;
+    object-fit: cover;
+    border-radius: 8px;
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.5);
+    transform: none;
+  }
+
+  /* the old song header and action row: replaced by the player block (the ⋯ menu stays, as a bottom sheet) */
+  .App__now-panel.is-expanded .App__now-panel-info { display: none; }
+  .App__now-panel.is-expanded .App__song-actions {
+    display: block;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  .App__now-panel.is-expanded .App__song-actions > :not(.App__song-menu-wrap),
+  .App__now-panel.is-expanded .App__song-dots {
+    display: none;
+  }
+  .App__now-panel.is-expanded .App__song-menu {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    z-index: 80;
+    width: auto;
+    padding: 10px 10px calc(14px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    background: #1b1622;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.6);
+    animation: marrow-menu-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .App__now-panel.is-expanded .App__song-menu button { min-height: 50px; font-size: 15px; }
+  @keyframes marrow-menu-up { from { transform: translateY(100%); } }
+
+  /* the player block */
+  .App__now-panel.is-expanded .App__np-player {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 26px;
+  }
+  .App__np-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .App__np-title > div {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .App__np-title b,
+  .App__np-title span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .App__np-title b { font-size: 22px; font-weight: 800; line-height: 1.25; }
+  .App__np-title span { font-size: 15px; color: var(--text-sub); }
+  .App__np-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-sub);
+    font-size: 22px;
+  }
+  .App__np-icon.is-on { color: var(--mood-accent, var(--green)); }
+
+  .App__seek { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+  .App__seek-track {
+    position: relative;
+    height: 20px;
+    touch-action: none;
+    cursor: pointer;
+  }
+  .App__seek-track::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 8px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.22);
+  }
+  .App__seek-fill {
+    position: absolute;
+    left: 0;
+    top: 8px;
+    height: 4px;
+    width: 0;
+    border-radius: 2px;
+    background: var(--text);
+  }
+  .App__seek-knob {
+    position: absolute;
+    top: 10px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--text);
+    transform: translate(-50%, -50%);
+    transition: transform 0.15s ease;
+    pointer-events: none;
+  }
+  .App__seek-track.is-dragging .App__seek-fill { background: var(--mood-accent, var(--green)); }
+  .App__seek-track.is-dragging .App__seek-knob { transform: translate(-50%, -50%) scale(1.35); }
+  .App__seek-track:focus-visible { outline: none; }
+  .App__seek-track:focus-visible .App__seek-knob { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.3); }
+  .App__seek-times {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-sub);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .App__np-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 4px;
+  }
+  .App__np-ctl {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border: 0;
+    background: transparent;
+    color: var(--text-sub);
+    font-size: 22px;
+  }
+  .App__np-ctl.is-on { color: var(--mood-accent, var(--green)); }
+  .App__np-ctl.is-on::after {
+    content: "";
+    position: absolute;
+    bottom: 4px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .App__np-skip { color: var(--text); font-size: 30px; }
+  .App__np-one {
+    position: absolute;
+    top: 8px;
+    right: 6px;
+    font-size: 9px;
+    font-weight: 800;
+  }
+  .App__np-play {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 68px;
+    height: 68px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--text);
+    color: #0b090e;
+    font-size: 26px;
+  }
+  .App__np-play .fa-play { margin-left: 4px; }
+  .App__np-play.is-loading::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    border-top-color: var(--mood-accent, var(--green));
+    border-right-color: var(--mood-accent, var(--green));
+    animation: marrow-spin 0.8s linear infinite;
+  }
+  .App__np-tools {
+    display: flex;
+    align-items: center;
+    margin: 2px -10px 0;
+  }
+  .App__np-tools .App__np-icon { font-size: 19px; }
+  .App__np-gap { flex: 1; }
+
+  /* everything below: one page, no boxes */
+  .App__now-panel.is-expanded .ytm-upnext {
+    margin: 30px 0 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .App__now-panel.is-expanded .ytm-upnext-head > span,
+  .App__now-panel.is-expanded .App__lyrics-head span,
+  .App__now-panel.is-expanded .App__song-section h3 {
+    font-size: 20px;
+    font-weight: 800;
+  }
+  .App__now-panel.is-expanded .App__lyrics-head img { display: none; }
+  .App__now-panel.is-expanded .App__lyrics,
+  .App__now-panel.is-expanded[data-tab] .App__lyrics {
+    margin-top: 30px;
+  }
+  .App__now-panel.is-expanded .App__queue,
+  .App__now-panel.is-expanded[data-tab] .App__queue {
+    margin-top: 30px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .ytm-upnext-head { padding: 0 0 8px; }
+  .App__now-panel.is-expanded .ytm-upnext ol { margin: 0; padding: 0; }
+  .App__now-panel.is-expanded .ytm-upnext-item { padding-left: 0; padding-right: 0; }
+}
+
+/* ===== Phone: the player bar is part of the screen, not a black box (user 2026-11-30) =====
+   The page now runs under the bar (it scrolls behind it, the last rows stay reachable thanks to the padding), and
+   the bar's own background fades from transparent at its top edge to the page's dark tone: no border, no blur. */
+@media (max-width: 768px) {
+  main.App__main-view.is-phone { /* (beats mobile-home.css's 12px bottom padding, which loads later) */
+    margin-bottom: calc(-1 * var(--player-bar-height, 121px));
+    padding-bottom: calc(var(--player-bar-height, 121px) + 12px);
+    scroll-padding-bottom: var(--player-bar-height, 121px);
+  }
+  .App__now-playing-bar {
+    border-top: 0;
+    background:
+      linear-gradient(180deg, rgba(11, 9, 14, 0) 0, rgba(11, 9, 14, 0.82) 30px, #0b090e 58%);
+    box-shadow: none;
+  }
+}
+
+/* ===== Phone Now Playing page v3 (user 2026-11-30): cover-coloured background, sticky see-through header,
+   lyrics "Show more", lists aligned to the page gutter ===== */
+@property --np-color {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3a2a55;
+}
+@media (max-width: 768px) {
+  /* each song tints the page with its cover's colour (NowPanelComponent → core/cover-color.ts); fades between songs */
+  .App__now-panel.is-expanded {
+    transition: --np-color 0.8s ease;
+    background:
+      linear-gradient(180deg, var(--np-color) 0%, color-mix(in srgb, var(--np-color) 55%, #0b090e) 34%, #0b090e 72%);
+    background-attachment: local;
+  }
+  /* header stays at the top while scrolling, buttons floating on a soft fade (no box, no line) */
+  .App__now-panel.is-expanded .App__now-panel-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin-top: calc(-1 * max(12px, env(safe-area-inset-top)));
+    padding-top: max(6px, env(safe-area-inset-top));
+    background: linear-gradient(180deg, color-mix(in srgb, var(--np-color) 70%, #0b090e) 0%, color-mix(in srgb, var(--np-color) 35%, transparent) 70%, transparent 100%);
+  }
+  .App__now-panel.is-expanded .App__now-panel-close,
+  .App__now-panel.is-expanded .App__np-more {
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+  }
+  .App__now-panel.is-expanded .App__np-from {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  /* lyrics: synced box by default, "…Show more" opens every line in the page, "Show less" folds it back */
+  .App__now-panel.is-expanded .App__lyrics-body:not(.is-loading):not(.is-none) ~ .App__lyrics-more {
+    display: inline-block;
+    align-self: flex-start;
+    margin-top: 10px;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text);
+    font-weight: 700;
+    font-size: 13px;
+  }
+  .App__now-panel.is-expanded.is-lyrics-open .App__lyrics,
+  .App__now-panel.is-expanded.is-lyrics-open[data-tab] .App__lyrics {
+    height: auto;
+    min-height: 0;
+  }
+  .App__now-panel.is-expanded.is-lyrics-open .App__lyrics-body {
+    flex: none;
+    max-height: none;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  /* song lists (Recommended, Popular tracks …): rows start on the page gutter, in line with the heading;
+     a narrow number column only when there is a number */
+  .App__now-panel.is-expanded .App__song-track {
+    grid-template-columns: 22px 44px minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 6px 0;
+  }
+  .App__now-panel.is-expanded .App__song-track-num { justify-items: start; place-items: center start; }
+  .App__now-panel.is-expanded .App__song-track:not(:has(.App__song-track-num > span)) {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+  }
+  .App__now-panel.is-expanded .App__song-track-num:not(:has(> span)) { display: none; }
+  .App__now-panel.is-expanded .App__song-track img { width: 44px; height: 44px; }
+}
+
+/* Phone page (user 2026-11-30): the sticky header is FULLY transparent, just the icons + text (a text-shadow
+   keeps them readable over the covers scrolling under). */
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__now-panel-header {
+    background: none;
+    box-shadow: none;
+  }
+  .App__now-panel.is-expanded .App__now-panel-close,
+  .App__now-panel.is-expanded .App__np-more {
+    filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.8));
+  }
+  .App__now-panel.is-expanded .App__np-from {
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  }
+
+  /* one rhythm for every section of the page: 28px between sections, 14px heading → content (= phone home) */
+  .App__now-panel.is-expanded .ytm-upnext,
+  .App__now-panel.is-expanded .App__lyrics,
+  .App__now-panel.is-expanded[data-tab] .App__lyrics,
+  .App__now-panel.is-expanded .App__song-section,
+  .App__now-panel.is-expanded .App__queue,
+  .App__now-panel.is-expanded[data-tab] .App__queue {
+    margin-top: 28px;
+  }
+  .App__now-panel.is-expanded .ytm-upnext-head,
+  .App__now-panel.is-expanded .App__lyrics-head,
+  .App__now-panel.is-expanded .App__song-section h3,
+  .App__now-panel.is-expanded .App__queue-head {
+    margin: 0 0 14px;
+    padding: 0;
+  }
+
+  /* Queue: heading, labels and rows on the page gutter; "Now playing" and "Next" covers in one line
+     (bars and drag grip share the same narrow first slot) */
+  .App__now-panel.is-expanded .App__queue-body,
+  .App__now-panel.is-expanded .App__queue-list {
+    margin: 0;
+    padding: 0;
+  }
+  .App__now-panel.is-expanded .App__queue-label {
+    margin: 14px 0 8px;
+    padding: 0;
+  }
+  .App__now-panel.is-expanded .App__queue-row {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 10px;
+    padding: 6px 0;
+  }
+  .App__now-panel.is-expanded .App__queue-row.is-now {
+    grid-template-columns: 18px 44px minmax(0, 1fr);
+  }
+  .App__now-panel.is-expanded .App__queue-bars,
+  .App__now-panel.is-expanded .App__queue-grip {
+    width: 18px;
+    margin: 0;
+    padding: 0;
+    justify-self: start;
+  }
+  .App__now-panel.is-expanded .App__queue-play {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 0;
+  }
+  .App__now-panel.is-expanded .App__queue-row img {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    margin: 0;
+  }
+}
+/* Phone page repeat: "one" = the same "1" badge as the player bar (off grey · all green + dot · one green + 1 + dot) */
+@media (max-width: 768px) {
+  .App__np-one {
+    top: 6px;
+    right: 4px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 2px;
+    border-radius: 7px;
+    background: var(--mood-accent, var(--green));
+    color: #0d0714;
+    font-size: 9px;
+    font-weight: 900;
+    line-height: 14px;
+    text-align: center;
+  }
+}
+
+/* ===== Phone player bar: bigger and calmer (user 2026-11-30, "this section is so small, make it big") =====
+   56px cover, 17 / 14px text, a 54px play button, 24px icons on 44px tap targets, more air between the rows, a
+   thicker progress bar. Only the top edge fades into the page; the lower ~70% is solid so text never sits on
+   busy content. (The main view's bottom padding follows --player-bar-height, measured by the bar itself.) */
+@media (max-width: 768px) {
+  .App__now-playing-bar {
+    background: linear-gradient(180deg, rgba(11, 9, 14, 0) 0, rgba(11, 9, 14, 0.9) 22px, #0b090e 30%);
+  }
+  .App__now-playing-bar .function {
+    gap: 10px;
+    padding: 14px 16px 12px;
+  }
+  .function .music { gap: 12px; }
+  .function .music img {
+    width: 56px;
+    height: 56px;
+    border-radius: 6px;
+  }
+  .function .music .name { font-size: 17px; font-weight: 700; line-height: 1.3; }
+  .function .music .artist { font-size: 14px; line-height: 1.35; }
+  .function .music .likeButton { width: 44px; height: 44px; font-size: 22px; }
+  .App__now-playing-bar .upper {
+    justify-content: space-between;
+    gap: 0;
+    padding: 0 6px;
+  }
+  .App__now-playing-bar .upper button {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+  }
+  .App__now-playing-bar .upper .backwardButton,
+  .App__now-playing-bar .upper .forwardButton { font-size: 26px; }
+  .App__now-playing-bar .upper .pauseButton {
+    width: 54px;
+    height: 54px;
+    font-size: 22px;
+  }
+  .App__now-playing-bar #song-info { gap: 10px; }
+  .App__now-playing-bar #current-time,
+  .App__now-playing-bar #song-duration { font-size: 12px; min-width: 36px; }
+  .App__now-playing-bar #progress-container { height: 16px; }
+  .App__now-playing-bar #progress-container::before,
+  .App__now-playing-bar #progress-bar { top: 6px; height: 4px; }
+  .App__now-playing-bar #progress-dot { width: 14px; height: 14px; }
+}
+
+/* ===== Phone page: no lyrics / loading / error message → a compact row, not a tall empty box (user 2026-11-30) ===== */
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__lyrics:has(.App__lyrics-message),
+  .App__now-panel.is-expanded[data-tab] .App__lyrics:has(.App__lyrics-message) {
+    height: auto;
+    min-height: 0;
+  }
+  .App__now-panel.is-expanded .App__lyrics-body:has(.App__lyrics-message) {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+  .App__now-panel.is-expanded .App__lyrics-body:has(.App__lyrics-message) ~ .App__lyrics-more { display: none; }
+  .App__now-panel.is-expanded .App__lyrics-message {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 14px;
+    row-gap: 2px;
+    align-items: center;
+    padding: 4px 0;
+    text-align: left;
+  }
+  .App__now-panel.is-expanded .App__lyrics-art {
+    grid-row: 1 / span 2;
+    width: 56px;
+    height: 56px;
+    margin: 0;
+  }
+  .App__now-panel.is-expanded .App__lyrics-title { grid-column: 2; align-self: end; margin: 0; font-size: 15px; }
+  .App__now-panel.is-expanded .App__lyrics-text { grid-column: 2; align-self: start; margin: 0; font-size: 13px; }
+}
+@media (max-width: 768px) {
+  /* the synced-lyrics padding (keeps the active line centred) isn't needed around a message */
+  .App__now-panel.is-expanded .App__lyrics-body:has(.App__lyrics-message) {
+    padding-top: 0;
+    padding-bottom: 0;
+    min-height: 0;
+  }
+}

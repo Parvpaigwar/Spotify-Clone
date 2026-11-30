@@ -11,6 +11,7 @@ import { PlayerService } from './player.service';
 import { PlaySongService } from './play-song.service';
 import { MediaSessionService } from './media-session.service';
 import { PlaybackModeService } from './playback-mode.service';
+import { SessionHistoryService } from './session-history.service';
 
 @Injectable({ providedIn: 'root' })
 export class NavigationService {
@@ -24,7 +25,8 @@ export class NavigationService {
   private readonly player = inject(PlayerService);
   private readonly songs = inject(PlaySongService);
   private readonly mediaSession = inject(MediaSessionService);
-  private readonly modes = inject(PlaybackModeService); // created at startup: applies the saved shuffle / repeat
+  private readonly modes = inject(PlaybackModeService);
+  private readonly session = inject(SessionHistoryService); // created at startup: applies the saved shuffle / repeat
 
   private initialized = false;
 
@@ -37,6 +39,12 @@ export class NavigationService {
   forwardButton = () => {
     const hidden = document.visibilityState === 'hidden';
     const songs = hidden ? this.storage.getSongsFromLS() : null;
+    // After going back with Previous: first the songs we had already played after this one (SessionHistoryService)
+    const ahead = this.session.forward(hidden ? (id) => this.library.playsInBackground(id, songs) : undefined);
+    if (ahead !== undefined) {
+      this.songs.playSong(ahead, { fromHistory: true });
+      return;
+    }
     const queued = this.queue.nextInQueue(hidden ? (id) => this.library.playsInBackground(id, songs) : undefined, {
       loop: this.ui.repeat() === 'all', // repeat all: the context queue starts again (PlayQueueService)
     });
@@ -48,22 +56,42 @@ export class NavigationService {
     if (next !== undefined) this.songs.playSong(next);
   };
 
-  // Previous = the song before the current one in the play history.
-  // Page hidden: a YouTube song can't start, so go back to the most recent song that plays through <audio>.
+  // Previous (Spotify-style): more than 3 s into the song → back to its start; otherwise the song played before this
+  // one in this session (SessionHistoryService: real play order, so pressing it again keeps going back instead of
+  // bouncing between two songs). Page hidden (web mode): songs that can't start hidden are stepped over.
   backwardButton = () => {
-    const history = this.storage.getPlaysongData();
-    const current = history.length - 1;
-    let previous = current < 1 ? current : current - 1;
-    if (document.visibilityState === 'hidden') {
-      const songs = this.storage.getSongsFromLS();
-      while (previous >= 0 && !this.library.playsInBackground(history[previous], songs)) previous--;
-      if (previous < 0) return; // nothing we can play with the screen off
+    const { time } = this.player.getPlaybackTime();
+    if (time > 3) {
+      this.player.seekTo(0);
+      return;
     }
-    this.songs.playSong(history[previous]);
+    const hidden = document.visibilityState === 'hidden';
+    const songs = hidden ? this.storage.getSongsFromLS() : null;
+    const previous = this.session.back(hidden ? (id) => this.library.playsInBackground(id, songs) : undefined);
+    if (previous !== undefined) this.songs.playSong(previous, { fromHistory: true });
+    else if (time > 0) this.player.seekTo(0); // the first song of the session: just restart it
   };
 
   // Play/pause for whichever player is active. The icon follows onPlayStateChange (init → UiStateService.isPlaying).
-  pauseButton = () => this.player.toggle();
+  // While a song is still being found (spinning ring): Pause cancels that lookup, so it can't start playing later.
+  // After such a cancel the player doesn't hold the current song (in web mode it may still hold the previous video):
+  // Play starts the current song from scratch. Songs that hung or failed to load are restarted by
+  // PlayerService.toggle (audioStuck → reloadCurrent), which the lock-screen / headset buttons use too.
+  pauseButton = () => {
+    if (this.ui.isLoading()) {
+      this.songs.cancelPending();
+      this.player.stop();
+      this.player.markLoading(false);
+      return;
+    }
+    const history = this.storage.getPlaysongData();
+    const current = history[history.length - 1];
+    if (current !== undefined && !this.songs.holds(current)) {
+      this.songs.playSong(current);
+      return;
+    }
+    this.player.toggle();
+  };
 
   // The song playing right now (last entry of the play history), for the taste tracker
   currentSong = () => {
@@ -81,6 +109,8 @@ export class NavigationService {
       this.upNext.noteSkip(this.currentSong()); // steer the rest of this session away from it (UpNextService)
     }
 
+    // Next while repeating one song: like Spotify, repeat drops to "all" and the next song plays
+    if (this.ui.repeat() === 'one') this.modes.setRepeat('all');
     this.forwardButton();
   };
 
@@ -90,6 +120,7 @@ export class NavigationService {
     this.initialized = true;
 
     // Play/pause icon follows the real player state (audio or YouTube)
+    this.player.onLoading((loading) => this.ui.isLoading.set(loading));
     this.player.onPlayStateChange((isPlaying) => {
       this.ui.isPlaying.set(isPlaying);
       this.document.body.classList.toggle('is-playing', isPlaying); // the skull logo nods along

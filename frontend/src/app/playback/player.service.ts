@@ -12,11 +12,17 @@ import { StorageService } from '../core/storage.service';
 import { UiStateService } from '../core/ui-state.service';
 import { ToastService } from '../ui/toast.service';
 import { audioRoute, prepareCrossOrigin } from '../core/audio-route';
+import { smoothly } from '../core/view-transition';
 
 type Listener = (value?: any) => void;
 
 const MAX_ERRORS = 3;
 const RESUME_KEY = 'resumeLS';
+// Autoplay watchdog: a song that was told to play but hasn't started after this long counts as failed (fresh link
+// once, then the next song). Seen on phones: the link request or the stream hangs and the bar sits at 0:00 forever.
+const START_TIMEOUT = 15_000;
+// Play pressed while the next song's link has been loading for longer than this: start that song again.
+const STALE_LOOKUP = 4_000;
 
 @Injectable({ providedIn: 'root' })
 export class PlayerService {
@@ -41,9 +47,18 @@ export class PlayerService {
     ended: new Set(),
     loading: new Set(),
   };
+  private loadingTimer: any = null;
   private emit(type: 'time' | 'state' | 'ended' | 'loading', value?: any) {
+    if (type === 'loading') {
+      // never spin forever (a stalled network, a lookup that never answers)
+      clearTimeout(this.loadingTimer);
+      if (value) this.loadingTimer = setTimeout(() => this.emit('loading', false), 20000);
+    }
     this.listeners[type].forEach((cb) => cb(value));
   }
+
+  /** A song was picked to play: show the loading ring right away, before its link / video is even known. */
+  markLoading = (loading: boolean) => this.emit('loading', loading);
 
   onTimeUpdate = (cb: (t: { current: number; duration: number }) => void) => this.listeners.time.add(cb); // cb({ current, duration })
   onPlayStateChange = (cb: (isPlaying: boolean) => void) => this.listeners.state.add(cb); // cb(isPlaying)
@@ -56,7 +71,11 @@ export class PlayerService {
   // but stop after 3 broken songs in a row instead of skipping forever.
   private audioErrors = 0;
   private audioAutoplay = false;
-  private audioFallback: (() => any) | null = null; // playAudio's { fallback }: tried once instead of skipping; returning false = skip anyway
+  private audioFallback: ((reason?: 'error' | 'timeout') => any) | null = null; // playAudio's { fallback }: tried once instead of skipping; returning false = skip anyway
+  private audioStarted = false; // the current track fired 'playing' at least once
+  private startTimer: any = null;
+  private lookupSince = 0; // > 0 while PlaySongService looks up the current song's audio link (markLookup)
+  private reloadCurrent: ((info: { broken: boolean }) => void) | null = null; // PlaySongService: start the current song again
 
   private audioEl: HTMLAudioElement | null = null;
   /** The <audio id="audioPlayer"> in the player bar (exists after the first render). Listeners are attached once. */
@@ -83,30 +102,89 @@ export class PlayerService {
       audio.addEventListener('loadedmetadata', emitAudioTime);
     });
     audio.addEventListener('play', () => isAudio() && this.emit('state', true));
-    audio.addEventListener('pause', () => isAudio() && this.emit('state', false));
+    audio.addEventListener('pause', () => {
+      if (!isAudio()) return;
+      this.emit('loading', false);
+      this.emit('state', false);
+    });
     audio.addEventListener('ended', () => isAudio() && this.emit('ended'));
     audio.addEventListener('playing', () => {
       this.audioErrors = 0;
+      this.audioStarted = true;
+      clearTimeout(this.startTimer);
       this.emit('loading', false);
     });
     audio.addEventListener('waiting', () => this.emit('loading', true));
     audio.addEventListener('canplay', () => this.emit('loading', false));
     audio.addEventListener('error', () => {
-      this.emit('loading', false);
-      if (!isAudio() || !this.audioAutoplay) return; // the startup song (not playing yet) just stays in the bar
-      const fallback = this.audioFallback;
-      this.audioFallback = null;
-      if (fallback && fallback() !== false) return;
-      this.audioErrors += 1;
-      console.warn(`Song failed to load (${this.audioErrors}/${MAX_ERRORS}):`, audio.currentSrc || audio.src);
-      this.emit('state', false);
-      if (this.audioErrors >= MAX_ERRORS) {
-        this.audioErrors = 0;
-        this.toast.showToast('error');
-        return;
-      }
-      this.emit('ended', { error: true });
+      if (!audio.hasAttribute('src')) return; // src removed on purpose (link lookup), not a broken song ('' = broken)
+      this.audioFailed();
     });
+  }
+
+  // The current <audio> song can't play (load error, or the start watchdog fired): its fallback once (e.g. a fresh
+  // link), else skip like "ended" does, but stop after 3 broken songs in a row instead of skipping forever.
+  private audioFailed(reason: 'error' | 'timeout' = 'error') {
+    const audio = this.audio;
+    clearTimeout(this.startTimer);
+    this.emit('loading', false);
+    if (this.engine !== 'audio' || !this.audioAutoplay) return; // the startup song (not playing yet) just stays in the bar
+    const fallback = this.audioFallback;
+    this.audioFallback = null;
+    if (fallback && fallback(reason) !== false) return;
+    this.audioErrors += 1;
+    console.warn(`Song failed to load (${this.audioErrors}/${MAX_ERRORS}):`, audio.currentSrc || audio.src);
+    this.emit('state', false);
+    if (this.audioErrors >= MAX_ERRORS) {
+      this.audioErrors = 0;
+      this.toast.showToast('error');
+      return;
+    }
+    this.emit('ended', { error: true });
+  }
+
+  // Autoplay watchdog (see START_TIMEOUT). Buffering with data (readyState ≥ 3) is left alone.
+  private armStartWatchdog() {
+    clearTimeout(this.startTimer);
+    const token = this.playToken;
+    this.startTimer = setTimeout(() => {
+      const audio = this.audio;
+      if (token !== this.playToken || this.engine !== 'audio' || this.audioStarted || audio.paused) return;
+      if (audio.readyState >= 3) return;
+      console.warn('Song did not start in time:', audio.currentSrc || audio.src);
+      this.audioFailed('timeout');
+    }, START_TIMEOUT);
+  }
+
+  /** PlaySongService: how to start the current song again (used when Play is pressed on a song that never loaded). */
+  setReloadCurrent = (fn: (info: { broken: boolean }) => void) => (this.reloadCurrent = fn);
+
+  /** PlaySongService is looking up the next song's audio link: silence the old song so Play can't restart it. */
+  markLookup = () => {
+    this.playToken++;
+    clearTimeout(this.startTimer);
+    this.lookupSince = Date.now();
+    this.ytWanted = false;
+    this.pendingYouTube = null;
+    this.stopYouTube();
+    this.engine = 'audio';
+    this.setPanelMode('audio');
+    const audio = this.audio;
+    audio.pause();
+    audio.removeAttribute('src'); // the finished song must not restart from Play
+    audio.load();
+    this.audioStarted = false;
+    this.emit('state', false);
+    this.emit('time', { current: 0, duration: 0 });
+    this.emit('loading', true);
+  };
+
+  /** The current <audio> song never got going: no source, a load error, nothing loaded, or a link lookup that hangs. */
+  private audioStuck(): boolean {
+    const audio = this.audio;
+    if (this.lookupSince) return Date.now() - this.lookupSince > STALE_LOOKUP;
+    if (!audio.hasAttribute('src') || audio.error) return true;
+    return !this.audioStarted && audio.readyState === 0 && audio.currentTime === 0;
   }
 
   // Warms the next song (never played; the real playback stays on #audioPlayer). For YouTube Music songs this
@@ -165,16 +243,24 @@ export class PlayerService {
                 if (this.engine !== 'youtube') return;
                 if (e.data === YT.PlayerState.PLAYING) {
                   if (this.document.visibilityState === 'hidden') return this.pauseHiddenYouTube(); // never plays hidden
+                  this.emit('loading', false);
                   this.emit('state', true);
                 }
-                if (e.data === YT.PlayerState.PAUSED) this.emit('state', false);
+                if (e.data === YT.PlayerState.PAUSED) {
+                  this.emit('loading', false);
+                  this.emit('state', false);
+                }
                 if (e.data === YT.PlayerState.ENDED) {
                   this.emit('state', false);
                   this.emit('ended');
                 }
               },
               // e.g. the video owner blocked embedding → play the preview instead
-              onError: () => this.engine === 'youtube' && this.youtubeFallback?.(),
+              onError: () => {
+                if (this.engine !== 'youtube') return;
+                this.emit('loading', false);
+                this.youtubeFallback?.();
+              },
             },
           });
         })
@@ -267,9 +353,12 @@ export class PlayerService {
   }
 
   // ---------- public API ----------
-  playAudio = (url: string, { autoplay = true, fallback = null as (() => any) | null } = {}) => {
+  playAudio = (url: string, { autoplay = true, fallback = null as ((reason?: 'error' | 'timeout') => any) | null } = {}) => {
     const audio = this.audio;
     this.playToken++;
+    this.lookupSince = 0;
+    this.audioStarted = false;
+    clearTimeout(this.startTimer);
     this.audioFallback = fallback;
     this.audioAutoplay = autoplay;
     this.ytWanted = false;
@@ -291,11 +380,14 @@ export class PlayerService {
     audio.src = url;
     audio.volume = this.volume;
     audio.load();
+    if (!autoplay) this.emit('loading', false); // a lookup (markLookup) may have shown the spinner
     if (autoplay) {
       this.emit('loading', true);
+      this.armStartWatchdog();
       audio.play().catch((error) => {
         // Browsers block autoplay until the user interacts with the page
         if (error.name !== 'AbortError') console.warn('Playback was blocked:', error.message);
+        if (error.name === 'NotAllowedError') clearTimeout(this.startTimer); // blocked ≠ broken: Play will start it
         this.emit('loading', false);
       });
     }
@@ -303,10 +395,13 @@ export class PlayerService {
 
   playYouTube = async (videoId: string, { fallback = undefined as (() => any) | undefined, start = 0 } = {}) => {
     const token = ++this.playToken;
+    this.lookupSince = 0;
+    clearTimeout(this.startTimer);
     this.audio.pause();
     this.engine = 'youtube';
     this.youtubeFallback = fallback;
     this.setPanelMode('youtube');
+    this.emit('loading', true);
     this.panelClosedByUser = false;
     this.ui.panelHidden.set(false); // YouTube's rule: the video must be visible while it plays
     this.emit('time', { current: 0, duration: 0 });
@@ -320,6 +415,17 @@ export class PlayerService {
       if ((this.document.visibilityState as DocumentVisibilityState) === 'hidden') return this.deferYouTube(videoId, fallback, start);
       yt.setVolume(this.volume * 100);
       yt.loadVideoById({ videoId, startSeconds: start });
+      // Watchdog: the video never started (still unstarted / cued, e.g. a phone that refused to start it) → the
+      // song's fallback (preview) instead of a bar stuck at 0:00. Buffering (3) and paused (2) are left alone.
+      this.startTimer = setTimeout(() => {
+        if (token !== this.playToken || this.engine !== 'youtube' || !this.ytWanted) return;
+        if (this.document.visibilityState === 'hidden') return;
+        const state = yt.getPlayerState?.();
+        if ((state === -1 || state === 5) && !(yt.getCurrentTime?.() > 0)) {
+          console.warn('Video did not start in time:', videoId);
+          fallback?.();
+        }
+      }, START_TIMEOUT);
       clearInterval(this.pollTimer);
       this.pollTimer = this.zone.runOutsideAngular(() => setInterval(() => {
         if (this.engine === 'youtube') {
@@ -335,6 +441,8 @@ export class PlayerService {
   // Stop everything (used while looking up a song)
   stop = () => {
     this.playToken++;
+    this.lookupSince = 0;
+    clearTimeout(this.startTimer);
     this.ytWanted = false;
     this.pendingYouTube = null;
     this.audio.pause();
@@ -349,6 +457,10 @@ export class PlayerService {
       this.resumeYouTube(); // back from a hidden page: pick up where it stopped
       return;
     }
+    if (this.engine === 'youtube' && !this.ytPlayer && this.reloadCurrent) {
+      this.reloadCurrent({ broken: false }); // the video player never loaded: look the song up again
+      return;
+    }
     if (this.engine === 'youtube' && this.ytPlayer) {
       if (this.ytPlayer.getPlayerState() === (window as any).YT.PlayerState.PLAYING) {
         this.ytWanted = false;
@@ -361,7 +473,14 @@ export class PlayerService {
       }
       return;
     }
-    if (!audio.src) return;
+    if (audio.paused && this.reloadCurrent && this.audioStuck()) {
+      // Pressed Play on a song whose audio never arrived (link hung, load failed, nothing loaded): start it again
+      // with a fresh link, instead of a Play button that does nothing at 0:00
+      this.audioErrors = 0;
+      this.reloadCurrent({ broken: !!audio.error }); // a link that errored is replaced; a hung lookup just retries
+      return;
+    }
+    if (!audio.hasAttribute('src')) return;
     if (audio.paused) {
       this.audioAutoplay = true; // the startup song: from now on a load error skips like any other
       audio.play().catch(() => {});
@@ -463,7 +582,11 @@ export class PlayerService {
 
   // Phones: the panel is a full-screen sheet when "is-expanded"; collapsed, a YouTube song keeps a small floating
   // video (it must stay visible) and other songs show nothing. Closing pauses only a YouTube song.
-  closeNowPanel = () => {
+  // Both animate (core/view-transition.ts): the sheet slides, the side panel morphs.
+  closeNowPanel = () => smoothly(this.injector, this.closeNowPanelNow);
+  openNowPanel = () => smoothly(this.injector, this.openNowPanelNow);
+
+  private closeNowPanelNow = () => {
     if (this.isPhone() && this.ui.panelExpanded()) {
       this.ui.panelExpanded.set(false); // back to the small view; nothing pauses
       this.afterPanelRender(() => {
@@ -481,7 +604,7 @@ export class PlayerService {
     this.ui.panelHidden.set(true);
   };
 
-  openNowPanel = () => {
+  private openNowPanelNow = () => {
     this.panelClosedByUser = false;
     this.ui.panelHidden.set(false);
     if (this.isPhone()) this.ui.panelExpanded.set(true);

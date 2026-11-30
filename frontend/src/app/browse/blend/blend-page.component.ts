@@ -10,14 +10,14 @@ import { ShareService } from '../share/share.service';
 import { totalTime } from '../playlist-page/playlist-page.component';
 import { BlendData, BlendInvite, BlendMember, BlendService, initialOf, memberColor } from './blend.service';
 import { drawStory, storyBlob } from './blend-story';
+import { NavStackService } from '../../core/nav-stack.service';
 
 const time = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
 
 // Bone Blend page (view kinds 'blend' = a Blend you're in, id = Blend id; 'blend-invite' = an invite link, id = the
 // invite token). Same layout and looks as a playlist page (pl-hero, pl-actions, song rows); each song shows whose
 // taste it came from (member pictures / initials), the hero shows the taste match, and the ⋯ menu has Invite /
-// Story / Members / Rename / Leave. Overlays for a future back-button stack: `menuOpen` + `closeMenus()`,
-// `storyOpen` + `closeStory()`, `membersOpen` + `closeMembers()`.
+// Story / Members / Rename / Leave. The ⋯ menu, the members sheet and the story are NavStack overlays (Back closes them).
 @Component({
   selector: 'section[app-blend-page]',
   host: { class: 'bb-page pl-page', '(document:keydown.escape)': 'closeStory(); closeMembers()' },
@@ -79,6 +79,10 @@ export class BlendPageComponent {
   private token = 0;
 
   constructor() {
+    const nav = inject(NavStackService);
+    nav.overlay('menu', () => this.menuOpen(), () => this.closeMenus());
+    nav.overlay('blend-members', () => this.membersOpen(), () => this.closeMembers());
+    nav.overlay('blend-story', () => this.storyOpen(), () => this.closeStory());
     effect(() => {
       const v = this.view();
       untracked(() => this.load(v));

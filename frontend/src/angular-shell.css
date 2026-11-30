@@ -17,12 +17,17 @@
 @import "./mobile-home.css";
 /* Home visuals, phone + desktop: cover flow, bone chart, song cloud, graveyard, song menu (browse/home-viz/*) */
 @import "./home-viz.css";
+/* Admin overview page (browse/admin-page.component.ts), staff only */
+@import "./admin.css";
 /* Bone Beats: the rhythm game page + its Home tile + the Now Playing button (games/bone-beats/*) */
 @import "./bone-beats.css";
 /* Profile page (avatar → account, Your style, settings), logo = Home, phone search bar, chips blend (shell/, browse/ytm-view) */
 @import "./profile.css";
 /* Log in / Sign up screen (shell/auth-screen.component.ts) */
 @import "./auth.css";
+/* Search page: recent searches, suggestions, results (browse/search-page.component.ts) */
+@import "./search-page.css";
+@import "./touch.css";
 /* Share links + Bone Blend (browse/share, browse/blend) */
 @import "./blend.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:

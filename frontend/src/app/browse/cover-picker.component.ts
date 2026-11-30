@@ -1,5 +1,6 @@
 import { Component, ElementRef, OnDestroy, OnInit, inject, input, model, output, signal } from '@angular/core';
 import { SKULLS, coverClassFor, imageFileToCover, randomSkull } from '../core/skulls';
+import { NavStackService } from '../core/nav-stack.service';
 
 // Playlist cover picker (Marrow's own dialog, no browser dialogs): upload a picture (cropped to a 400×400 JPEG in
 // the browser, core/skulls.ts imageFileToCover) or pick one of the skulls, or roll a random skull. Previews the
@@ -65,6 +66,8 @@ export class CoverPickerComponent implements OnInit, OnDestroy {
   protected readonly busy = signal(false);
   protected readonly status = signal('');
   protected readonly failed = signal(false);
+  // A dialog that exists only while open: Back = Cancel
+  private readonly navDialog = inject(NavStackService).overlay('dialog', () => true, () => this.cancel.emit());
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   ngOnInit(): void {

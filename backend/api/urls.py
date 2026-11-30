@@ -5,7 +5,7 @@
 from django.http import JsonResponse
 from django.urls import path
 
-from .views import auth, catalog, imports, library, lyrics, social, stream
+from .views import admin, auth, catalog, imports, library, lyrics, social, stream
 
 
 def health(request):
@@ -15,6 +15,7 @@ def health(request):
 urlpatterns = [
     path("health", health),
     path("config", auth.config),
+    path("admin/stats", admin.stats),
     path("auth/signup", auth.signup),
     path("auth/login", auth.login),
     path("auth/logout", auth.logout),
@@ -25,12 +26,15 @@ urlpatterns = [
     path("auth/verify/resend", auth.verify_resend),
     path("auth/verify-code", auth.verify_code),
     path("me/preferences", social.preferences),
+    path("me/taste", social.taste),
     path("import/spotify/parse", imports.spotify_parse),
     path("import/spotify/link", imports.spotify_link),
     path("library/import", imports.library_import),
     path("search", catalog.search),
     path("search/suggestions", catalog.suggestions),
     path("search/history", catalog.search_history),
+    path("search/recent", catalog.search_recent),
+    path("search/recent/<str:kind>/<path:item_id>", catalog.search_recent_item),
     path("home", catalog.home),
     path("browse/<str:browse_id>", catalog.browse),
     path("albums/<str:browse_id>", catalog.album),

@@ -154,7 +154,8 @@ export class MixesService {
     if (id === 'liked') songs = this.liked();
     else if (id === 'episodes') songs = await this.episodes();
     else {
-      const stamp = info.refresh === 'weekly' ? thisWeek() : today();
+      // per listener too (2026-11-30): another account on this device gets its own mixes, not the last one's
+      const stamp = `${info.refresh === 'weekly' ? thisWeek() : today()}|${this.taste.scope() || 'guest'}`;
       const cache = readJson<Record<string, { stamp: string; songs: SongData[] }>>(CACHE_KEY, {});
       if (!fresh && cache[id]?.stamp === stamp && cache[id].songs.length) songs = cache[id].songs;
       else {

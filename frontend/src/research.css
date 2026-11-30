@@ -575,9 +575,14 @@
   .ytm-tracks:has(.ytm-track-cover):not(:has(.ytm-track-album)) .ytm-track:not(.ytm-track--static) {
     grid-template-columns: 24px auto minmax(0, 1fr) auto;
     gap: 10px;
+    padding: 4px 0; /* every list starts on the page's gutter, in line with the heading / hero above (2026-11-30) */
   }
   .ytm-tracks:not(:has(.ytm-track-cover)) .ytm-track:not(.ytm-track--static) {
     grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+  .ytm-track-index {
+    justify-content: flex-start;
+    text-align: left;
   }
   .ytm-track-album,
   .ytm-track-time {

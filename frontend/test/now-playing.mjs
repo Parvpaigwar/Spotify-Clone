@@ -105,12 +105,13 @@ if (!MOBILE) {
   await sleep(300);
   check("back to the side panel", !(await page.evaluate(`document.getElementById('youtubeBox').classList.contains('is-full')`)));
   await click(".App__now-collapse");
-  check("> chevron hides the side panel", await page.evaluate(`document.getElementById('youtubeBox').hidden`));
+  check("> chevron hides the side panel", !!(await waitFor(`document.getElementById('youtubeBox').hidden`, 2000))); // animated: applied on the next frame
   await click("#nowPanelToggle");
-  check("player bar button brings it back", !(await page.evaluate(`document.getElementById('youtubeBox').hidden`)));
+  check("player bar button brings it back", !!(await waitFor(`!document.getElementById('youtubeBox').hidden`, 2000)));
   await click("#nowPanelToggle");
-  check("player bar button closes it", await page.evaluate(`document.getElementById('youtubeBox').hidden`));
+  check("player bar button closes it", !!(await waitFor(`document.getElementById('youtubeBox').hidden`, 2000)));
   await click("#nowPanelToggle");
+  await sleep(400); // open / close are animated (view transition): settled after a frame or two
 
   // The playing song in the player bar (cover / title / artist) opens the song page; again = back
   const wasHidden = await page.evaluate(`document.getElementById('youtubeBox').hidden`);
@@ -195,7 +196,7 @@ if (MOBILE) {
     const box = document.getElementById('youtubeBox');
     const top = (sel) => { const e = box.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return r.height > 20 && getComputedStyle(e).display !== 'none' ? Math.round(r.top + box.scrollTop) : null; };
     const artist = [...box.querySelectorAll('.App__song-section')].find((s) => s.getAttribute('aria-label') !== 'Recommended');
-    return { header: top('.App__now-panel-info'), lyrics: top('.App__lyrics'), recommended: top('.App__song-section[aria-label="Recommended"]'), artist: artist ? Math.round(artist.getBoundingClientRect().top + box.scrollTop) : null, queue: top('.App__queue') };
+    return { header: top('.App__np-player'), lyrics: top('.App__lyrics'), recommended: top('.App__song-section[aria-label="Recommended"]'), artist: artist ? Math.round(artist.getBoundingClientRect().top + box.scrollTop) : null, queue: top('.App__queue') };
   })()`);
   const seq = [order.header, order.lyrics, order.recommended, order.artist, order.queue];
   check("phone: one page: header, lyrics, more songs, artist, queue (in that order)", seq.every((v, i) => v != null && (!i || v > seq[i - 1])), JSON.stringify(order));

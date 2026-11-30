@@ -86,6 +86,16 @@ export interface YtCollection {
   thumbnails: string[];
   playlistId?: string | null;
 }
+/** A result opened / played from search ("Recent searches" thumbnails). Songs carry their playable record in `data`. */
+export interface SearchRecentJson {
+  kind: 'song' | 'artist' | 'album' | 'playlist';
+  id: string;
+  title: string;
+  subtitle: string;
+  thumbnail: string;
+  data?: Record<string, any>;
+  at?: string;
+}
 export interface YtShelf { title: string; tracks: YtTrack[]; collections: YtCollection[]; moreBrowseId?: string | null }
 export interface YtHeader {
   title: string;
@@ -105,6 +115,17 @@ export interface LocalPlaylist { id: number; title: string; count: number; thumb
 
 /** `avatar` = profile picture: a skull path ("/theme/...", core/skulls.ts), an uploaded data:image URL (≤ 400 KB) or
  *  null (the top bar shows the initial). Set with `setAvatar` (POST auth/avatar). */
+/** Taste scores per artist / genre (core/taste.service.ts). */
+export interface TasteScores { artists: Record<string, number>; genres: Record<string, number>; updatedAt?: string | null }
+/** What the personal home is built from, per account (GET me/taste → seeds). Track videoIds are backend keys:
+ *  a YouTube id, "local:<n>" (Marrow's own songs) or "it:<n>" (iTunes cards from the website). */
+export interface HomeSeeds {
+  listenAgain: (YtTrack & { plays?: number })[];
+  recent: YtTrack[];
+  liked: YtTrack[];
+  topArtists: { name: string; plays: number }[];
+  searches: string[];
+}
 export interface MarrowUser { id: number; username: string; email?: string; emailVerified?: boolean; isAdmin?: boolean; avatar?: string | null }
 export type SavedKind = 'artist' | 'album' | 'playlist' | 'episode';
 export interface SavedItem { kind: SavedKind; id: string; title: string; subtitle?: string; thumbnails?: string[]; data?: any; savedAt: string }
@@ -269,6 +290,13 @@ export class YtMusicApi {
     this.deviceLyrics = via((videoId: string) => d.lyrics(videoId), async (_videoId: string): Promise<LyricsData | null> => null);
   }
 
+  /** App mode: whose catalog session this is ('u<id>' / 'guest'). The device keeps one anonymous visitor id per
+   *  Marrow account (core/device/innertube.ts), so the catalog's own Home feed learns each listener separately.
+   *  Only this opaque id goes to the catalog; never the account. Cached catalog answers are dropped on a switch. */
+  setPersonalScope(key: string): void {
+    if (this.device?.innertube.setScope(key)) this.device.catalog.clearCache();
+  }
+
   async get<T = any>(path: string, params: Record<string, any> = {}, signal?: AbortSignal): Promise<T> {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)]));
     return this.request<T>(`${path}${q.size ? `?${q}` : ''}`, { signal });
@@ -328,6 +356,14 @@ export class YtMusicApi {
   deviceLyrics = async (videoId: string): Promise<LyricsData | null> => null;
   /** Search history for searches run on the device (app mode); server mode records them itself. */
   recordSearch = (query: string) => this.send('POST', 'search/history', { query });
+  /** The search page's history (logged in): recent queries (deduped, newest first) + recently opened results. */
+  searchHistory = () => this.get<{ history: string[]; items: SearchRecentJson[] }>('search/history');
+  deleteSearchQuery = (q: string) => this.send('DELETE', `search/history?q=${encodeURIComponent(q)}`);
+  /** Clears the queries AND the recent items. */
+  clearSearchHistory = () => this.send('DELETE', 'search/history');
+  recordRecentItem = (item: SearchRecentJson) => this.send<{ items: SearchRecentJson[] }>('POST', 'search/recent', item);
+  deleteRecentItem = (kind: string, id: string) =>
+    this.send('DELETE', `search/recent/${encodeURIComponent(kind)}/${id.split('/').map(encodeURIComponent).join('/')}`);
 
   // lyrics + extras
   lyrics = (key: string, params: Record<string, any>) => this.get<LyricsResponse>(`lyrics/${encodeURIComponent(key)}`, params);
@@ -387,6 +423,20 @@ export class YtMusicApi {
     }).catch(() => {});
   };
 
+  // Taste + home seeds per account (core/taste.service.ts, backend services/taste_service.py)
+  taste = () => this.get<{ taste: TasteScores; seeds: HomeSeeds }>('me/taste');
+  /** Score deltas ({artists: {name: +1}, genres: {...}}): the server adds them, so devices don't overwrite each other. */
+  addTaste = (delta: Partial<TasteScores>, leaving = false): Promise<{ taste: TasteScores }> => {
+    if (!leaving) return this.send<{ taste: TasteScores }>('POST', 'me/taste', delta);
+    const token = authToken.get();
+    return fetch(`${API}/me/taste`, {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Token ${token}` } : {}) },
+      body: JSON.stringify(delta),
+    }).then((r) => (r.ok ? r.json() : Promise.reject(new ApiError('HTTP', `Server error ${r.status}`, r.status))));
+  };
+
   // Playlist order (drag to reorder on a playlist page): the full list of videoIds in the new order
   reorderPlaylist = (id: number, videoIds: string[]) => this.send<LocalPlaylist>('PUT', `library/playlists/${id}/order`, { videoIds });
   renamePlaylist = (id: number, title: string) => this.send<LocalPlaylist>('PATCH', `library/playlists/${id}`, { title });
@@ -403,6 +453,8 @@ export class YtMusicApi {
   following = () => this.get<{ users: { username: string; since: string }[] }>('social/following');
   follow = (username: string) => this.send('POST', 'social/following', { username });
   unfollow = (username: string) => this.send('DELETE', `social/following/${encodeURIComponent(username)}`);
+  /** Admin overview (staff only, 403 otherwise). tz = getTimezoneOffset() so the day buckets are the admin's days. */
+  adminStats = () => this.get<any>('admin/stats', { tz: new Date().getTimezoneOffset() });
   activity = () => this.get<{ activity: { username: string; track: YtTrack; playedAt: string }[] }>('social/activity');
 
   // Playlist import (SimpMusic-style): Spotify's account-data export is parsed by the server, matched to songs

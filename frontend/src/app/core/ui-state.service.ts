@@ -10,6 +10,9 @@ import { NowSource, PanelMode, StoredSong } from './models';
 export class UiStateService {
   /** Real play state (audio or YouTube). Drives the play/pause icon and body.is-playing. */
   readonly isPlaying = signal(false);
+  /** A song was asked to play and its sound hasn't started yet (link being resolved, buffering): the play
+   *  button shows the pause icon with a spinning ring, so a tap gets feedback at once. */
+  readonly isLoading = signal(false);
 
   /** Player bar song info (#playingBarName / #playingBarSinger with marquee, #playingBarImage). Set by playSong. */
   readonly barSong = signal<{ name: string; singer: string; image: string } | null>(null);

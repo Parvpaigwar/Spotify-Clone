@@ -10,12 +10,14 @@ import { StorageService } from './core/storage.service';
 import { PlaySongService } from './playback/play-song.service';
 import { ResumeService } from './playback/resume.service';
 import { installImageFallback } from './core/image-fallback';
+import { installTouchFeel } from './core/touch-feel';
 import { NavigationService } from './playback/navigation.service';
 import { TopBarComponent } from './shell/top-bar.component';
 import { LibraryComponent } from './shell/library.component';
 import { MainViewComponent } from './browse/main-view.component';
 import { HomeSongsService } from './browse/home-songs.service';
 import { SearchService } from './browse/search.service';
+import { SearchPageComponent } from './browse/search-page.component';
 import { OnlineRowsService } from './browse/online-rows.service';
 import { NowPanelComponent } from './now-playing/now-panel.component';
 import { PlayerBarComponent } from './now-playing/player-bar.component';
@@ -29,9 +31,13 @@ import { UpdatePopupComponent } from './ui/update-popup.component';
 import { AuthScreenComponent } from './shell/auth-screen.component';
 import { AccountService } from './core/account.service';
 import { PlayerService } from './playback/player.service';
+import { NavStackService } from './core/nav-stack.service';
+import { UiStateService } from './core/ui-state.service';
+import { NowViewService } from './now-playing/now-view.service';
+import { LibraryActionsService } from './browse/library-actions.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, UpdatePopupComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, UpdatePopupComponent, SearchPageComponent],
   templateUrl: './app.html',
 })
 export class App {
@@ -45,11 +51,31 @@ export class App {
   private readonly resume = inject(ResumeService);
   private readonly navigation = inject(NavigationService);
 
+  /** Browser Back / Android back close what's open, top first (NavStackService; pages push their own entries). */
+  private installBackStack(): void {
+    const nav = inject(NavStackService);
+    const ui = inject(UiStateService);
+    const nowView = inject(NowViewService);
+    const actions = inject(LibraryActionsService);
+    const phone = () => window.matchMedia('(max-width: 768px)').matches;
+    // the search page (Back / its ← close it and empty the box; history stays)
+    nav.overlay('search', () => this.search.isOpen(), () => this.search.closePage());
+    // phones: the Your Library drawer
+    nav.overlay('drawer', () => ui.libraryDrawerOpen(), () => ui.libraryDrawerOpen.set(false));
+    // phones: the Now Playing sheet (Back collapses it; the music keeps playing)
+    nav.overlay('sheet', () => phone() && !ui.panelHidden() && ui.panelExpanded(), () => ui.panelExpanded() && this.gatePlayer.closeNowPanel());
+    // desktop: the big song page (Back = the side panel again; never closes / pauses the video player)
+    nav.overlay('song-page', () => !phone() && !ui.panelHidden() && ui.nowPlayingSize() === 'full', () => nowView.setSize('half'));
+    // the "Save to playlist" pop-over
+    nav.overlay('menu', () => !!actions.picker(), () => actions.picker.set(null));
+  }
+
   constructor() {
     // The gate closes (logged out / session expired): nothing keeps playing behind it
     effect(() => {
       if (this.account.locked()) untracked(() => this.gatePlayer.stop());
     });
+    this.installBackStack();
     const lists = [songs, songs2, songs3, songs4, songs5] as SongData[][];
 
     // Old "audius:" song ids (Audius as a search source, removed 2026-11-12): drop them from saved songs, history and likes.
@@ -68,6 +94,7 @@ export class App {
     // <img>, and inside the zone every cover that loads (dozens while scrolling the home) ran change detection
     // for the whole app (measured 2026-11-29: ~30 full checks per home scroll, long tasks on phones).
     inject(NgZone).runOutsideAngular(() => installImageFallback());
+    installTouchFeel(); // touch screens: no stuck :hover highlights (core/touch-feel.ts)
     inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + starter playlists + toast
 
     // After the first render, so #audioPlayer exists

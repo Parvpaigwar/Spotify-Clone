@@ -101,6 +101,9 @@ export class MainViewComponent {
 
   readonly quickLinks = computed<QuickLink[]>(() => this.buildQuickLinks(MAX_QUICK));
   readonly phoneQuickLinks = computed<QuickLink[]>(() => this.buildQuickLinks(MAX_QUICK_PHONE));
+  /** Bone Beats tile: after the 5th visible online row, like the phone home's Browse banner + tile (user decision
+   *  2026-11-30: not right under the Bone Lounge); fewer rows → after the online rows. */
+  readonly beatsAfter = computed(() => this.viz.pageRows().filter((r) => !r.hidden() && this.shows(r.kind()))[4] || null);
 
   private buildQuickLinks(max: number): QuickLink[] {
     const mine = [...this.actions.playlists()].sort(

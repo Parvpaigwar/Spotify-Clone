@@ -55,3 +55,31 @@
 @media (max-width: 768px) {
   .App__lounge-track { animation-duration: 40s; will-change: transform; }
 }
+
+/* ===== Phone top bar = part of the page (user request 2026-11-30: "not a separate div, it should merge, no
+   background") =====
+   The bar floats over the main view instead of owning a grid row: the page (its night gradient, heroes, covers)
+   runs on up behind the logo / search / picture, so there is no black strip. The main view starts its content
+   below the bar (padding-top), absolutely placed page gradients still start at the very top (behind the bar).
+   Once the page scrolls, a soft dark fade (no box, no edge, no blur) keeps the bar readable over the content. */
+@media (max-width: 768px) {
+  .App {
+    --m-bar-h: calc(48px + env(safe-area-inset-top));
+    grid-template-areas: "main-view" "now-playing-bar";
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .App__top-bar {
+    grid-area: main-view;
+    align-self: start;
+    z-index: 5;
+    background: transparent;
+    padding-bottom: 6px;
+  }
+  .App__top-bar::before { opacity: 0 !important; }
+  /* fully transparent, also while scrolling (user 2026-11-30): no veil, no fade, the page shows through */
+  .App__top-bar::after { display: none; }
+  .App__main-view {
+    padding-top: var(--m-bar-h);
+    border-radius: 0;
+  }
+}

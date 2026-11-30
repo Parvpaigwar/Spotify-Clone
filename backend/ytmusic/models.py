@@ -131,6 +131,27 @@ class SearchHistory(models.Model):
     searched_at = models.DateTimeField(auto_now_add=True)
 
 
+class SearchRecentItem(models.Model):
+    """"Recent searches" thumbnails on the search page: a song / artist / album / playlist the listener opened or
+    played from search (SimpMusic's search screen keeps the same). One row per (user, kind, item), newest
+    `opened_at` first, capped at RECENT_ITEMS_MAX per user. A table (not a preferences key) so that recording one
+    item is a single upsert that can't race with other preference writes, and delete-one is a plain DELETE."""
+
+    KINDS = ("song", "artist", "album", "playlist")
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="search_recent_items")
+    kind = models.CharField(max_length=16)
+    item_id = models.CharField(max_length=128)
+    title = models.CharField(max_length=255)
+    subtitle = models.CharField(max_length=255, blank=True)
+    thumbnail = models.CharField(max_length=1000, blank=True)
+    data = models.JSONField(default=dict, blank=True)  # songs: the small song record needed to play it again
+    opened_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "kind", "item_id"], name="one_recent_item_per_user")]
+
+
 class ProviderAccount(models.Model):
     """Signed-in sessions (YouTube cookie). Secret is Fernet-encrypted at rest and never logged."""
 
@@ -175,6 +196,18 @@ class UserPreferences(models.Model):
 
     user = models.OneToOneField(USER, on_delete=models.CASCADE, related_name="marrow_preferences")
     data = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class TasteProfile(models.Model):
+    """The listener's taste scores (≈ the frontend's taste.service: play +1, finish +2, like +3, early skip −1.5)
+    per artist and per genre, kept per account so a new device / another account gets its own home page.
+    Devices send deltas (services/taste_service.add), so two devices of one account add up instead of
+    overwriting each other. Created on first use from the account's history (PlaybackEvent + LikedSong)."""
+
+    user = models.OneToOneField(USER, on_delete=models.CASCADE, related_name="marrow_taste")
+    artists = models.JSONField(default=dict)  # {"Arijit Singh": 12.5, ...}
+    genres = models.JSONField(default=dict)  # {"Bollywood": 6, ...}
     updated_at = models.DateTimeField(auto_now=True)
 
 

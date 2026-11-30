@@ -118,6 +118,17 @@ for marrow.fly.dev (without it: `LocalNetworkAccessPermissionDenied`). The devic
 server answers PIPELINE_DISABLED: it never calls YouTube). Test: `frontend/test/live-admin.mjs` (ADMIN_USER /
 ADMIN_PASS env; 8/8 desktop + phone).
 
+**Admin overview (2026-11-30, user: "how many users joined, what's happening"):** Profile → More → "Admin" row
+(`#adminProfileRow`, only when `account.user().isAdmin`) → view kind `'admin'` = `browse/admin-page.component.ts` +
+`src/admin.css` (phone first, container queries because the main view's width depends on the side panels): 8 KPI
+tiles (listeners joined, active today/7d/30d, plays, minutes this week, verified emails, playlists, likes, searches),
+two inline-SVG 30-day bar charts (new listeners, plays; hover title per bar), top songs / artists / searches of the
+week, latest 20 listeners (masked emails, plays, joined / seen), "What's happening" feed (30 newest plays, likes,
+playlists, signups, searches), Refresh. Data: `GET admin/stats` (`services/admin_service.py`, `@staff_only` in
+`api/auth.py`; 403 FORBIDDEN for non-admins incl. guest). Same page in Web and App mode. Test: `frontend/test/admin.mjs`
+(ADMIN_USER / ADMIN_PASS / API env; 29/29 desktop + 400px phone; leaves an `e2e_admin_*` user), backend
+`ytmusic/tests/test_admin.py`.
+
 **Backend auto-deploy:** `.github/workflows/deploy-backend.yml`: push to main touching `backend/` → tests (CI gets
 DEBUG + a throwaway SECRET_KEY) → `flyctl deploy` → health check. Repo secret `FLY_API_TOKEN` = deploy token scoped to
 marrow-bones-api (expires 2027-11). The website (`marrow-web`) is deployed by hand with the script above.
@@ -288,7 +299,7 @@ Tests (set `APP=http://localhost:<port>/`; they pass on a dev server with or wit
 `frontend/test/ytmusic.mjs` (App mode: home, search, radio, album/artist pages, playlists, stats…), `frontend/test/accounts-import.mjs` (sign up,
 playlist-link + Spotify import, per-user isolation, log out; leaves an `e2e_*` user), `frontend/test/device.mjs`
 (device engine: parser parity with the Python parsers on every fixture + live checks), backend
-`venv/bin/python manage.py test` (80). Results 2026-11-28 (both with and without the proxy): modes 15/15, ytmusic 25/25, accounts-import 8/8,
+`venv/bin/python manage.py test` (80; 146 on 2026-11-30). Results 2026-11-28 (both with and without the proxy): modes 15/15, ytmusic 25/25, accounts-import 8/8,
 device 30/30, backend 80/80.
 
 ## Surviving YouTube changes (2026-11-29; free, nothing on the Fly backend)
@@ -352,6 +363,50 @@ User constraints: nothing YouTube-related on the server, nothing paid, no extra 
    the recipe. (Possible later, not set up: an AI fix agent such as a Claude GitHub Action could open a fix PR
    automatically on a HARD FAIL issue, but it needs a paid API key, so it was left out by the free-only rule.)
 
+## Personal home: per listener, SimpMusic-style (2026-11-30)
+User: "the home algorithm must run per user, not the same for everybody; look at SimpMusic".
+- **What SimpMusic does** (`HomeViewModel.kt`, `HomeRepository`, `DatabaseDao.kt`, `Ytmusic.kt`): Home is mostly YouTube
+  Music's own `FEmusic_home`, personal to the signed-in cookie or else to the install's **stored visitorData**
+  (DataStore, kept for good, so YouTube learns that install's plays through the /player + /next calls), refreshed
+  when the account changes; plus mood chips (`params`), charts, new releases. Its own local DB adds per-song
+  `totalPlayTime` → "Most played" (`totalPlayTime > 1`), recent songs, liked songs, and a taste reading
+  (`TasteInput`: top artists / songs / albums, day parts).
+- **What Marrow does now** (one account = one listener; logged out = 'guest'):
+  - `core/taste.service.ts`: scores per scope (`tasteLS:u<id>` / `tasteLS:guest`; the old shared `tasteLS` is folded
+    once into the first listener seen after the update, then deleted). Logged in: each play/finish/like/skip is
+    also sent as a **delta** (`POST me/taste`, waiting ones in `tasteDeltaLS:<scope>`), so devices of one account add
+    up instead of overwriting; `GET me/taste` → the account's scores + **seeds** computed by the server from that
+    account's PlaybackEvent / LikedSong / SearchHistory (listen again = 2+ plays in 180 days, recent, liked, top
+    artists, searches; cached in `marrowSeedsLS:<scope>`). Why an endpoint and not a preferences key: preferences
+    are last-write-wins and their local copy (`marrowPrefsLS`) is not per user, deltas add up; and the seeds need
+    the server's history anyway. A missing server profile is built once from the account's history.
+    `marrowUserIdLS` = last logged-in user id (the scope at startup before auth/me answers). Guest = local only
+    (seeds from this browser's history / likes).
+  - `browse/online-rows.service.ts`: same sections in both modes. Personal rows (#tasteRow): Picked for your bones
+    · **Listen again** (most played, then recent; ≥ 4 songs) · **Because you played <song>** (app: the catalog radio
+    of that song via the device's /next; a website iTunes card is matched first; web: more by its artist + genre).
+    Quick picks = the catalog Home shelf / top hits interleaved with a radio of a liked / recent song by another
+    artist. Genre rows ranked by the listener's genre (and, for "Arijit Singh", artist) scores (`rankGenreRows`,
+    `GENRE_ROWS`; + one "More <genre>" row for a favourite genre none covers); the **three lowest go into the
+    graveyard** (`OnlineRow.grave`, replaces the fixed title list). Genre rows stamp `genre` on catalog songs that
+    have none, so app-mode plays teach genre taste too. Cold start (new listener) = the old fixed home exactly.
+  - The whole home is **rebuilt when the listener changes** (log in / out, `TasteService.scope` effect; a
+    generation counter drops answers for the previous listener). Mixes cache (`marrowMixesLS`) is per scope too.
+  - App mode: `core/device/innertube.ts` keeps **one anonymous visitorData per account on the device**
+    (`marrowVisitorLS` {scope: {value, at}}, 30 days, ≤ 12 scopes; `YtMusicApi.setPersonalScope` → `setScope`, catalog
+    cache cleared on a switch). Only that opaque id goes to YouTube, never account data. Without a scope (Node tests,
+    YouTube watch) the old in-memory id + `visitorTtlS` applies.
+  - Fixed on the way: `playback-extras` keepalive event on pagehide now carries the login (the hosted server
+    refused it before, so the last song of a session was missing from the account's history).
+- Not per account yet (device-wide, owned by other code): play history `playSongDataLS` (graveyard old plays,
+  Speed dial), `resumeSongLS`, liked ids `likedsongDataLS`.
+- Tests: backend `ytmusic/tests/test_taste.py` (8); `frontend/test/personal-home.mjs` (24 checks, App mode, two
+  accounts with different histories → different rows / genre order / graveyard rows, logout → guest, login → other
+  account without reload, back again, per-account catalog ids, deltas reach only the logged-in account, visuals
+  still filled, each song once). Run on a COPY of the DB: Django `SQLITE_PATH=<copy> runserver 8011`, dev server
+  `MARROW_API_URL=http://localhost:8011/api/v1 npx ng serve --port 4292`, then
+  `APP=http://localhost:4292/ API=http://localhost:8011/api/v1 node --experimental-websocket test/personal-home.mjs`.
+
 ## UI rule: no research things in the app (user decision 2026-11-29)
 The project is still documented as research here, but the APP shows none of it: no Research panel, no "research"
 wording, no technical settings (server status, lyrics-provider chains, itag / kbps, SponsorBlock, PERF…). Backend
@@ -364,11 +419,81 @@ Web and App mode must look the same: same pages, sections, layouts and visual fo
 `isWeb`; fill it from the mode's own source (iTunes has albums / artists / new releases too) or Marrow's own rows.
 (Older notes above that say "web mode: hidden / no …" describe the state before this rule; fix them when touched.)
 
+## Back stack (2026-11-30, user: "Back should go back stack-wise")
+`core/nav-stack.service.ts` = ONE back stack for pages and overlays, mirrored in the browser history
+(`history.pushState`, state `marrowNav: {s: session, d: depth}`), so browser Back / Forward, a phone's swipe back and
+Android's back (`@capacitor/app` `backButton` → `history.back()`; at Home with nothing open → `App.minimizeApp()`,
+music keeps playing) all walk back through what was opened, top first. Entries: every `ViewService.open` (kind
+`view`, undo = previous page, redo = next page for Forward), and overlays bound with `nav.overlay(kind, isOpen,
+close)` (an effect; call it in a constructor/field): search results, phone Library drawer, phone Now Playing sheet,
+desktop song page (Back = side panel, never closes/pauses the video player), "Save to playlist" pop-over (all in
+`app.ts installBackStack`), the player-bar equalizer menu + device picker, the song-page ⋮ menu, home song ⋮ menu,
+track-list ⋮ menu, playlist-page ⋮ menu, the cover picker dialog. An overlay closed any other way drops its entry
+(top → silent `history.go(-n)`; under something → marked dead, skipped). The top bar ‹ › and the page `.ytm-back`
+use the same stack (`views.back()` = back past the top page entry); Home (`views.home()`) unwinds every page entry.
+Reload on a deep entry → new session, old entries count as the root → Home, no crash. The URL is not changed (works
+under the Caddy `/listen` fallback as is). `.ytm-view[data-view]` = the open page's kind (for tests).
+Test: `test/back-stack.mjs` (desktop 27/27, `MOBILE=1` 17/17). Android hardware back is untested (no SDK here).
+
+## Search page (2026-11-30, user: "a proper search bar like SimpMusic")
+Replaces the native `<datalist id="searchSuggestions">` dropdown and the results on the home page. Copied from
+SimpMusic's `SearchScreen.kt` (history / suggestions / results states). Files: `browse/search-page.component.ts`
+(`section[app-search-page].sp-page`, rendered in `app.html` next to the main view), `browse/search.service.ts`
+(page state: `isOpen`, `query`, `submitted`, `phase` recent | typing | results, `visible`, `suggestionRows`),
+`browse/search-history.service.ts`, `src/search-page.css`, top bar `#searchInput` (entry point).
+- Desktop: the page covers the main view (same grid area); the top-bar box is its input (✕ clear inside it).
+  Phones ≤768px: full screen above everything except the player bar (z 15, under the Now Playing sheet), own row
+  ← + "Type to search" box `#searchPageInput` (✕, mic only where the browser has `SpeechRecognition`, not the app's
+  WebView); a tap on the top-bar box opens it and moves the focus (keyboard) to the page box inside the same tap
+  (`ApplicationRef.tick()` then focus).
+- Empty box = "Recent searches": a sideways row of square covers (artists round) of songs played / artists, albums,
+  playlists opened from the page (`.sp-tile`, tap = play / open again, ✕ / long-press / right-click = remove), then
+  recent query rows (clock icon, tap = search, ✕ / long-press = forget, ↖ = put it in the box), "Clear all" (asks
+  "Tap again to clear", clears both lists). Typing = suggestion rows (matching recent queries with a clock first,
+  then the catalog's type-ahead; the website has no type-ahead) + "Top results" (artist / album + 4 songs from the
+  search that runs when typing pauses, 450 ms). Enter / a row = the groups in `#searchResults` (Your songs / Songs
+  as list rows, Artists / Albums / Playlists as cards). Only submitted queries are recorded (not every keystroke;
+  searches started by Browse tiles / mood chips / friends are not recorded).
+- Back stack: one `search` overlay entry (`app.ts`, open = `search.isOpen()`); Back / ← / Escape / Home close it and
+  empty the box. A page opened from a result covers the page (`visible` = open && the page on screen is the one
+  search opened over); Back from that page shows the results again.
+- History per user: logged in → server (`GET/POST/DELETE search/history`, `POST search/recent`,
+  `DELETE search/recent/<kind>/<id>`; model `ytmusic.SearchRecentItem`, migration 0009; 20 queries + 20 items),
+  logged out / guest → localStorage `marrowSearchLS` only; login / logout switches the lists (`account.user()` /
+  `changes`). Songs keep a small playable record (`data`, ≤ 4 KB). Both modes record.
+- Test: `test/search-page.mjs` (two throwaway `sp_*` accounts; `API=` the Django URL; desktop 27/27, `MOBILE=1` 28/28
+  at 390 and `WIDTH=360`); screenshots `test/out/search-page/`. `test/ytmusic.mjs` now reads the suggestions from
+  `.sp-suggest .sp-row`.
+
 ## Smooth animations rule
 Anything that moves continuously (ride lane, lyrics, visualizers) runs in requestAnimationFrame OUTSIDE Angular
 (NgZone.runOutsideAngular), reads the exact time each frame (PlayerService.getPlaybackTime), and animates only
 transform / opacity / clip-path. The player's timeupdate / video poll also run outside Angular (their listeners
 touch the DOM or signals directly), so they don't trigger app-wide change detection 4×/s.
+
+## Android lock screen / notification / headset buttons (2026-11-30)
+The Android WebView ignores `navigator.mediaSession` and Android may freeze a backgrounded app, so on the phone
+there was no lock-screen player, no notification, AirPods buttons did nothing and the next song often never loaded
+with the screen off. Fix = Marrow's OWN local Capacitor plugin `MarrowMedia` (no npm package), in
+`frontend/android/app/src/main/java/com/parvpaigwar/marrow/media/`: `NowPlaying.java` (one MediaSessionCompat:
+lock screen, quick-settings media controls, headset / AirPods / car buttons; MediaStyle notification with
+Previous / Play-Pause / Next, channel "Now playing"), `MediaPlaybackService.java` (foreground service type
+mediaPlayback while playing or paused; partial wake lock while playing + 60 s after a pause = the gap between songs;
+always calls startForeground first so a start can never crash; swiping the app away stops it),
+`MarrowMediaPlugin.java` (registered in `MainActivity`; covers downloaded natively with timeouts, scaled to 384 px;
+asks POST_NOTIFICATIONS once on Android 13+ at the first play; keeps the WebView renderer important). Manifest:
+FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK (Android 14), POST_NOTIFICATIONS, WAKE_LOCK + the service;
+`androidx.media:media` 1.7.0 (`variables.gradle` androidxMediaVersion). JS: `playback/media-session.service.ts` uses
+the plugin when `Capacitor.isPluginAvailable('MarrowMedia')` (Android app only), else the web API exactly as before
+(website, iOS). Shown from the first real play (not for the paused startup song), position every 5 s / after seeks,
+hidden after 10 min paused, on logout (`account.locked()`) and when the app closes. Buttons → the player bar's
+actions (toggle, `nextFromUser`, `backwardButton`, `seekTo`). No service names in the notification (title, artist,
+"Marrow"). Why not `@jofr/capacitor-media-session` (Capacitor 6 only) / `@capgo/capacitor-media-session` 7.3.0: no
+FOREGROUND_SERVICE_MEDIA_PLAYBACK (startForeground throws on Android 14 with targetSdk 35), the MediaSession is never
+released (stale sessions after a stop), a media button after the process died starts its service without
+startForeground (crash), cover downloads without timeouts. Untested until a phone build (no SDK on this Mac; CI
+`android-release.yml` compiles it): compile itself, lock screen / shade / AirPods, autoplay with the screen off.
+Not handled: audio focus (a phone call doesn't pause Marrow).
 
 ## Now Playing visualizer (2026-11-29)
 `now-playing/visualizer/*`, `core/audio-analysis.service.ts` (+ `audio-analysis-track.ts`, `audio-route.ts`),
@@ -531,5 +656,5 @@ the top. "Everything plays through <audio>" holds for App mode, not Web mode.)
   shows whose taste it came from (faces). Story = 1080×1920 PNG (`blend-story.ts`), Share (files) / Save image /
   Copy link. Blends are in the sidebar (`library-items.service.ts`, key `blend:<id>`). Max 10 members, login
   required (guest 403), last member leaving deletes it. Song picking + taste-match formula: `backend/README.md`.
-- Backend: `ytmusic.ShareLink`, `Blend`, `BlendMember` (migration 0011); endpoints in `backend/README.md`. Tests:
+- Backend: `ytmusic.ShareLink`, `Blend`, `BlendMember` (migration 0011, depends on 0010_merge_0009_search_recent_items_0009_taste_profile); endpoints in `backend/README.md`. Tests:
   `ytmusic/tests/test_share_blend.py`, e2e `frontend/test/share-blend.mjs` (two throwaway `e2e_sb_*` accounts).

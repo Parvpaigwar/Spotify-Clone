@@ -39,6 +39,10 @@ export class PlaybackModeService {
     this.save(this.ui.shuffle(), REPEATS[(REPEATS.indexOf(this.ui.repeat()) + 1) % REPEATS.length]);
   }
 
+  setRepeat(repeat: Repeat): void {
+    if (repeat !== this.ui.repeat()) this.save(this.ui.shuffle(), repeat);
+  }
+
   private save(shuffle: boolean, repeat: Repeat): void {
     this.ui.shuffle.set(shuffle);
     this.ui.repeat.set(repeat);

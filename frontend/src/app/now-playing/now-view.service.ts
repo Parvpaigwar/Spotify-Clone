@@ -8,6 +8,7 @@
 //  - Player bar: Lyrics opens the song page at its lyrics, Queue the side panel's queue (pressed again = back).
 // The size is stored in PreferencesService `nowPlayingSize` and mirrored in UiStateService.nowPlayingSize.
 import { DOCUMENT, Injectable, Injector, afterNextRender, computed, effect, inject, untracked } from '@angular/core';
+import { smoothly } from '../core/view-transition';
 import { PreferencesService } from '../core/preferences.service';
 import { UiStateService } from '../core/ui-state.service';
 import { PlayerService } from '../playback/player.service';
@@ -50,7 +51,9 @@ export class NowViewService {
     });
     this.document.addEventListener('input', (e) => {
       const t = e.target as HTMLElement;
-      if (this.ui.nowPlayingSize() === 'full' && t?.matches?.('.App__top-bar input, #searchInput, input[type=search]')) this.setSize('half');
+      // Checked when the change is applied (in order after a song-page open that is still animating in)
+      if (t?.matches?.('.App__top-bar input, #searchInput, input[type=search]'))
+        smoothly(this.injector, () => this.ui.nowPlayingSize() === 'full' && this.setSizeNow('half'));
     });
   }
 
@@ -63,6 +66,9 @@ export class NowViewService {
   }
 
   setSize(size: NowSize): void {
+    smoothly(this.injector, () => this.setSizeNow(size));
+  }
+  private setSizeNow(size: NowSize): void {
     this.ui.nowPlayingSize.set(size);
     this.prefs.set('nowPlayingSize', size);
     if (this.ui.panelHidden()) this.player.openNowPanel();
@@ -79,6 +85,9 @@ export class NowViewService {
    *  Lyrics: the song page scrolled to its lyrics (again = back to the side panel).
    *  Queue: the side panel showing the queue (again = back to the lyrics there). Phones: the sheet on that pane. */
   toggleTab(tab: NowTab): void {
+    smoothly(this.injector, () => this.toggleTabNow(tab));
+  }
+  private toggleTabNow(tab: NowTab): void {
     const on = this.isOn(tab);
     if (this.isPhone()) {
       if (on) return this.player.closeNowPanel();
@@ -113,6 +122,9 @@ export class NowViewService {
   /** Player bar song (cover / title / artist): open the song details page, or go back to what was there before.
    *  Phones: the expanded sheet on its Song pane (tap again collapses it). */
   toggleSongPage(): void {
+    smoothly(this.injector, () => this.toggleSongPageNow());
+  }
+  private toggleSongPageNow(): void {
     if (this.isPhone()) {
       if (this.isFullOpen()) return this.player.closeNowPanel();
       this.ui.nowTab.set('lyrics'); // the sheet opens on the lyrics; Song is in the equalizer-bars menu
@@ -144,6 +156,9 @@ export class NowViewService {
   /** Equalizer-bars menu: switch the panel to that pane, opening it if it's closed.
    *  Phones: the sheet on that pane. Desktop: Song = the song page; the others = the side panel on that pane. */
   pick(tab: NowTab): void {
+    smoothly(this.injector, () => this.pickNow(tab));
+  }
+  private pickNow(tab: NowTab): void {
     if (this.isPhone()) {
       // one scrolling sheet (no panes): open it and scroll to that section; Visualizer = the hero at the top
       if (tab === 'viz') this.ui.vizHero.set(true);
