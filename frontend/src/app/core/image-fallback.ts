@@ -10,7 +10,6 @@ const RETRIED = 'coverRetried';
 const RESIZED = /=w\d+-h\d+/;
 
 const fallback = (img: HTMLImageElement) => {
-  if (img.classList.contains('is-cover-fallback')) return; // the fallback itself failed: stop here
   img.classList.add('is-cover-fallback');
   img.src = FALLBACK_COVER;
 };
@@ -22,11 +21,16 @@ export function installImageFallback(doc: Document = document): void {
       const img = event.target as HTMLImageElement;
       if (!(img instanceof HTMLImageElement)) return;
       const src = img.getAttribute('src') || '';
+      // /theme/… includes the skeleton cover itself: if even that fails, stop here
       if (src.startsWith('/theme/') || src.startsWith('data:')) return;
       if (!src) return fallback(img);
-      if (!img.dataset[RETRIED] && RESIZED.test(src)) {
-        img.dataset[RETRIED] = '1';
-        img.src = src.replace(RESIZED, '=w226-h226');
+      // Retry once per URL. The URL is remembered (not just "retried once"), because the app can set the same or a
+      // new cover on this <img> again later (a re-render, the next song): that one must get its retry + fallback
+      // too. A plain "already fell back" flag left it as a broken image with the song name as alt text.
+      const retry = src.replace(RESIZED, '=w226-h226');
+      if (RESIZED.test(src) && retry !== src && img.dataset[RETRIED] !== retry) {
+        img.dataset[RETRIED] = retry;
+        img.src = retry;
         return;
       }
       fallback(img);
