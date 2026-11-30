@@ -46,7 +46,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 // top bar's gear menu). Built from Marrow's own pieces: section headers, song cards, skeleton art.
 @Component({
   selector: 'section[app-ytm-view]',
-  host: { class: 'App__section ytm-view' },
+  host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
   imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })

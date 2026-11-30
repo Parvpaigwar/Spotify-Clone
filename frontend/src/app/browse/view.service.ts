@@ -1,7 +1,10 @@
 // Pages that open inside the main view: album, artist, playlist, your library, a local playlist, listening stats,
 // the Profile page (account + Your style + settings) and playlist import.
 // The top bar's ‹ › arrows walk this history; Home closes every page.
+// Every open is also an entry in NavStackService (one back stack with the overlays + the browser history), so the
+// browser's Back / Forward, Android's back and the in-app ‹ › / Back buttons all walk the same history.
 import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
+import { NavEntry, NavStackService } from '../core/nav-stack.service';
 
 // 'settings' is an old name of 'profile' (kept so older callers still land on the Profile page).
 export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'profile' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse' | 'bone-beats';
@@ -14,6 +17,7 @@ export interface View {
 @Injectable({ providedIn: 'root' })
 export class ViewService {
   private readonly document = inject(DOCUMENT);
+  private readonly nav = inject(NavStackService);
   private readonly stack = signal<View[]>([]);
   private readonly index = signal(-1);
 
@@ -31,23 +35,41 @@ export class ViewService {
     this.stack.set([...kept, view]);
     this.index.set(kept.length);
     this.top();
+    this.nav.push({ kind: 'view', undo: () => this.stepBack(), redo: () => this.stepForward() });
   }
 
+  /** ‹ / Back: the previous page (anything open above this page closes too). Same as the browser's Back. */
   back(): void {
+    if (this.index() < 0) return;
+    if (!this.nav.backPast(isView)) this.stepBack(); // (a page the stack doesn't know: just step)
+  }
+
+  /** ›: the next page again (browser Forward). */
+  forward(): void {
+    if (!this.canForward()) return;
+    if (!this.nav.forward()) {
+      this.stepForward();
+      this.nav.push({ kind: 'view', undo: () => this.stepBack(), redo: () => this.stepForward() });
+    }
+  }
+
+  /** Back to the home page (history kept for ›): every page entry (and what's above them) leaves the stack. */
+  home(): void {
+    const i = this.nav.indexOf(isView);
+    if (i >= 0) this.nav.unwindTo(i);
+    if (this.index() >= 0) this.index.set(-1);
+    this.top();
+  }
+
+  private stepBack(): void {
     if (this.index() < 0) return;
     this.index.update((i) => i - 1);
     this.top();
   }
 
-  forward(): void {
+  private stepForward(): void {
     if (!this.canForward()) return;
     this.index.update((i) => i + 1);
-    this.top();
-  }
-
-  /** Back to the home page (history kept for ›). */
-  home(): void {
-    this.index.set(-1);
     this.top();
   }
 
@@ -55,3 +77,5 @@ export class ViewService {
     this.document.querySelector('.App__main-view')?.scrollTo({ top: 0 });
   }
 }
+
+const isView = (e: NavEntry) => e.kind === 'view';

@@ -9,6 +9,7 @@ import { DevicePickerComponent } from './device-picker.component';
 import { NowViewService, NowTab } from './now-view.service';
 import { PlaybackModeService } from '../playback/playback-mode.service';
 import { PlayQueueService } from '../core/play-queue.service';
+import { NavStackService } from '../core/nav-stack.service';
 
 // ===== Bottom: player bar ===== (old index.html player bar + progressBar.js + volume.js + its main.js wiring)
 @Component({
@@ -90,6 +91,7 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
   protected readonly view = inject(NowViewService);
   /** "Connect to a device" pop-over */
   protected readonly devicesOpen = signal(false);
+  private readonly navDevices = inject(NavStackService).overlay('menu', () => this.devicesOpen(), () => this.devicesOpen.set(false)); // Back closes it
   private readonly queue = inject(PlayQueueService);
 
   // ---------- equalizer-bars menu: Lyrics / Song / Queue / Visualizer ----------
@@ -100,6 +102,7 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
     { tab: 'viz', label: 'Visualizer', icon: 'fa-solid fa-circle-dot' },
   ];
   protected readonly menuOpen = signal(false);
+  private readonly navMenu = inject(NavStackService).overlay('menu', () => this.menuOpen(), () => this.menuOpen.set(false)); // Back closes it
   /** Fixed position: above the bars (left edge, distance from the bottom), kept inside the screen. */
   protected readonly menuAt = signal({ x: 0, y: 0 });
   protected readonly queueCount = computed(() => {

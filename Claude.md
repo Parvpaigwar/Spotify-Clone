@@ -364,6 +364,22 @@ Web and App mode must look the same: same pages, sections, layouts and visual fo
 `isWeb`; fill it from the mode's own source (iTunes has albums / artists / new releases too) or Marrow's own rows.
 (Older notes above that say "web mode: hidden / no …" describe the state before this rule; fix them when touched.)
 
+## Back stack (2026-11-30, user: "Back should go back stack-wise")
+`core/nav-stack.service.ts` = ONE back stack for pages and overlays, mirrored in the browser history
+(`history.pushState`, state `marrowNav: {s: session, d: depth}`), so browser Back / Forward, a phone's swipe back and
+Android's back (`@capacitor/app` `backButton` → `history.back()`; at Home with nothing open → `App.minimizeApp()`,
+music keeps playing) all walk back through what was opened, top first. Entries: every `ViewService.open` (kind
+`view`, undo = previous page, redo = next page for Forward), and overlays bound with `nav.overlay(kind, isOpen,
+close)` (an effect; call it in a constructor/field): search results, phone Library drawer, phone Now Playing sheet,
+desktop song page (Back = side panel, never closes/pauses the video player), "Save to playlist" pop-over (all in
+`app.ts installBackStack`), the player-bar equalizer menu + device picker, the song-page ⋮ menu, home song ⋮ menu,
+track-list ⋮ menu, playlist-page ⋮ menu, the cover picker dialog. An overlay closed any other way drops its entry
+(top → silent `history.go(-n)`; under something → marked dead, skipped). The top bar ‹ › and the page `.ytm-back`
+use the same stack (`views.back()` = back past the top page entry); Home (`views.home()`) unwinds every page entry.
+Reload on a deep entry → new session, old entries count as the root → Home, no crash. The URL is not changed (works
+under the Caddy `/listen` fallback as is). `.ytm-view[data-view]` = the open page's kind (for tests).
+Test: `test/back-stack.mjs` (desktop 27/27, `MOBILE=1` 17/17). Android hardware back is untested (no SDK here).
+
 ## Smooth animations rule
 Anything that moves continuously (ride lane, lyrics, visualizers) runs in requestAnimationFrame OUTSIDE Angular
 (NgZone.runOutsideAngular), reads the exact time each frame (PlayerService.getPlaybackTime), and animates only

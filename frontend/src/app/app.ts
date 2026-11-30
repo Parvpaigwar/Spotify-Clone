@@ -29,6 +29,10 @@ import { UpdatePopupComponent } from './ui/update-popup.component';
 import { AuthScreenComponent } from './shell/auth-screen.component';
 import { AccountService } from './core/account.service';
 import { PlayerService } from './playback/player.service';
+import { NavStackService } from './core/nav-stack.service';
+import { UiStateService } from './core/ui-state.service';
+import { NowViewService } from './now-playing/now-view.service';
+import { LibraryActionsService } from './browse/library-actions.service';
 @Component({
   selector: 'app-root',
   imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, UpdatePopupComponent],
@@ -45,11 +49,31 @@ export class App {
   private readonly resume = inject(ResumeService);
   private readonly navigation = inject(NavigationService);
 
+  /** Browser Back / Android back close what's open, top first (NavStackService; pages push their own entries). */
+  private installBackStack(): void {
+    const nav = inject(NavStackService);
+    const ui = inject(UiStateService);
+    const nowView = inject(NowViewService);
+    const actions = inject(LibraryActionsService);
+    const phone = () => window.matchMedia('(max-width: 768px)').matches;
+    // search results on the home page (Back hides them and empties the box)
+    nav.overlay('search', () => !this.search.resultsHidden(), () => this.search.clear());
+    // phones: the Your Library drawer
+    nav.overlay('drawer', () => ui.libraryDrawerOpen(), () => ui.libraryDrawerOpen.set(false));
+    // phones: the Now Playing sheet (Back collapses it; the music keeps playing)
+    nav.overlay('sheet', () => phone() && !ui.panelHidden() && ui.panelExpanded(), () => ui.panelExpanded() && this.gatePlayer.closeNowPanel());
+    // desktop: the big song page (Back = the side panel again; never closes / pauses the video player)
+    nav.overlay('song-page', () => !phone() && !ui.panelHidden() && ui.nowPlayingSize() === 'full', () => nowView.setSize('half'));
+    // the "Save to playlist" pop-over
+    nav.overlay('menu', () => !!actions.picker(), () => actions.picker.set(null));
+  }
+
   constructor() {
     // The gate closes (logged out / session expired): nothing keeps playing behind it
     effect(() => {
       if (this.account.locked()) untracked(() => this.gatePlayer.stop());
     });
+    this.installBackStack();
     const lists = [songs, songs2, songs3, songs4, songs5] as SongData[][];
 
     // Old "audius:" song ids (Audius as a search source, removed 2026-11-12): drop them from saved songs, history and likes.
