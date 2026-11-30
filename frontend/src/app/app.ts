@@ -10,6 +10,7 @@ import { StorageService } from './core/storage.service';
 import { PlaySongService } from './playback/play-song.service';
 import { ResumeService } from './playback/resume.service';
 import { installImageFallback } from './core/image-fallback';
+import { installTouchFeel } from './core/touch-feel';
 import { NavigationService } from './playback/navigation.service';
 import { TopBarComponent } from './shell/top-bar.component';
 import { LibraryComponent } from './shell/library.component';
@@ -68,6 +69,7 @@ export class App {
     // <img>, and inside the zone every cover that loads (dozens while scrolling the home) ran change detection
     // for the whole app (measured 2026-11-29: ~30 full checks per home scroll, long tasks on phones).
     inject(NgZone).runOutsideAngular(() => installImageFallback());
+    installTouchFeel(); // touch screens: no stuck :hover highlights (core/touch-feel.ts)
     inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + starter playlists + toast
 
     // After the first render, so #audioPlayer exists

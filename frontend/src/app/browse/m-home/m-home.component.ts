@@ -114,17 +114,35 @@ export class MHomeComponent {
     const room = tiles.length < DIAL_PAGE ? DIAL_PAGE - tiles.length : (DIAL_PAGE - (tiles.length % DIAL_PAGE)) % DIAL_PAGE;
     if (room) {
       const byId = new Map(this.storage.getSongsFromLS().map((s) => [String(s.id), s]));
-      const seen = new Set<string>();
-      for (const id of [...this.storage.getPlaysongData()].reverse()) {
-        const s = byId.get(String(id));
-        if (!s || seen.has(String(id)) || s.episode) continue;
-        seen.add(String(id));
+      const fresh: string[] = [];
+      for (const raw of [...this.storage.getPlaysongData()].reverse()) {
+        const id = String(raw);
+        const s = byId.get(id);
+        if (!s || fresh.includes(id) || s.episode) continue;
+        fresh.push(id);
+        if (fresh.length >= room) break;
+      }
+      for (const id of this.stableRecent(fresh, room)) {
+        const s = byId.get(id);
         tiles.push({ key: `recent:${id}`, kind: 'recent', name: s.songName, sub: s.songSinger, img: imageUrl(s.songImage), cover: '', song: stored(s) });
-        if (seen.size >= room) break;
       }
     }
     return tiles;
   });
+
+  // The recent-play tiles keep their places while the listener uses the page (user decision 2026-11-30): playing a
+  // song that is already on the dial moves nothing; a newly played song takes the slot of the one that dropped out
+  // (the oldest), instead of the whole grid re-sorting newest-first on every song. A fresh load starts newest-first.
+  private dialRecent: string[] | null = null;
+  private stableRecent(fresh: string[], room: number): string[] {
+    const prev = this.dialRecent;
+    if (!prev) return (this.dialRecent = fresh);
+    const slots: (string | null)[] = prev.slice(0, room).map((id) => (fresh.includes(id) ? id : null));
+    const newcomers = fresh.filter((id) => !slots.includes(id));
+    for (let i = 0; i < slots.length && newcomers.length; i++) if (slots[i] === null) slots[i] = newcomers.shift();
+    const next = [...slots.filter((id): id is string => id !== null), ...newcomers].slice(0, room);
+    return (this.dialRecent = next);
+  }
   protected readonly dialPages = computed(() => {
     const tiles = this.dial();
     const pages: DialTile[][] = [];

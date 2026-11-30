@@ -1,0 +1,83 @@
+/* ===== Native-feeling taps (core/touch-feel.ts removes the sticky :hover rules on touch screens) =====
+   - no grey/blue tap rectangle, no focus ring after a tap (keyboard focus still shows: :focus-visible),
+   - no double-tap-zoom wait on buttons, no long-press callout on cards / covers,
+   - a short press-in on touch (the `scale` property composes with any transform an element already uses). */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+a,
+label,
+summary,
+[role="button"],
+[role="slider"],
+[role="tab"],
+[role="menuitem"],
+[role="menuitemradio"],
+[data-song-id] {
+  touch-action: manipulation;
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  img,
+  [data-song-id],
+  [app-collection-card],
+  .App__quick-link {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  button:active:not(:disabled),
+  [role="button"]:active,
+  a:active {
+    scale: 0.94;
+  }
+  [data-song-id]:active,
+  [app-collection-card]:active,
+  .App__quick-link:active,
+  .ytm-track:active,
+  .App__song-track:active {
+    scale: 0.98;
+  }
+  /* big surfaces don't shrink (a press on the whole player bar / sheet would look odd) */
+  #playingBar .music:active,
+  #progress-container:active,
+  .App__now-panel:active {
+    scale: none;
+  }
+  /* things that only appeared on hover stay usable on a tablet-size touch screen */
+  .ytm-track-actions {
+    opacity: 1;
+  }
+}
+
+/* Play button: pause icon + a spinning ring while the song is being found / buffering (ui.isLoading) */
+.pauseButton,
+.App__now-mini-play,
+.App__song-play {
+  position: relative;
+}
+.pauseButton.is-loading::after,
+.App__now-mini-play.is-loading::after,
+.App__song-play.is-loading::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--mood-accent, var(--green));
+  border-right-color: var(--mood-accent, var(--green));
+  animation: marrow-spin 0.8s linear infinite;
+  pointer-events: none;
+}
+@keyframes marrow-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pauseButton.is-loading::after,
+  .App__now-mini-play.is-loading::after,
+  .App__song-play.is-loading::after { animation-duration: 2.4s; }
+}

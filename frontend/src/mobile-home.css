@@ -587,3 +587,31 @@
   /* collection cards in search results: medium cards */
   .is-phone .App__search-results .songRow > [app-collection-card] { padding: 4px 0; }
 }
+
+/* ===== Phone home spacing, one scale for every section (user 2026-11-30: "more space so it looks clean, the same
+   spacing within each style of list") =====
+   28px between sections · 14px from a section's heading to its content · 14px between cards / list columns ·
+   60px song rows · the cover flow gets air above the covers and between the covers and their caption. */
+@media (max-width: 768px) {
+  .m-home > section,
+  .m-home > div > section { margin-top: 28px; }
+  .m-home .App__section { padding-top: 0; padding-bottom: 0; }
+  .m-home .App__section > .App__section-header,
+  .m-home .App__section-header.m-head { margin-bottom: 14px; }
+
+  .m-list { column-gap: 14px; row-gap: 4px; }
+  .App__section-grid-item.m-song { height: 60px; gap: 12px; }
+  .m-cards { column-gap: 14px; }
+  .m-list + .m-cards { margin-top: 18px; }
+  .m-dial-page { gap: 6px; } /* tight tiles (user: less space here) */
+  .m-lounge .App__lounge-track { gap: 18px; padding-top: 10px; }
+
+  /* cover flow: the middle cover breathes, the caption sits clearly under it */
+  .hv-flow-track { padding-top: 18px; padding-bottom: 26px; }
+  .hv-flow-caption { margin-top: 4px; }
+  .hv-caption { gap: 14px; min-height: 56px; }
+  .hv-chart { padding-top: 16px; }
+  .hv-chart .hv-caption,
+  .hv-cloud .hv-caption { margin-top: 12px; }
+  .hv-grave-head { margin-bottom: 14px; }
+}

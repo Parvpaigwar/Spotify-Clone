@@ -68,8 +68,6 @@
   </div>
   <div class="App__lounge-window"><div app-bone-lounge></div></div>
 </section>
-<!-- Bone Beats: the rhythm game's one Home entry (games/bone-beats) -->
-<section app-bone-beats-tile [hidden]="chip() === 'podcasts'"></section>
 
 <!-- One online / personal row (taste, catalog Home shelves, genre rows, podcasts). A row shows under the chip of its kind. -->
 <ng-template #onlineRow let-row>
@@ -120,7 +118,10 @@
     <ng-container *ngTemplateOutlet="onlineRow; context: { $implicit: row }" />
     @if (row === viz.graveAfter()) {<ng-container *ngTemplateOutlet="graveyard" />}
     @if (row === viz.timeAfter()) {<section app-time-dial [hidden]="chip() === 'podcasts'"></section>}
+    <!-- Bone Beats: the rhythm game's one Home entry (games/bone-beats), placed like on the phone home -->
+    @if (row === beatsAfter()) {<section app-bone-beats-tile [hidden]="chip() === 'podcasts'"></section>}
   }
+  @if (!beatsAfter() && !onlineLoading()) {<section app-bone-beats-tile [hidden]="chip() === 'podcasts'"></section>}
   @if (onlineLoading() && chip() !== 'podcasts') {<p class="App__search-status mw-online-status">Digging up fresh rows for you…</p>}
 </div>
 

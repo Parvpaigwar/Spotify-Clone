@@ -20,6 +20,9 @@ import { SongDetailsService } from './song-details.service';
 import { SongData } from '../core/models';
 import { videoIdOf } from '../core/ytmusic';
 import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
+import { PlaybackModeService } from '../playback/playback-mode.service';
+import { SeekBarComponent } from './seek-bar.component';
+import { coverColor } from '../core/cover-color';
 
 // Now Playing panel: the video (web mode) or cover + spinning record, song info (artist / album link to their pages), where it plays from,
 // the ride pill, Up next (radio / album / playlist queue) and the lyrics.
@@ -34,7 +37,7 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 // Phones: the expanded sheet is the full view.
 @Component({
   selector: 'aside[app-now-panel]',
-  imports: [QueueComponent, SongDetailsComponent, VisualizerComponent],
+  imports: [QueueComponent, SongDetailsComponent, VisualizerComponent, SeekBarComponent],
   encapsulation: ViewEncapsulation.None,
   host: {
     id: 'youtubeBox',
@@ -59,9 +62,11 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
       <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
     </button>
     <span class="App__now-panel-title" (click)="titleClick()"><img src="/theme/pins/sunglasses-headphones.webp" alt="" aria-hidden="true" />Now playing</span>
+    <!-- Phone page: where the music comes from (radio / album / playlist), centred like every music app -->
+    <span class="App__np-from">@if (radio.label(); as from) {<small>Playing from</small><b>{{ from }}</b>}</span>
     <!-- Song page, scrolled past the top: compact play button + title -->
     <div class="App__now-mini" [attr.aria-hidden]="!scrolled()">
-      <button type="button" class="App__now-mini-play" [attr.aria-label]="ui.isPlaying() ? 'Pause' : 'Play'" [tabindex]="scrolled() ? 0 : -1" (click)="navigation.pauseButton()"><i [class]="ui.isPlaying() ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
+      <button type="button" class="App__now-mini-play" [class.is-loading]="ui.isLoading()" [attr.aria-label]="ui.isPlaying() ? 'Pause' : 'Play'" [tabindex]="scrolled() ? 0 : -1" (click)="navigation.pauseButton()"><i [class]="ui.isPlaying() || ui.isLoading() ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
       <b>{{ ui.nowSong()?.songName }}</b>
     </div>
     <div class="App__now-head-tools">
@@ -78,6 +83,7 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
           <i class="fa-solid fa-expand" aria-hidden="true"></i>
         </button>
       </div>
+      <button type="button" class="App__np-more" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-label="More options" title="More options"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>
       <button id="youtubeClose" class="App__now-panel-close" aria-label="Close Now Playing" title="Close" (click)="player.closeNowPanel()">
         <i class="fa-solid fa-xmark" aria-hidden="true"></i>
       </button>
@@ -128,7 +134,7 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 
   <!-- Song page: play / save / like / more -->
   <div class="App__song-actions">
-    <button type="button" class="App__song-play" [attr.aria-label]="ui.isPlaying() ? 'Pause' : 'Play'" [title]="ui.isPlaying() ? 'Pause' : 'Play'" (click)="navigation.pauseButton()"><i [class]="ui.isPlaying() ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
+    <button type="button" class="App__song-play" [class.is-loading]="ui.isLoading()" [attr.aria-label]="ui.isPlaying() ? 'Pause' : 'Play'" [title]="ui.isPlaying() ? 'Pause' : 'Play'" (click)="navigation.pauseButton()"><i [class]="ui.isPlaying() || ui.isLoading() ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
     <button type="button" class="App__song-action App__song-save" (click)="actions.addCurrentToPlaylist($event)" aria-label="Save to a playlist" title="Save to a playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
     <button type="button" class="App__song-action" [class.is-liked]="liked()" (click)="likeClick()" [attr.aria-pressed]="liked()" [attr.aria-label]="liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" [title]="liked() ? 'In Liked Songs' : 'Add to Liked Songs'"><i [class]="liked() ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" aria-hidden="true"></i></button>
     <button type="button" class="App__song-action App__song-viz" [class.is-on]="ui.vizHero()" (click)="ui.vizHero.set(!ui.vizHero())" [attr.aria-pressed]="ui.vizHero()" aria-label="Visualizer" title="Visualizer"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
@@ -143,6 +149,31 @@ import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
           <button type="button" role="menuitem" (click)="share()"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Share · copy link' }}</button>
         </div>
       }
+    </div>
+  </div>
+
+  <!-- Phone page: the player itself (the player bar is hidden while this page is open): title + save / like,
+       drag-to-seek progress, the big controls, then small tools. Hidden everywhere else (src/now-playing.css). -->
+  <div class="App__np-player">
+    <div class="App__np-title">
+      <div><b>{{ ui.nowSong()?.songName }}</b><span>{{ ui.nowSong()?.songSinger }}</span></div>
+      <button type="button" class="App__np-icon" (click)="actions.addCurrentToPlaylist($event)" aria-label="Save to a playlist" title="Save to a playlist"><i class="fa-solid fa-circle-plus" aria-hidden="true"></i></button>
+      <button type="button" class="App__np-icon" [class.is-on]="liked()" (click)="likeClick()" [attr.aria-pressed]="liked()" [attr.aria-label]="liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'"><i [class]="liked() ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" aria-hidden="true"></i></button>
+    </div>
+    <div app-seek-bar></div>
+    <div class="App__np-controls">
+      <button type="button" class="App__np-ctl" [class.is-on]="ui.shuffle()" [attr.aria-pressed]="ui.shuffle()" aria-label="Shuffle" (click)="modes.toggleShuffle()"><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
+      <button type="button" class="App__np-ctl App__np-skip" aria-label="Previous" (click)="navigation.backwardButton()"><i class="fa-solid fa-backward-step" aria-hidden="true"></i></button>
+      <button type="button" class="App__np-play" [class.is-loading]="ui.isLoading()" [attr.aria-label]="ui.isPlaying() ? 'Pause' : 'Play'" (click)="navigation.pauseButton()"><i [class]="ui.isPlaying() || ui.isLoading() ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
+      <button type="button" class="App__np-ctl App__np-skip" aria-label="Next" (click)="navigation.nextFromUser()"><i class="fa-solid fa-forward-step" aria-hidden="true"></i></button>
+      <button type="button" class="App__np-ctl" [class.is-on]="ui.repeat() !== 'off'" [attr.data-repeat]="ui.repeat()" [attr.aria-label]="ui.repeat() === 'off' ? 'Repeat off' : ui.repeat() === 'all' ? 'Repeat all' : 'Repeat one'" [title]="ui.repeat() === 'off' ? 'Repeat off' : ui.repeat() === 'all' ? 'Repeat all' : 'Repeat one'" (click)="modes.cycleRepeat()"><i class="fa-solid fa-repeat" aria-hidden="true"></i>@if (ui.repeat() === 'one') {<span class="App__np-one" aria-hidden="true">1</span>}</button>
+    </div>
+    <div class="App__np-tools">
+      <button type="button" class="App__np-icon" [class.is-on]="ui.vizHero()" [attr.aria-pressed]="ui.vizHero()" aria-label="Visualizer" (click)="toggleViz()"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
+      <button type="button" class="App__np-icon" aria-label="Play Bone Beats to this song" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i></button>
+      <span class="App__np-gap"></span>
+      <button type="button" class="App__np-icon" [attr.aria-label]="copied() ? 'Link copied' : 'Share'" (click)="share()"><i [class]="copied() ? 'fa-solid fa-check' : 'fa-solid fa-share-nodes'" aria-hidden="true"></i></button>
+      <button type="button" class="App__np-icon" aria-label="Queue" (click)="scrollToQueue()"><i class="fa-solid fa-list" aria-hidden="true"></i></button>
     </div>
   </div>
 
@@ -247,6 +278,12 @@ export class NowPanelComponent {
 
   protected readonly view = inject(NowViewService);
   protected readonly navigation = inject(NavigationService);
+  protected readonly modes = inject(PlaybackModeService);
+
+  /** Phone page: the queue button scrolls down to the queue section. */
+  protected scrollToQueue(): void {
+    this.host.querySelector<HTMLElement>('.App__queue')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
   private readonly songDetails = inject(SongDetailsService);
 
   /** Song page (desktop); phones use the expanded sheet instead. */
@@ -351,6 +388,17 @@ export class NowPanelComponent {
     afterNextRender(() => {
       this.lyrics.attach(this.q('#lyricsBody'), this.q('#lyricsPuller'));
       this.player.onTimeUpdate(({ duration }) => this.playerDuration.set(Math.round(duration || 0)));
+    });
+    // Phone page background: the cover's own colour (core/cover-color.ts), cross-faded in CSS (@property --np-color)
+    effect(() => {
+      const src = this.ui.nowSong()?.songImage;
+      untracked(() =>
+        coverColor(src).then((color) => {
+          if (this.ui.nowSong()?.songImage !== src) return; // another song meanwhile
+          if (color) this.host.style.setProperty('--np-color', color);
+          else this.host.style.removeProperty('--np-color');
+        }),
+      );
     });
     // A new song: its lyrics start collapsed again, the menu closes
     effect(() => {

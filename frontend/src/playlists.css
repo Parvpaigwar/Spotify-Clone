@@ -479,12 +479,17 @@ body.pl-dragging * {
   }
   .pl-tracks .ytm-track,
   .pl-tracks:has(.ytm-track-cover):not(:has(.ytm-track-album)) .ytm-track:not(.ytm-track--static) {
-    grid-template-columns: 40px auto minmax(0, 1fr) auto;
+    /* the number sits on the page's left edge, in line with the hero above (was a 40px right-aligned column
+       that pushed every row ~50px in; user 2026-11-30) */
+    grid-template-columns: 22px auto minmax(0, 1fr) auto;
     gap: 10px;
-    padding: 4px 4px;
+    padding: 4px 0;
   }
   .pl-tracks:not(:has(.ytm-track-cover)) .ytm-track:not(.ytm-track--static) {
-    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+  .pl-tracks:has(.pl-grip) .ytm-track:not(.ytm-track--static) {
+    grid-template-columns: 44px auto minmax(0, 1fr) auto; /* your own playlists: the drag grip + the number */
   }
   .pl-tracks .ytm-track-actions .ytm-icon:not(:first-child) {
     display: inline-block;
@@ -496,6 +501,8 @@ body.pl-dragging * {
   .pl-tracks .ytm-track-index {
     gap: 2px;
     font-size: 13px;
+    justify-content: flex-start;
+    text-align: left;
   }
   .lib-page-search {
     flex-basis: 100%;

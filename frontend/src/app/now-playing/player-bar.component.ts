@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, DOCUMENT, ElementRef, OnDestroy, ViewEncapsulation, computed, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, DOCUMENT, ElementRef, NgZone, OnDestroy, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { UiStateService } from '../core/ui-state.service';
 import { NavigationService } from '../playback/navigation.service';
 import { PlayerService } from '../playback/player.service';
@@ -41,7 +41,7 @@ import { PlayQueueService } from '../core/play-queue.service';
     <div class="upper">
       <button class="shuffleButton" [class.is-on]="ui.shuffle()" [attr.aria-pressed]="ui.shuffle()" [attr.aria-label]="ui.shuffle() ? 'Shuffle: on' : 'Shuffle: off'" [title]="ui.shuffle() ? 'Shuffle: on' : 'Shuffle'" (click)="modes.toggleShuffle()"><i class="fa-solid fa-shuffle"></i></button>
       <button class="backwardButton" aria-label="Previous" title="Previous" (click)="navigation.backwardButton()"><i class="fa-solid fa-backward-step"></i></button>
-      <button class="pauseButton" aria-label="Play / pause" title="Play / pause" (click)="navigation.pauseButton()"><i id="runPauseButton" [attr.class]="ui.isPlaying() ? 'fa-solid fa-pause' : 'fa-solid fa-play'"></i></button>
+      <button class="pauseButton" [class.is-loading]="ui.isLoading()" [attr.aria-busy]="ui.isLoading()" aria-label="Play / pause" title="Play / pause" (click)="navigation.pauseButton()"><i id="runPauseButton" [attr.class]="ui.isPlaying() || ui.isLoading() ? 'fa-solid fa-pause' : 'fa-solid fa-play'"></i></button>
       <button class="forwardButton" aria-label="Next" title="Next" (click)="navigation.nextFromUser()"><i class="fa-solid fa-forward-step"></i></button>
       <button class="repeatButton" [class.is-on]="ui.repeat() !== 'off'" [attr.data-repeat]="ui.repeat()" [attr.aria-label]="repeatLabel()" [title]="repeatLabel()" (click)="modes.cycleRepeat()"><i class="fa-solid fa-repeat"></i>@if (ui.repeat() === 'one') {<span class="repeatOne" aria-hidden="true">1</span>}</button>
     </div>
@@ -49,7 +49,7 @@ import { PlayQueueService } from '../core/play-queue.service';
       <audio id="audioPlayer"></audio>
       <div id="song-info">
         <span id="current-time">0:00</span>
-        <div id="progress-container">
+        <div id="progress-container" role="slider" tabindex="0" aria-label="Song position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div id="progress-bar"></div>
           <div id="progress-dot"></div>
         </div>
@@ -137,10 +137,11 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
     if (this.menuOpen() && !(event.target as Element).closest?.('.App__now-menu, .App__now-menu-toggle')) this.menuOpen.set(false);
   }
   protected readonly repeatLabel = computed(() =>
-    ({ off: 'Repeat: off', all: 'Repeat: all', one: 'Repeat: this song' })[this.ui.repeat()],
+    ({ off: 'Repeat off', all: 'Repeat all', one: 'Repeat one' })[this.ui.repeat()],
   );
   private readonly document = inject(DOCUMENT);
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private readonly zone = inject(NgZone);
   private resizeObserver: ResizeObserver | null = null;
 
   ngAfterViewInit(): void {
@@ -191,18 +192,65 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
     const currentTimeLabel = q('current-time');
     const durationLabel = q('song-duration');
 
-    this.player.onTimeUpdate(({ current, duration }) => {
+    let duration = 0;
+    let dragging: number | null = null; // pointer id while the listener drags the dot
+    let dragFraction = 0;
+    const draw = (fraction: number, current: number) => {
+      const percent = Math.max(0, Math.min(1, fraction)) * 100;
+      // transform-free width/left on two tiny absolutely positioned boxes: cheap (no layout outside the bar)
+      progressBar.style.width = `${percent}%`;
+      progressDot.style.left = `${percent}%`;
       currentTimeLabel.textContent = formatTime(current);
+      progressContainer.setAttribute('aria-valuenow', String(Math.round(percent)));
+      progressContainer.setAttribute('aria-valuetext', `${formatTime(current)} of ${formatTime(duration)}`);
+    };
+
+    this.player.onTimeUpdate(({ current, duration: d }) => {
+      duration = d || 0;
       durationLabel.textContent = formatTime(duration);
-      const progressPercent = duration ? (current / duration) * 100 : 0;
-      progressBar.style.width = `${progressPercent}%`;
-      progressDot.style.left = `${progressPercent}%`;
+      if (dragging !== null) return; // the dot follows the finger, not the song, until it is let go
+      draw(duration ? current / duration : 0, current);
     });
 
-    // Seek: jump to where the user clicked on the bar
-    progressContainer.addEventListener('click', (e) => {
+    // Seek by clicking or DRAGGING (mouse, touch, pen): the dot and the time follow the pointer, the song jumps
+    // once on release (seeking on every move would make the audio stutter and refetch).
+    const fractionAt = (clientX: number) => {
       const rect = progressContainer.getBoundingClientRect();
-      this.player.seek((e.clientX - rect.left) / rect.width);
+      return rect.width ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0;
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== dragging) return;
+      dragFraction = fractionAt(e.clientX);
+      draw(dragFraction, dragFraction * duration);
+    };
+    const end = (e: PointerEvent, commit: boolean) => {
+      if (e.pointerId !== dragging) return;
+      dragging = null;
+      progressContainer.classList.remove('is-dragging');
+      if (commit && duration) this.player.seek(dragFraction);
+    };
+    this.zone.runOutsideAngular(() => {
+      progressContainer.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !duration) return;
+        e.preventDefault(); // no text selection / page scroll while dragging
+        dragging = e.pointerId;
+        progressContainer.setPointerCapture(e.pointerId); // keeps the drag even when the pointer leaves the bar
+        progressContainer.classList.add('is-dragging');
+        move(e);
+      });
+      progressContainer.addEventListener('pointermove', move);
+      progressContainer.addEventListener('pointerup', (e) => end(e, true));
+      progressContainer.addEventListener('pointercancel', (e) => end(e, false));
+      progressContainer.addEventListener('lostpointercapture', (e) => end(e, true));
+      // Keyboard: ← / → 5 s, Home / End
+      progressContainer.addEventListener('keydown', (e) => {
+        if (!duration) return;
+        const now = this.player.getPlaybackTime().time;
+        const to = { ArrowLeft: now - 5, ArrowRight: now + 5, ArrowDown: now - 5, ArrowUp: now + 5, Home: 0, End: duration - 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        this.player.seekTo(Math.max(0, Math.min(duration - 0.5, to)));
+      });
     });
   }
 
