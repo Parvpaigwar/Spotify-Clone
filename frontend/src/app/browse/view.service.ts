@@ -1,10 +1,10 @@
 // Pages that open inside the main view: album, artist, playlist, your library, a local playlist, listening stats,
-// the Profile page (account + Your style + settings) and playlist import.
+// the Profile page (account + Your style + settings), playlist import and the admin overview (staff only).
 // The top bar's ‹ › arrows walk this history; Home closes every page.
 import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 
 // 'settings' is an old name of 'profile' (kept so older callers still land on the Profile page).
-export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'profile' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse' | 'bone-beats';
+export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'profile' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse' | 'bone-beats' | 'admin';
 export interface View {
   kind: ViewKind;
   id?: string | number;

@@ -403,6 +403,8 @@ export class YtMusicApi {
   following = () => this.get<{ users: { username: string; since: string }[] }>('social/following');
   follow = (username: string) => this.send('POST', 'social/following', { username });
   unfollow = (username: string) => this.send('DELETE', `social/following/${encodeURIComponent(username)}`);
+  /** Admin overview (staff only, 403 otherwise). tz = getTimezoneOffset() so the day buckets are the admin's days. */
+  adminStats = () => this.get<any>('admin/stats', { tz: new Date().getTimezoneOffset() });
   activity = () => this.get<{ activity: { username: string; track: YtTrack; playedAt: string }[] }>('social/activity');
 
   // Playlist import (SimpMusic-style): Spotify's account-data export is parsed by the server, matched to songs

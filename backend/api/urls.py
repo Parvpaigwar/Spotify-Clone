@@ -5,7 +5,7 @@
 from django.http import JsonResponse
 from django.urls import path
 
-from .views import auth, catalog, imports, library, lyrics, social, stream
+from .views import admin, auth, catalog, imports, library, lyrics, social, stream
 
 
 def health(request):
@@ -15,6 +15,7 @@ def health(request):
 urlpatterns = [
     path("health", health),
     path("config", auth.config),
+    path("admin/stats", admin.stats),
     path("auth/signup", auth.signup),
     path("auth/login", auth.login),
     path("auth/logout", auth.logout),
