@@ -1,5 +1,15 @@
 package com.parvpaigwar.marrow;
 
+import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
+import com.parvpaigwar.marrow.media.MarrowMediaPlugin;
 
-public class MainActivity extends BridgeActivity {}
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        // Local plugins (in this app module, not from npm) must be registered before the bridge starts
+        registerPlugin(MarrowMediaPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
