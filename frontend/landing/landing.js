@@ -50,7 +50,9 @@ let tabTimer = 0;
 // ---------- APK: GitHub Releases (Actions attaches a signed marrow.apk to every version tag) ----------
 // /download/marrow.apk on our domain redirects to the latest release asset (Caddyfile). Whether a release exists is
 // asked from GitHub's API (anonymous + CORS; 404 = no release yet), cached in sessionStorage for 10 minutes because
-// GitHub allows 60 anonymous requests per hour per IP. No release / no marrow.apk asset → "Coming soon" stays.
+// GitHub allows 60 anonymous requests per hour per IP. The markup starts as a working Download link (so crawlers,
+// no-JS visitors and a rate-limited / unreachable API still get the APK); the API only adds version + checksum, and
+// only a definite "no release / no marrow.apk asset" answer switches the button to "Coming soon".
 const RELEASE_API = 'https://api.github.com/repos/Parvpaigwar/Spotify-Clone/releases/latest';
 const RELEASE_KEY = 'marrowApkReleaseSS';
 async function latestApk() {
@@ -58,15 +60,16 @@ async function latestApk() {
     const hit = JSON.parse(sessionStorage.getItem(RELEASE_KEY) || 'null');
     if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.apk;
   } catch { /* storage blocked: just ask GitHub */ }
-  let apk = null;
+  let apk = null; // null = unknown (offline, rate limited): keep the Download link
   try {
     const r = await fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
+    if (r.status === 404) apk = { none: true };
     if (r.ok) {
       const rel = await r.json();
       const asset = (rel.assets || []).find((a) => a.name === 'marrow.apk');
       // digest = "sha256:<hex>" (GitHub computes it for every release asset); missing → no checksum shown
       const m = /^sha256:([0-9a-f]{64})$/i.exec(asset && asset.digest ? String(asset.digest) : '');
-      if (asset) apk = { tag: rel.tag_name || '', size: asset.size || 0, sha256: m ? m[1].toLowerCase() : '' };
+      apk = asset ? { tag: rel.tag_name || '', size: asset.size || 0, sha256: m ? m[1].toLowerCase() : '' } : { none: true };
     }
   } catch { apk = null; }
   try { sessionStorage.setItem(RELEASE_KEY, JSON.stringify({ at: Date.now(), apk })); } catch { /* ignore */ }
@@ -74,14 +77,20 @@ async function latestApk() {
 }
 (async () => {
   const apk = await latestApk();
-  if (!apk) return; // the markup starts in the "Coming soon" state
+  if (!apk) return; // unknown: the markup's Download link stays
+  if (apk.none) {
+    // GitHub says there is no APK yet: show "Coming soon" instead of a link that would 404
+    for (const a of $$('[data-apk]')) {
+      a.classList.add('is-soon');
+      a.removeAttribute('href');
+      a.setAttribute('role', 'button');
+      a.setAttribute('aria-disabled', 'true');
+      a.setAttribute('tabindex', '0');
+    }
+    return;
+  }
   const mb = apk.size ? ` · ${Math.max(1, Math.round(apk.size / 1048576))} MB` : '';
   for (const a of $$('[data-apk]')) {
-    a.classList.remove('is-soon');
-    a.href = '/download/marrow.apk';
-    a.removeAttribute('role');
-    a.removeAttribute('aria-disabled');
-    a.removeAttribute('tabindex');
     const label = a.querySelector('[data-apk-label]');
     if (label) label.textContent = `Download ${apk.tag}${mb}`.replace('Download  ·', 'Download ·');
   }
