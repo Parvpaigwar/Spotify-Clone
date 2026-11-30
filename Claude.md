@@ -311,15 +311,50 @@ User constraints: nothing YouTube-related on the server, nothing paid, no extra 
 - **Failure log on the device only**: last 200 events (`marrowDiagLS`: time, kind, client, error code, app version;
   no video ids / URLs / account data). "Playback health" box (`browse/playback-health.component.ts`) on the
   Settings page under the Mode switch, dev builds only (MODE_SWITCH), with "Copy report" / "Check recipe now".
-- **App updates** (native only; web skips): `core/update-check.ts` + `ui/update-popup.component.ts`. Sources of
-  truth: the latest GitHub release (`api.github.com/repos/Parvpaigwar/Spotify-Clone/releases/latest`, at most once
-  a day; tag = semver `v1.4.0`; first `*.apk` asset, else the release page; drafts / pre-releases ignored) and the
-  recipe's `minAppVersion` + `message`. App version = `frontend/package.json` "version" → `environment.appVersion`
-  (scripts/env.mjs). Newer release → modal "A new Marrow is out" (version, release notes, [Update] = APK,
-  [Later] = snooze 24 h; a newer tag shows again at once). Installed < minAppVersion → non-dismissible "Please
-  update to keep digging". Checked at launch, on return to the foreground and every 24 h. Dev preview:
-  `window.__marrowUpdatePopup({kind:'available', release:{tag:'v1.4.0', name:'v1.4.0', url:'#', pageUrl:'#', notes:'…'}})`.
-  Release tags must be bumped together with package.json "version" (it is still 0.0.0; android versionName 1.0).
+- **App updates = HARD, installed inside the app** (user decision 2026-11-30: "every app must get updates, a proper
+  popup and an internal update, no downloading again by hand"). Android only; the website never shows any of it; iOS
+  can't sideload (it would only get the browser link). Files: `core/update-check.ts` (check + which popup),
+  `core/updater.ts` (JS side of the plugin), `ui/update-popup.component.ts` (popup + install flow), local Capacitor
+  plugin `MarrowUpdater` = `android/app/src/main/java/com/parvpaigwar/marrow/updates/` (`MarrowUpdaterPlugin.java`,
+  `UpdateFileProvider.java`; registered in MainActivity next to MarrowMedia; manifest: `REQUEST_INSTALL_PACKAGES` +
+  provider `${applicationId}.updates` with `res/xml/update_paths.xml`).
+  - Sources of truth: the latest GitHub release (`api.github.com/repos/Parvpaigwar/Spotify-Clone/releases/latest`,
+    unauthenticated, at most every **6 h**, every 10 min while a newer release has no APK yet; tag = semver `v1.4.0`;
+    first `*.apk` asset with its `size` and `digest` "sha256:…"; drafts / pre-releases ignored) and the recipe's
+    `minAppVersion` + `message`. App version = `frontend/package.json` "version" → `environment.appVersion` (CI sets
+    it from the tag). Checked at launch, on resume / return to the foreground and every 6 h.
+  - **Every newer release with an APK is a HARD update**: full-screen "Fresh bones are here" (version, size, release
+    notes), no Later; Escape, taps, history and Android's back button can't close it (back minimizes the app; the
+    back-button listener exists only while a popup shows). Installed < `minAppVersion` → the same hard screen
+    ("Please update to keep digging"). A newer release without its APK (CI still uploading) shows nothing yet.
+  - **Optional release**: `[optional]` anywhere in the release notes → the old dismissible card "A new Marrow is
+    out" ([Later] = snooze 24 h, Escape / backdrop / back = Later, Cancel while downloading). The mark is hidden.
+  - Flow: [Update now] → plugin `download({url, version, sha256, size})` streams the APK to
+    `getExternalFilesDir/updates/marrow-<ver>.apk` (via `.part`, follows github.com → objects.githubusercontent.com
+    redirects, https only, 20 s connect / 30 s read timeouts, partial file deleted on any failure, an already
+    downloaded + matching file is reused) with `progress` events (bar, "7.2 MB of 15.9 MB") → SHA-256 checked against
+    GitHub's digest (else the size) → `canInstall()`; Android 8+ without "Install unknown apps" → "Allow Marrow to
+    install updates" + [Open settings] (`ACTION_MANAGE_UNKNOWN_APP_SOURCES` for Marrow); back in the app the install
+    continues by itself → `install()` opens Android's installer (FileProvider content:// URI, ACTION_VIEW; Android 6:
+    file:// URI). Installer cancelled → back in the app the hard popup shows [Install] again. Errors → message +
+    [Try again] + "Download in browser instead". The next launch on the new versionName deletes the update files.
+  - **Publishing**: push a tag `vX.Y.Z` (minor, patch < 100) → `.github/workflows/android-release.yml` builds, signs
+    and publishes; **versionCode = major*10000 + minor*100 + patch** (v1.0.2 → 10002; the first two releases used the
+    run number 2 / 3, so any newer code is higher; Android refuses an update with a lower code). Hard by default.
+    Optional: annotated tag with the mark in its message, which becomes the release notes:
+    `git tag -a v1.0.3 -m "Smoother lyrics [optional]"` (or edit the release notes on GitHub; phones re-read them
+    within 6 h, so a hard release can also be turned optional afterwards). Tag notes without the mark = what's new in
+    the hard popup. Every release MUST be signed with the same keystore or the install fails.
+  - Apps installed before this version (v1.0.0 / v1.0.1) only have the old "open the APK in the browser" popup: the
+    first update to the in-app updater must be installed by hand once (download marrow.apk, open it, Install over the
+    old app; data stays). From then on updates install from inside the app.
+  - Dev preview (dev builds): `window.__marrowUpdatePopup(state, phase?)`, e.g.
+    `__marrowUpdatePopup({kind:'required', reason:'release', minVersion:'1.4.0', url:'#', message:null, release:{tag:'v1.4.0', name:'v1.4.0', url:'#x.apk', apkUrl:'#x.apk', pageUrl:'#', notes:'…', size:16691624}}, {k:'downloading', received:7e6, total:16691624})`
+    (phases idle / downloading / verifying / permission / ready / installing / error); `window.__marrowUpdaterMock`
+    (set before the app starts) replaces the plugin. Test: `node --experimental-websocket test/update-popup.mjs`
+    (own dev server `npx ng serve --port 4294 --live-reload false --hmr false`; 35 checks, screenshots in
+    `test/out/update/`); logic in `node test/resilience.mjs`. Not testable without a phone + two signed releases: the
+    real download / installer / permission screens.
 - **YouTube watch** (`.github/workflows/youtube-watch.yml` → `frontend/test/youtube-watch.mjs`, daily 03:17 UTC +
   "Run workflow"; free runner, built-in GITHUB_TOKEN only): (1) live catalog checks through the device engine
   (visitorData, search, suggestions, home, album, artist, playlist, next): parser throws / empty shapes = HARD FAIL
@@ -348,7 +383,7 @@ User constraints: nothing YouTube-related on the server, nothing paid, no extra 
    Emergency: `"killSwitch": true, "message": "…"` stops audio on every phone with that message.
 3. If code is needed (structural break = HARD FAIL: YouTube changed its data layout): fix the parsers in
    `frontend/src/app/core/device/`, bump `frontend/package.json` "version", tag a GitHub release `vX.Y.Z` with the
-   APK attached; phones show "A new Marrow is out" within a day. To force old apps off, raise `minAppVersion` in
+   APK attached; phones get the hard in-app update within 6 h (add `[optional]` to the notes for a dismissible one). To force old apps off, raise `minAppVersion` in
    the recipe. (Possible later, not set up: an AI fix agent such as a Claude GitHub Action could open a fix PR
    automatically on a HARD FAIL issue, but it needs a paid API key, so it was left out by the free-only rule.)
 
