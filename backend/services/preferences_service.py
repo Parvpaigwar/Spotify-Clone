@@ -9,7 +9,8 @@ from ytmusic.models import UserPreferences
 
 ALLOWED_KEYS = ("style", "playback", "playlistOrders", "home", "whatsNewSeenAt", "nowPlayingSize", "resume", "appIcon")
 # resume: {id, time, at, song}; appIcon: chosen app / tab icon id (frontend core/app-icons.ts; the launcher icon itself is per device)
-# Keys of removed features: no longer accepted, dropped from stored rows (boneBeats = Bone Beats, removed 2026-12-02)
+# Keys of removed features: silently ignored when sent (older app versions still send them; refusing would make
+# their whole save fail) and dropped from stored rows (boneBeats = Bone Beats, removed 2026-12-02)
 REMOVED_KEYS = ("boneBeats",)
 MAX_BYTES = 64 * 1024
 
@@ -31,6 +32,7 @@ def _without_removed(data) -> dict:
 def patch(user, changes) -> dict:
     if not isinstance(changes, dict):
         raise _bad("BAD_REQUEST", "Send a JSON object of preferences")
+    changes = _without_removed(changes)
     unknown = sorted(set(changes) - set(ALLOWED_KEYS))
     if unknown:
         raise _bad("BAD_REQUEST", f"Unknown preference keys: {', '.join(unknown)} (allowed: {', '.join(ALLOWED_KEYS)})")

@@ -374,12 +374,16 @@ class ResumePreferenceTests(TestCase):
 
 @override_settings(ALLOW_GUEST=True)
 class RemovedPreferenceKeyTests(TestCase):
-    """Bone Beats was removed (2026-12-02): its "boneBeats" key is refused and dropped from stored rows."""
+    """Bone Beats was removed (2026-12-02): its "boneBeats" key is ignored when sent (older apps still
+    send it: their save must not fail) and dropped from stored rows."""
 
-    def test_bone_beats_key_refused(self):
-        body = {"boneBeats": {"yt:abcdefghijk": {"best": 41200, "acc": 93.4, "at": 1}}}
+    def test_bone_beats_key_ignored(self):
+        body = {"boneBeats": {"yt:abcdefghijk": {"best": 41200, "acc": 93.4, "at": 1}}, "whatsNewSeenAt": 7}
         r = self.client.patch(f"{API}/me/preferences", json.dumps(body), content_type="application/json")
-        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.status_code, 200)
+        prefs = self.client.get(f"{API}/me/preferences").json()["preferences"]
+        self.assertNotIn("boneBeats", prefs)
+        self.assertEqual(prefs["whatsNewSeenAt"], 7)
 
     def test_old_stored_key_is_dropped(self):
         from services import auth_service
