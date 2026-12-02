@@ -66,6 +66,11 @@ public class MarrowMediaPlugin extends Plugin {
         });
     }
 
+    /** For other native code (alternate app icons): is a song in the lock-screen / notification player right now? */
+    public static boolean isPlayerShown() {
+        return NowPlaying.isShown();
+    }
+
     @PluginMethod
     public void setMetadata(PluginCall call) {
         final String title = call.getString("title", "");

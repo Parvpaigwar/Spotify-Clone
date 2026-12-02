@@ -3,6 +3,7 @@ package com.parvpaigwar.marrow;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 import com.parvpaigwar.marrow.auth.MarrowGooglePlugin;
+import com.parvpaigwar.marrow.icons.MarrowIconPlugin;
 import com.parvpaigwar.marrow.media.MarrowMediaPlugin;
 import com.parvpaigwar.marrow.updates.MarrowUpdaterPlugin;
 
@@ -14,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MarrowMediaPlugin.class);
         registerPlugin(MarrowUpdaterPlugin.class);
         registerPlugin(MarrowGooglePlugin.class);
+        registerPlugin(MarrowIconPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
