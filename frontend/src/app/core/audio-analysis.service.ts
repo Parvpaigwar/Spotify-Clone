@@ -1,5 +1,5 @@
 // AudioAnalysisService: what the current song SOUNDS like, for anything that reacts to the music (the Now Playing
-// visualizer, the "Bone Beats" rhythm game, …). Same shape from every source.
+// visualizer). Same shape from every source.
 //
 //   const a = inject(AudioAnalysisService).acquire();   // start: nothing runs while no one holds a handle
 //   … every animation frame:  const f = a.frame();      // { bands, rms, beat, onset, source, time }

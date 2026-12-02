@@ -46,7 +46,7 @@
 <div class="App__top-right">
   <button id="whatsNewButton" class="App__icon-button mw-bell" [class.has-news]="news.hasNew()" [attr.aria-label]="news.hasNew() ? 'What\'s new (new releases)' : 'What\'s new'" title="What's new" (click)="openPage('whats-new')"><i class="fa-regular fa-bell"></i>@if (news.hasNew()) {<span class="mw-dot" aria-hidden="true"></span>}</button>
   <button id="friendsButton" class="App__icon-button" aria-label="Friend activity" title="Friend activity" (click)="openPage('friends')"><i class="fa-solid fa-user-group"></i></button>
-  <!-- Profile picture = the Profile page (account, Your style, settings, stats, import, Bone Beats…).
+  <!-- Profile picture = the Profile page (account, Your style, settings, stats, import…).
        There is no separate gear button any more. -->
   <button class="App__user" id="profileButton" aria-label="Your profile and settings" [title]="account.user()?.username ? account.user().username + ' · Profile' : 'Profile'" [class.has-news]="news.hasNew()" (click)="openPage('profile')">
     <span class="App__figure" app-avatar></span>

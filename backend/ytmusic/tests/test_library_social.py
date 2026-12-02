@@ -373,19 +373,24 @@ class ResumePreferenceTests(TestCase):
 
 
 @override_settings(ALLOW_GUEST=True)
-class BoneBeatsPreferenceTests(TestCase):
-    """Bone Beats (the rhythm game) keeps the best score per song in the "boneBeats" preference key."""
+class RemovedPreferenceKeyTests(TestCase):
+    """Bone Beats was removed (2026-12-02): its "boneBeats" key is refused and dropped from stored rows."""
 
-    def test_bone_beats_key_round_trip_and_merge(self):
-        first = {"boneBeats": {"yt:abcdefghijk": {"best": 41200, "acc": 93.4, "at": 1}}}
-        r = self.client.patch(f"{API}/me/preferences", json.dumps(first), content_type="application/json")
-        self.assertEqual(r.status_code, 200)
-        # the whole key is replaced on each PATCH (the client sends its merged map)
-        both = {"boneBeats": {**first["boneBeats"], "src:3": {"best": 9000, "acc": 71.0, "at": 2}}}
-        self.client.patch(f"{API}/me/preferences", json.dumps(both), content_type="application/json")
+    def test_bone_beats_key_refused(self):
+        body = {"boneBeats": {"yt:abcdefghijk": {"best": 41200, "acc": 93.4, "at": 1}}}
+        r = self.client.patch(f"{API}/me/preferences", json.dumps(body), content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_old_stored_key_is_dropped(self):
+        from services import auth_service
+
+        guest = auth_service.guest_user()
+        UserPreferences.objects.update_or_create(user=guest, defaults={"data": {"boneBeats": {"x": 1}, "home": {"a": 1}}})
         prefs = self.client.get(f"{API}/me/preferences").json()["preferences"]
-        self.assertEqual(prefs["boneBeats"]["yt:abcdefghijk"]["best"], 41200)
-        self.assertEqual(prefs["boneBeats"]["src:3"]["acc"], 71.0)
+        self.assertNotIn("boneBeats", prefs)
+        self.assertEqual(prefs["home"], {"a": 1})
+        self.client.patch(f"{API}/me/preferences", json.dumps({"whatsNewSeenAt": 5}), content_type="application/json")
+        self.assertEqual(UserPreferences.objects.get(user=guest).data, {"home": {"a": 1}, "whatsNewSeenAt": 5})
 
 
 class SpotifyLinkTests(TestCase):

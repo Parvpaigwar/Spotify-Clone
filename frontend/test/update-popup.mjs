@@ -42,7 +42,7 @@ const MOCK = `(() => {
   };
 })();`;
 
-const NOTES = "Lock screen player with skull covers\nBone Beats: hard mode charts\nFaster home page on older phones\nFixes the queue jumping after a skip";
+const NOTES = "Lock screen player with skull covers\nSong cloud: bigger covers\nFaster home page on older phones\nFixes the queue jumping after a skip";
 const release = (tag, extra = {}) => ({ tag, name: `Marrow ${tag}`, url: "https://github.com/x/y/releases/download/" + tag + "/marrow.apk", pageUrl: "https://github.com/x/y/releases/tag/" + tag, notes: NOTES, apkUrl: "https://github.com/x/y/releases/download/" + tag + "/marrow.apk", sha256: "822e6e9307170a5982ba7be97102ea092348fa4bf69082597ffb112c85964ed7", size: 16691624, optional: false, ...extra });
 const hard = (tag) => ({ kind: "required", reason: "release", minVersion: tag.slice(1), url: release(tag).url, message: null, release: release(tag) });
 
@@ -91,7 +91,7 @@ try {
   await shot("hard-idle-393");
   const b0 = await buttons();
   check("2. hard popup: full screen, Update now, no Later / Cancel", (await page.evaluate(`(() => { const r = document.querySelector('.mw-hard').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight; })()`)) && b0.includes("Update now") && !b0.some((b) => /Later|Cancel/.test(b)), b0.join(" | "));
-  check("hard popup: version, size and notes", /v1\.0\.2/.test(await text(".mw-hard-sub")) && /15\.9 MB/.test(await text(".mw-hard-sub")) && /Bone Beats/.test(await text(".mw-hard-notes")), await text(".mw-hard-sub"));
+  check("hard popup: version, size and notes", /v1\.0\.2/.test(await text(".mw-hard-sub")) && /15\.9 MB/.test(await text(".mw-hard-sub")) && /Song cloud/.test(await text(".mw-hard-notes")), await text(".mw-hard-sub"));
   await key("Escape");
   await sleep(150);
   check("hard popup: Escape can't close it", await hardShown());

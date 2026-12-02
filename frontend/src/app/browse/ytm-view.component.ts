@@ -23,12 +23,10 @@ import { WhatsNewPageComponent } from './whats-new-page.component';
 import { FriendsPageComponent } from './friends-page.component';
 import { AdminPageComponent } from './admin-page.component';
 import { BrowsePageComponent } from './browse-page.component';
-import { BoneBeatsComponent } from '../games/bone-beats/bone-beats.component';
 import { StylePickerComponent } from '../now-playing/style-picker.component';
 import { CoverChooseComponent } from './cover-picker.component';
 import { ProfilePictureComponent } from './profile-picture.component';
 import { WhatsNewService } from './whats-new.service';
-import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 import { PlaybackHealthComponent } from './playback-health.component';
 import { BlendPageComponent } from './blend/blend-page.component';
 import { BlendEntryService } from './blend/blend-entry.service';
@@ -51,7 +49,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -111,7 +109,6 @@ export class YtmViewComponent {
   protected readonly days = signal(7);
   protected readonly maxHour = computed(() => Math.max(1, ...(this.stats()?.hourHistogram || [0])));
   protected readonly news = inject(WhatsNewService);
-  private readonly boneBeats = inject(BoneBeatsService);
   private readonly document = inject(DOCUMENT);
   protected readonly tryingLight = signal(false);
 
@@ -180,7 +177,6 @@ export class YtmViewComponent {
         case 'whats-new':
         case 'friends':
         case 'browse':
-        case 'bone-beats':
         case 'admin':
           this.data.set({});
           break;
@@ -287,11 +283,6 @@ export class YtmViewComponent {
     this.settings.set('lyricsOffsetMs', Math.max(-3000, Math.min(3000, Number(value) || 0)));
   }
   protected offsetLabel = (ms: number) => (!ms ? 'In time' : `${Math.abs(ms / 1000).toFixed(2).replace(/0$/, '')} s ${ms > 0 ? 'later' : 'earlier'}`);
-
-  /** Profile → Bone Beats (the rhythm game). */
-  protected openGame(): void {
-    this.boneBeats.open();
-  }
 
   /** The "Light mode" switch slides on… the page winces, and it snaps back. Marrow is dark only. */
   protected tryLightMode(): void {
