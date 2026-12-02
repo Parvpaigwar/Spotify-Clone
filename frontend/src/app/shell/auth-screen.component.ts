@@ -134,7 +134,7 @@ type Tab = 'login' | 'signup';
         </p>
         }
       </div>
-      <p class="auth-foot">A research project · music is never stored on our servers</p>
+      <p class="auth-foot">Free full songs · music is never stored on our servers</p>
     </div>
   `,
 })
