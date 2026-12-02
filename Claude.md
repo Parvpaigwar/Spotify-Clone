@@ -750,3 +750,20 @@ APK's version, switches on the next launch or on resume while nothing plays (nev
 bundles (resetWhenUpdate). Native changes (Java, permissions, icons, new plugins) still need a new APK: bump
 package.json "version" + annotated tag vX.Y.Z → android-release.yml → in-app update popup. Bundles built after the
 bump target the new APK only.
+
+## Phone song page gestures + player bar heart (2026-12-02)
+- **Player bar heart = a toggle** (`now-playing/like.service.ts`): it used to only ever like (the old likeButton.js
+  port; a second tap just toasted "already liked"). Now `LibraryActionsService.toggleLike` (same path as the song
+  page / track lists: `likedsongDataLS`, the `likedIds` signal, server `library/liked`), outline grey = not liked,
+  green filled = liked (`.likeButton.is-liked`, CSS in `src/now-playing.css`); unlike toasts `unliked`.
+- **Seek bar on the phone song page couldn't be dragged**: `src/touch.css` gave every `[role="slider"]`
+  `touch-action: manipulation`, loaded after `now-playing.css` with the same specificity, so it beat
+  `.App__seek-track { touch-action: none }` → a sideways drag became a browser pan → `pointercancel` → the drag was
+  dropped (the player bar's `#progress-container` survived only through its id's specificity). Sliders are
+  `touch-action: none` in touch.css now.
+- **Swipe = change song** (`now-playing/song-swipe.ts`, installed by NowPanelComponent; phone sheet only): left =
+  `nextFromUser`, right = `backwardButton`. Cover + title row follow the finger (rAF, outside the zone, transform /
+  opacity), commit past 30% of the width or a fling (> 0.5 px/ms, ≥ 40px), else spring back; reduced motion = no
+  slide. The sheet is `touch-action: pan-y` (vertical scroll stays the browser's; direction locked after 10px).
+  Ignored when the touch starts on a slider / input / `.App__seek` / queue grip / visualizer / menus / anything that
+  scrolls sideways. The click after a swipe is swallowed. Test: `test/np-gestures.mjs` (App mode, 390px touch, 24 checks).

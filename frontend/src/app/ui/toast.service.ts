@@ -33,6 +33,13 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
             ["Loved it once, love it still", "{name} was already liked."],
         ],
     },
+    unliked: {
+        art: [pin("headache-headphones"), theme("walkman")],
+        lines: [
+            ["Back to the dust", "{name} left Liked Songs."],
+            ["Unloved, unburied", "{name} is out of Liked Songs."],
+        ],
+    },
     playNext: {
         art: [pin("vinyl-hands"), pin("dancing-earbuds"), pin("orange-headphones")],
         lines: [
