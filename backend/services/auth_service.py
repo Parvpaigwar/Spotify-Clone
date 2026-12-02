@@ -54,10 +54,14 @@ def set_avatar(user, value):
     an allowed skull path or a JPEG/PNG/WebP data URL <= 400 KB). The shared guest user can't have one."""
     if user.username.lower() == GUEST_USERNAME:
         raise _bad("LOGIN_REQUIRED", "Log in to keep a profile picture", 403)
-    from services.library_service import clean_image  # local import: library_service imports models of its own
+    from services.library_service import avatar_prefix, clean_image, release_image, store_image  # local import: library_service imports models of its own
 
-    user.avatar = "" if value is None or value == "" else clean_image(value)
+    old = user.avatar or ""
+    prefix = avatar_prefix(user.id)
+    # an uploaded picture goes to Cloudinary (marrow/avatars/<id>, overwritten on change) when configured
+    user.avatar = "" if value is None or value == "" else store_image(clean_image(value), prefix)
     user.save(update_fields=["avatar"])
+    release_image(old, user.avatar, prefix)  # removed / replaced by a skull -> the old upload is deleted
     return user
 
 

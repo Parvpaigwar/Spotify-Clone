@@ -2,12 +2,22 @@
 // One capture-phase listener on the document handles every <img> in the app (cards, lists, player bar, Now Playing…):
 //  1. a catalog cover (googleusercontent, "=w544-h544…") that fails is tried once more at another size; the image
 //     server sometimes refuses a burst of requests (e.g. a 79-song playlist loading at once), a retry usually works;
+//     A Marrow picture on Cloudinary (uploaded avatar / playlist cover, stored with a transformation such as
+//     "f_auto,q_auto,c_fill,w_400,h_400") is retried once as the plain original (transformations can be refused);
 //  2. still failing, or no URL at all → Marrow's skeleton cover (`img.is-cover-fallback`, styled in research.css).
 // Decorative theme pictures (/theme/…) are left alone.
 export const FALLBACK_COVER = '/theme/pins/vinyl-skull.webp';
 
 const RETRIED = 'coverRetried';
 const RESIZED = /=w\d+-h\d+/;
+const CLOUDINARY_TRANSFORM = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)[a-z0-9_,.:]*_[a-z0-9_,.:]*\//;
+
+/** The one retry URL for a failing cover, or '' when there is none. */
+const retryUrl = (src: string): string => {
+  if (RESIZED.test(src)) return src.replace(RESIZED, '=w226-h226');
+  if (CLOUDINARY_TRANSFORM.test(src)) return src.replace(CLOUDINARY_TRANSFORM, '$1');
+  return '';
+};
 
 const fallback = (img: HTMLImageElement) => {
   img.classList.add('is-cover-fallback');
@@ -27,8 +37,8 @@ export function installImageFallback(doc: Document = document): void {
       // Retry once per URL. The URL is remembered (not just "retried once"), because the app can set the same or a
       // new cover on this <img> again later (a re-render, the next song): that one must get its retry + fallback
       // too. A plain "already fell back" flag left it as a broken image with the song name as alt text.
-      const retry = src.replace(RESIZED, '=w226-h226');
-      if (RESIZED.test(src) && retry !== src && img.dataset[RETRIED] !== retry) {
+      const retry = retryUrl(src);
+      if (retry && retry !== src && img.dataset[RETRIED] !== retry) {
         img.dataset[RETRIED] = retry;
         img.src = retry;
         return;

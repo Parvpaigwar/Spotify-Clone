@@ -187,6 +187,14 @@ DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "Marrow <bones@marrow.inval
 # Where emails load their images from (public/email/*.png on the website); defaults to FRONTEND_URL.
 EMAIL_ASSET_BASE = os.getenv("EMAIL_ASSET_BASE", "")
 
+# Pictures (profile pictures, playlist covers) on Cloudinary (common/media_store.py). All three set -> uploads go there
+# and only the URL is stored; any missing -> data URLs in the DB as before. Secrets: `fly secrets` on Fly, never committed.
+CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME") or os.getenv("VITE_CLOUDINARY_CLOUD_NAME", "")
+CLOUDINARY_API_KEY = os.getenv("CLOUDINARY_API_KEY", "")
+CLOUDINARY_API_SECRET = os.getenv("CLOUDINARY_API_SECRET", "")
+if len(sys.argv) > 1 and sys.argv[1] == "test":  # tests never upload for real (they mock media_store's HTTP calls)
+    CLOUDINARY_CLOUD_NAME = CLOUDINARY_API_KEY = CLOUDINARY_API_SECRET = ""
+
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "marrow"}}
 
 # Feature flags (≈ SimpMusic's Full/FOSS build variants): a disabled provider is skipped in every chain.

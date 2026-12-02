@@ -8,6 +8,7 @@ import re
 from django.db import transaction
 from django.utils import timezone
 
+from common import media_store
 from common.skulls import SKULL_SET, random_skull
 from common.text import best_thumbnail
 from domain.interfaces import UpstreamError
@@ -109,7 +110,9 @@ _MAGIC = {"jpeg": (b"\xff\xd8\xff",), "png": (b"\x89PNG\r\n\x1a\n",), "webp": (b
 
 def clean_image(value) -> str:
     """A playlist cover from a request: None/"" -> a random skull; a "/theme/..." path must be in the skull list;
-    a data:image/(jpeg|png|webp);base64 URL must decode to a real image of at most 400 KB."""
+    a data:image/(jpeg|png|webp);base64 URL must decode to a real image of at most 400 KB; an https URL is accepted
+    only when it is one of Marrow's own Cloudinary pictures (common.media_store, "marrow/..."), never another host.
+    Validation only: `store_image` then moves a data URL to Cloudinary (when configured)."""
     if value is None or value == "":
         return random_skull()
     if not isinstance(value, str):
@@ -117,6 +120,10 @@ def clean_image(value) -> str:
     if value.startswith("/theme/"):
         if value not in SKULL_SET:
             raise UpstreamError("BAD_REQUEST", "Unknown cover", status=400, source="marrow")
+        return value
+    if value.startswith("https://"):
+        if not media_store.is_own_url(value):
+            raise UpstreamError("BAD_REQUEST", "image must be a skull path, a data URL or a Marrow picture", status=400, source="marrow")
         return value
     if len(value) > MAX_IMAGE_BYTES * 4 // 3 + 4096:  # too big before decoding anything
         raise UpstreamError("PAYLOAD_TOO_LARGE", "Cover image must be at most 400 KB", status=413, source="marrow")
@@ -134,9 +141,92 @@ def clean_image(value) -> str:
     return "data:image/%s;base64,%s" % (m.group(1), base64.b64encode(raw).decode())
 
 
+# ---------- pictures on Cloudinary (common/media_store.py) ----------
+# Avatars: marrow/avatars/<user id>; playlist covers: marrow/covers/<user id>/<playlist id>. The DB keeps only the URL.
+# Not configured (tests, local dev without keys) -> data URLs stay in the DB exactly as before.
+def avatar_prefix(user_id) -> str:
+    return f"marrow/avatars/{user_id}"
+
+
+def cover_prefix(user_id) -> str:
+    return f"marrow/covers/{user_id}"
+
+
+def owns_image(url: str, prefix: str) -> bool:
+    """`url` is our Cloudinary picture stored at `prefix` itself or inside the folder `prefix/` (an avatar
+    "marrow/avatars/5" is not "marrow/avatars/51")."""
+    if not media_store.is_own_url(url):
+        return False
+    pid = media_store.public_id_of(url) or ""
+    return pid == prefix or pid.startswith(prefix + "/")
+
+
+def data_url_bytes(value: str) -> bytes | None:
+    m = _DATA_URL.fullmatch(value or "")
+    return base64.b64decode(re.sub(r"\s", "", m.group(2))) if m else None
+
+
+def store_image(value: str, prefix: str, name: str | None = None) -> str:
+    """`value` already went through clean_image. When Cloudinary is configured: a data URL is uploaded to
+    "<prefix>/<name>" (or "<prefix>" itself when name is None), and another listener's Marrow picture (a saved copy
+    of a shared playlist) is copied there, so deleting theirs never breaks ours. Returns what to store."""
+    if not media_store.is_configured():
+        return value
+    folder, public_id = (prefix.rsplit("/", 1) if name is None else (prefix, name))
+    if value.startswith("data:"):
+        return media_store.upload_image(data_url_bytes(value), folder, public_id) or value
+    if value.startswith("https://") and not owns_image(value, prefix if name is None else f"{prefix}/{name}"):
+        try:
+            return media_store.upload_image(value, folder, public_id) or value
+        except UpstreamError:  # the original stays usable; the copy just points at it
+            return value
+    return value
+
+
+def release_image(old: str, new: str, prefix: str) -> None:
+    """Delete the replaced / removed picture `old` from Cloudinary, but only when it was this owner's (under
+    `prefix`) and the new value is not the same picture (an overwrite keeps the public id)."""
+    if not old or old == new or not owns_image(old, prefix):
+        return
+    if new and media_store.public_id_of(old) == media_store.public_id_of(new):
+        return
+    transaction.on_commit(lambda: media_store.delete_image(old))
+
+
+def set_cover(p: LocalPlaylist, value) -> None:
+    """New cover for one of the user's playlists (null/"" -> a new random skull); the old upload is deleted."""
+    old = p.image
+    p.image = store_image(clean_image(value), cover_prefix(p.user_id), str(p.id))
+    p.save(update_fields=["image"])
+    release_image(old, p.image, cover_prefix(p.user_id))
+
+
+def delete_playlist(p: LocalPlaylist) -> None:
+    old = p.image
+    p.delete()
+    release_image(old, "", cover_prefix(p.user_id))
+
+
 def create_playlist(user, title: str, image=None) -> LocalPlaylist:
     title = (title or "").strip() or f"My Playlist #{LocalPlaylist.objects.filter(user=user).count() + 1}"
-    return LocalPlaylist.objects.create(user=user, title=title[:255], image=clean_image(image))
+    p = LocalPlaylist.objects.create(user=user, title=title[:255], image=clean_image(image))
+    _upload_new_cover(p)
+    return p
+
+
+def _upload_new_cover(p: LocalPlaylist) -> None:
+    """A just-created playlist's data URL / borrowed picture -> its own Cloudinary cover (needs the id first).
+    Upload failed -> the playlist is removed again and the 502 goes to the client."""
+    if not media_store.is_configured() or not p.image.startswith(("data:", "https://")):
+        return
+    try:
+        url = store_image(p.image, cover_prefix(p.user_id), str(p.id))
+    except UpstreamError:
+        p.delete()
+        raise
+    if url != p.image:
+        p.image = url
+        p.save(update_fields=["image"])
 
 
 def playlist_json(p: LocalPlaylist, with_items=True) -> dict:
@@ -189,6 +279,7 @@ def import_playlists(user, playlists_in: list[dict], max_playlists: int = 500, m
         budget -= len(valid)
         p = LocalPlaylist.objects.create(user=user, title=(str(pl.get("title") or "").strip() or "Imported playlist")[:255],
                                          image=images[i])
+        _upload_new_cover(p)
         added = add_to_playlist(p, valid)
         skipped += len(valid) - added
         created.append({"id": p.id, "title": p.title, "count": added})

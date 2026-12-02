@@ -179,7 +179,7 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
 | POST | `auth/login` | `{username, password}` (`username` may be the email) | 200 `{token, user}` | 401 `INVALID_CREDENTIALS` |
 | POST | `auth/logout` | — (token in header) | 204 | 401 `AUTH_REQUIRED` |
 | GET | `auth/me` | — | 200 `{user}` | 401 `AUTH_REQUIRED` (no header, also in guest mode) / `INVALID_TOKEN` |
-| POST | `auth/avatar` | `{avatar}`: a skull path from `common/skulls.py`, a JPEG/PNG/WebP data URL ≤ 400 KB, or `null` to clear (validated by `library_service.clean_image`, same as playlist covers) | 200 `{user}` (`user.avatar` = the picture or `null`; also in signup/login/me) | 400 `BAD_REQUEST`, 413 `PAYLOAD_TOO_LARGE`, 403 `LOGIN_REQUIRED` (guest: the frontend keeps it in localStorage `marrowAvatarLS`), 401 |
+| POST | `auth/avatar` | `{avatar}`: a skull path from `common/skulls.py`, a JPEG/PNG/WebP data URL ≤ 400 KB (uploaded to Cloudinary when configured, see "Pictures on Cloudinary"), one of Marrow's own Cloudinary picture URLs, or `null` to clear (validated by `library_service.clean_image`, same as playlist covers) | 200 `{user}` (`user.avatar` = the picture URL / skull path or `null`; also in signup/login/me) | 400 `BAD_REQUEST`, 413 `PAYLOAD_TOO_LARGE`, 502 `IMAGE_STORE_FAILED`, 403 `LOGIN_REQUIRED` (guest: the frontend keeps it in localStorage `marrowAvatarLS`), 401 |
 | POST | `auth/email` | `{email}` (token) | 200 `{user}`: email set/changed, unverified again, a verification email is sent | 400 `INVALID_EMAIL`, 409 `EMAIL_TAKEN`, 429 `RATE_LIMITED`, 401 |
 | POST | `auth/verify/resend` | — (token) | 200 `{sent: true, retryAfter: 60}` | 400 `NO_EMAIL`, 409 `ALREADY_VERIFIED`, 429 `RATE_LIMITED` (1 email/minute/user, cache), 502 `EMAIL_FAILED`, 401 |
 | POST | `auth/verify` | `{token}` (no login needed) | 200 `{user, starterPlaylists: [{id, title}]}` (empty when already given) | 400 `INVALID_TOKEN` (tampered / other purpose / older email) / `TOKEN_EXPIRED` |
@@ -327,3 +327,39 @@ cd backend
   `https://parvspotify.netlify.app` are always allowed; set `CORS_ALLOWED_ORIGINS` (comma-separated) to replace the rest.
 - Then build the app with `MARROW_API_URL=https://marrow-api.fly.dev/api/v1`.
 - Back up the database: `fly ssh sftp get /data/db.sqlite3`.
+
+### Pictures on Cloudinary (profile pictures + playlist covers, `common/media_store.py`)
+Uploaded avatars (`accounts.User.avatar`) and playlist covers (`LocalPlaylist.image`) are no longer kept as base64 data
+URLs (≤ 400 KB each) in SQLite: the API still takes a data URL, validates it exactly as before
+(`library_service.clean_image`), uploads it to Cloudinary (signed REST call with httpx, no SDK) and stores only the
+URL, e.g. `https://res.cloudinary.com/<cloud>/image/upload/f_auto,q_auto,c_fill,w_400,h_400/v…/marrow/avatars/<user id>.jpg`.
+- Public ids: `marrow/avatars/<user id>`, `marrow/covers/<user id>/<playlist id>` (overwrite + CDN invalidate on a
+  new picture; the version in the URL changes, so browsers reload it). Replaced by a skull / removed / playlist deleted
+  → the old upload is deleted (`release_image`, after the commit; only the owner's own public ids, never anyone else's).
+- Stored values allowed: a skull path, a data URL (fallback below), or one of OUR Cloudinary pictures under `marrow/`
+  (sending the stored URL back keeps it; another listener's picture, e.g. a saved copy of a shared playlist, is
+  copied server-side into your own folder). Any other https URL → 400.
+- Not configured (any of `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` missing; always in
+  `manage.py test`) → data URLs in the DB exactly as before. Cloudinary down / refusing → 502 `IMAGE_STORE_FAILED`,
+  nothing stored (a new playlist is not created).
+- Locally: put the three variables in `backend/.env` (git-ignored) to test uploads; `CLOUDINARY_CLOUD_NAME` falls
+  back to `VITE_CLOUDINARY_CLOUD_NAME`.
+- Tests: `ytmusic/tests/test_media_store.py` (every Cloudinary call mocked).
+
+**One-time setup on Fly** (run it yourself; the values are read from the repo-root `.env` and piped straight into
+Fly, nothing is printed; `secrets import` restarts the machine):
+```bash
+cd backend
+{ grep -E '^CLOUDINARY_API_(KEY|SECRET)=' ../.env; sed -n 's/^VITE_CLOUDINARY_CLOUD_NAME=/CLOUDINARY_CLOUD_NAME=/p' ../.env; } \
+  | ./fly.sh secrets import
+./fly.sh secrets list    # shows only names + digests: CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, CLOUDINARY_CLOUD_NAME
+```
+Then, after the code with this change is deployed, move the existing data URLs (idempotent, batched, safe to re-run;
+`--dry-run` only counts):
+```bash
+./fly.sh ssh console -C "python manage.py move_images_to_cloudinary --dry-run"
+./fly.sh ssh console -C "python manage.py move_images_to_cloudinary"
+```
+It prints `avatars: N data URLs, N moved, 0 failed, …` and the same for covers. Failed rows keep their data URL; run
+it again. Not a Django migration on purpose (network + secrets must never block a deploy). SQLite gives the freed
+space back only after `VACUUM`; optional: `./fly.sh ssh console -C "python manage.py dbshell"` → `VACUUM;` (back up first).
