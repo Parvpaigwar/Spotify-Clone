@@ -204,6 +204,11 @@ def verify_code(user, code) -> tuple:
     return _complete(user)
 
 
+def mark_verified(user) -> tuple:
+    """For callers that proved the email another way ("Continue with Google": Google verified it)."""
+    return _complete(user)
+
+
 def _complete(user) -> tuple:
     """Mark verified, the starter playlists once ever, the welcome email the first time. Shared by link + code."""
     EmailCode.objects.filter(user=user).delete()

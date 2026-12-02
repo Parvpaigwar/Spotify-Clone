@@ -45,6 +45,9 @@ jobs:
         env:
           MARROW_API_URL: https://marrow-bones-api.fly.dev/api/v1
           VITE_CLOUDINARY_CLOUD_NAME: yw5hugio
+          # "Continue with Google": the Web OAuth client id (public; repo Settings → Secrets and variables → Actions →
+          # Variables). Empty = no Google button in the app.
+          MARROW_GOOGLE_CLIENT_ID: ${{ vars.MARROW_GOOGLE_CLIENT_ID }}
 
       - name: Zip + manifest
         id: pack

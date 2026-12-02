@@ -12,7 +12,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from api.auth import bearer_token, with_user
 from api.errors import error, handle_errors
-from services import auth_service, email_verification
+from services import auth_service, email_verification, google_auth
 
 
 def _body(request) -> dict:
@@ -32,7 +32,8 @@ def config(request):
     features = dict(settings.FEATURES)
     if not settings.YOUTUBE_PIPELINE:
         features["YOUTUBE"] = False  # YouTube lyrics come from the device
-    return JsonResponse({"youtubePipeline": settings.YOUTUBE_PIPELINE, "allowGuest": settings.ALLOW_GUEST, "features": features})
+    return JsonResponse({"youtubePipeline": settings.YOUTUBE_PIPELINE, "allowGuest": settings.ALLOW_GUEST,
+                         "googleSignIn": bool(settings.GOOGLE_CLIENT_IDS), "features": features})
 
 
 @csrf_exempt
@@ -154,3 +155,16 @@ def verify_code(request):
 @with_user
 def _verify_code(request):
     return _verified(*email_verification.verify_code(request.marrow_user, _body(request).get("code")))
+
+
+# ---------- Continue with Google (services/google_auth.py) ----------
+@csrf_exempt
+@require_POST
+@handle_errors
+def google(request):
+    """POST {idToken}: a Google ID token (website: Google Identity Services; Android app: Credential Manager).
+    -> the same JSON as auth/login + `created` (new Marrow account) + `starterPlaylists` (given just now)."""
+    user, token, created, starters = google_auth.sign_in(str(_body(request).get("idToken") or ""), _ua(request))
+    return JsonResponse({"token": token, "user": auth_service.user_json(user), "created": created,
+                         "starterPlaylists": [{"id": p.id, "title": p.title} for p in starters]},
+                        status=201 if created else 200)

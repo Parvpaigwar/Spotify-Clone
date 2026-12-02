@@ -10,6 +10,7 @@ import { ApiError } from '../core/ytmusic';
 import { LibraryActionsService } from '../browse/library-actions.service';
 import { ToastService } from '../ui/toast.service';
 import { OtpCodeComponent, OtpVerified } from './otp-code.component';
+import { GoogleButtonComponent } from '../ui/google-button.component';
 
 /** "parvpaigwar@gmail.com" -> "pa•••••••@gmail.com" */
 export function maskEmail(email: string): string {
@@ -23,7 +24,7 @@ type Tab = 'login' | 'signup';
 
 @Component({
   selector: 'section[app-auth-screen]',
-  imports: [OtpCodeComponent],
+  imports: [OtpCodeComponent, GoogleButtonComponent],
   host: { class: 'auth', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'authTitle' },
   template: `
     <div class="auth-art" aria-hidden="true">
@@ -122,6 +123,9 @@ type Tab = 'login' | 'signup';
             {{ tab() === 'login' ? 'Log in' : 'Create account' }}
           </button>
         </form>
+
+        <!-- Continue with Google: signs in or creates the account; no code step (Google verified the email) -->
+        <div app-google-button></div>
 
         <p class="auth-switch">
           @if (tab() === 'login') {New to Marrow? <button type="button" (click)="switchTab('signup')">Create an account</button>}

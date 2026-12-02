@@ -191,6 +191,11 @@ DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "Marrow <bones@marrow.inval
 # Where emails load their images from (public/email/*.png on the website); defaults to FRONTEND_URL.
 EMAIL_ASSET_BASE = os.getenv("EMAIL_ASSET_BASE", "")
 
+# "Continue with Google" (services/google_auth.py): the OAuth client ids whose Google ID tokens we accept (the `aud`
+# claim), comma-separated: the Web client id (website + the Android app, which asks for a token FOR the web client)
+# and, harmless extra, the Android client id. Empty -> POST auth/google answers 503 GOOGLE_DISABLED.
+GOOGLE_CLIENT_IDS = env_list("GOOGLE_CLIENT_IDS")
+
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "marrow"}}
 
 # Feature flags (≈ SimpMusic's Full/FOSS build variants): a disabled provider is skipped in every chain.

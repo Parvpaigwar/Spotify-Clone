@@ -265,6 +265,7 @@
                 <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="authBusy() || !authName().trim() || !authPass()">{{ authTab() === 'signup' ? 'Create account' : 'Log in' }}</button>
                 @if (authError()) {<p class="ytm-sub ytm-bad-text">{{ authError() }}</p>}
               </form>
+              <div app-google-button class="gsi--page"></div>
             }
           </section>
 

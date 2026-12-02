@@ -2,6 +2,7 @@ package com.parvpaigwar.marrow;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
+import com.parvpaigwar.marrow.auth.MarrowGooglePlugin;
 import com.parvpaigwar.marrow.media.MarrowMediaPlugin;
 import com.parvpaigwar.marrow.updates.MarrowUpdaterPlugin;
 
@@ -12,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         // Local plugins (in this app module, not from npm) must be registered before the bridge starts
         registerPlugin(MarrowMediaPlugin.class);
         registerPlugin(MarrowUpdaterPlugin.class);
+        registerPlugin(MarrowGooglePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

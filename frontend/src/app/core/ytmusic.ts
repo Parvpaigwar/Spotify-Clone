@@ -387,7 +387,7 @@ export class YtMusicApi {
   // analytics / account (the backend's trace endpoints are not used by the app's UI)
   playbackEvent = (body: unknown) => this.send('POST', 'events/playback', body);
   analytics = (days: number) => this.get<any>('analytics/summary', { days, tz: new Date().getTimezoneOffset() });
-  config = () => this.get<{ youtubePipeline: boolean; allowGuest: boolean; features?: Record<string, boolean> }>('config');
+  config = () => this.get<{ youtubePipeline: boolean; allowGuest: boolean; googleSignIn?: boolean; features?: Record<string, boolean> }>('config');
   account = () => this.get<{ signedIn: boolean; name: string | null }>('accounts/youtube');
   signIn = (cookie: string) => this.send<{ signedIn: boolean; name: string }>('POST', 'accounts/youtube', { cookie });
   signOut = () => this.send('DELETE', 'accounts/youtube');
@@ -396,6 +396,9 @@ export class YtMusicApi {
   signup = (username: string, password: string, email?: string) =>
     this.send<{ token: string; user: MarrowUser }>('POST', 'auth/signup', { username, password, email: email || undefined });
   login = (username: string, password: string) => this.send<{ token: string; user: MarrowUser }>('POST', 'auth/login', { username, password });
+  /** "Continue with Google": a Google ID token -> the same answer as login (+ created, starter playlists given now) */
+  google = (idToken: string) =>
+    this.send<{ token: string; user: MarrowUser; created: boolean; starterPlaylists: { id: number; title: string }[] }>('POST', 'auth/google', { idToken });
   logout = () => this.send('POST', 'auth/logout');
   me = () => this.get<{ user: MarrowUser }>('auth/me');
   setAvatar = (avatar: string | null) => this.send<{ user: MarrowUser }>('POST', 'auth/avatar', { avatar });

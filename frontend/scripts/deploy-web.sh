@@ -6,6 +6,9 @@
 set -e
 cd "$(dirname "$0")/.."
 export MARROW_API_URL="${MARROW_API_URL:-https://marrow-bones-api.fly.dev/api/v1}"
+# "Continue with Google": the Web OAuth client id (from the environment or frontend/.env / the repo's .env, read by
+# scripts/env.mjs). Without it the site simply has no Google button.
+[ -n "$MARROW_GOOGLE_CLIENT_ID" ] || grep -qs '^MARROW_GOOGLE_CLIENT_ID=.' .env ../.env || echo "Note: MARROW_GOOGLE_CLIENT_ID is not set: no Google button on the site."
 npm run build
 rm -rf deploy-web/site
 cp -R dist/frontend/browser deploy-web/site

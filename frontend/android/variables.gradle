@@ -10,6 +10,8 @@ ext {
     coreSplashScreenVersion = '1.0.1'
     androidxWebkitVersion = '1.12.1'
     androidxMediaVersion = '1.7.0'
+    androidxCredentialsVersion = '1.5.0'
+    googleIdVersion = '1.1.1'
     junitVersion = '4.13.2'
     androidxJunitVersion = '1.2.1'
     androidxEspressoCoreVersion = '3.6.1'
