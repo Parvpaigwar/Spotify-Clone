@@ -22,6 +22,8 @@ urlpatterns = [
     path("auth/google", auth.google),
     path("auth/me", auth.me),
     path("auth/avatar", auth.set_avatar),
+    path("auth/profile", auth.profile),
+    path("auth/password", auth.password),
     path("auth/email", auth.set_email),
     path("auth/verify", auth.verify),
     path("auth/verify/resend", auth.verify_resend),

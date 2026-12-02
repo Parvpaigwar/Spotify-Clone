@@ -38,7 +38,7 @@ class GoogleSignInTests(TestCase):
         with mock.patch.object(google_auth, "verify_id_token", return_value=dict(c or claims())):
             return post(self.client, f"{API}/auth/google", {"idToken": token})
 
-    def test_new_user_created_verified_with_starters(self):
+    def test_new_user_created_verified_without_playlists(self):
         r = self.google()
         self.assertEqual(r.status_code, 201)
         body = r.json()
@@ -47,8 +47,10 @@ class GoogleSignInTests(TestCase):
         u = body["user"]
         self.assertEqual((u["username"], u["email"], u["emailVerified"]), ("Bone", "bone.lover@gmail.com", True))
         self.assertEqual(u["avatar"], "https://lh3.googleusercontent.com/a/pic=s96-c")
-        self.assertEqual([p["title"] for p in body["starterPlaylists"]], ["Graveyard Shift", "Bone Lounge", "Skeleton Party"])
+        self.assertEqual(body["starterPlaylists"], [])
+        self.assertEqual((u["displayName"], u["hasPassword"], u["google"]), ("Bone Lover", False, {"email": "bone.lover@gmail.com"}))
         user = get_user_model().objects.get(pk=u["id"])
+        self.assertFalse(LocalPlaylist.objects.filter(user=user).exists())
         self.assertFalse(user.has_usable_password())
         self.assertEqual(GoogleAccount.objects.get(user=user).sub, "111")
         # the token works like a login token
@@ -57,14 +59,14 @@ class GoogleSignInTests(TestCase):
         # no verification code email, only the welcome
         self.assertFalse([m for m in mail.outbox if m.subject.startswith("Your Marrow code")])
 
-    def test_second_sign_in_same_account_no_new_starters(self):
+    def test_second_sign_in_same_account(self):
         first = self.google().json()
         r = self.google(claims(email="bone.lover@gmail.com"))
         self.assertEqual(r.status_code, 200)
         self.assertFalse(r.json()["created"])
         self.assertEqual(r.json()["user"]["id"], first["user"]["id"])
         self.assertEqual(r.json()["starterPlaylists"], [])
-        self.assertEqual(LocalPlaylist.objects.filter(user_id=first["user"]["id"]).count(), 3)
+        self.assertEqual(LocalPlaylist.objects.filter(user_id=first["user"]["id"]).count(), 0)
 
     def test_found_by_sub_even_if_google_email_changed(self):
         first = self.google().json()
@@ -81,7 +83,8 @@ class GoogleSignInTests(TestCase):
         self.assertEqual(g["user"]["id"], uid)
         self.assertFalse(g["created"])
         self.assertTrue(g["user"]["emailVerified"])
-        self.assertEqual(len(g["starterPlaylists"]), 3)
+        self.assertEqual(g["starterPlaylists"], [])
+        self.assertFalse(LocalPlaylist.objects.filter(user_id=uid).exists())
         # whoever typed this email never proved it: the old password and tokens stop working
         self.assertEqual(get(self.client, f"{API}/auth/me", old_token).status_code, 401)
         bad = post(self.client, f"{API}/auth/login", {"username": "crypt", "password": PASSWORD})
@@ -96,7 +99,7 @@ class GoogleSignInTests(TestCase):
         email_verification.mark_verified(user)
         g = self.google().json()
         self.assertEqual(g["user"]["id"], uid)
-        self.assertEqual(g["starterPlaylists"], [])  # already given at verification
+        self.assertEqual(g["starterPlaylists"], [])
         self.assertEqual(get(self.client, f"{API}/auth/me", token).status_code, 200)
         ok = post(self.client, f"{API}/auth/login", {"username": "crypt", "password": PASSWORD})
         self.assertEqual(ok.status_code, 200)

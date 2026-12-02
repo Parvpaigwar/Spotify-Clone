@@ -31,7 +31,8 @@ class User(AbstractUser):
     bio = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     # Email verification (services/email_verification.py): set when the link in the email is opened; cleared again
-    # when the email changes. `starter_playlists_at`: when the 3 bone starter playlists were given (once, ever).
+    # when the email changes. `starter_playlists_at`: first verification done = welcome email sent (once, ever; until
+    # 2026-12-02 it also marked the 3 starter playlists, which are gone).
     email_verified_at = models.DateTimeField(null=True, blank=True)
     starter_playlists_at = models.DateTimeField(null=True, blank=True)
     # Profile picture (services/auth_service.set_avatar): "" = none (the frontend shows the initial), a skull path

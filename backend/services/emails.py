@@ -8,13 +8,6 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
-# The starter playlists as shown in emails (keys from common/default_playlists.json; PNG copies of their covers)
-STARTERS = [
-    {"key": "graveyard-shift", "title": "Graveyard Shift", "img": "pinkskull.png", "vibe": "Late-night & dark"},
-    {"key": "bone-lounge", "title": "Bone Lounge", "img": "walkman.png", "vibe": "Lo-fi & chill"},
-    {"key": "skeleton-party", "title": "Skeleton Party", "img": "boombox.png", "vibe": "Loud & upbeat"},
-]
-
 
 def _context(**extra) -> dict:
     site = settings.FRONTEND_URL.rstrip("/")
@@ -22,7 +15,6 @@ def _context(**extra) -> dict:
         "site": site,
         "site_label": site.split("://", 1)[-1],
         "assets": (getattr(settings, "EMAIL_ASSET_BASE", "") or site).rstrip("/"),
-        "starters": STARTERS,
         **extra,
     }
 

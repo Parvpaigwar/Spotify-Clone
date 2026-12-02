@@ -1,8 +1,8 @@
 Welcome to the crypt, {{ name }}.
 
-Your email is verified. Three starter playlists are already in your library:
-{% for p in starters %}  - {{ p.title }}: {{ p.vibe }}
-{% endfor %}
+Your email is verified. Like the songs that hit you in the bones, make playlists
+of your own and dig through the crypt: it all follows you to every device.
+
 Open Marrow: {{ site }}
 
 -- Marrow, music you feel in your bones (a research project)

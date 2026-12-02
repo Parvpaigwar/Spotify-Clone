@@ -10,7 +10,8 @@
 - Link: settings.FRONTEND_URL + "/?verify=<token>"; the frontend calls POST auth/verify with it.
 - Sending: Django's email backend (console locally = printed in the runserver log; SMTP from env on Fly).
 - Sends are rate-limited to one per minute per user (cache), for both "send again" and email changes.
-- Verifying the first time gives the 3 starter playlists (services/starter_playlists.py, once per user, ever).
+- Verifying the first time sends the welcome email (once per user, ever). Until 2026-12-02 it also created 3 starter
+  playlists; that was removed (user decision; manage.py remove_starter_playlists deletes the old ones).
 """
 
 import hashlib
@@ -33,7 +34,7 @@ from domain.interfaces import UpstreamError
 
 from ytmusic.models import EmailCode
 
-from . import auth_service, emails, starter_playlists
+from . import auth_service, emails
 
 log = logging.getLogger("perf")
 
@@ -97,8 +98,8 @@ def _send(user) -> None:
 def send_welcome(user) -> None:
     """After the first verification (quiet: a failed welcome email never breaks verifying)."""
     try:
-        emails.send(user.email, "Welcome to the crypt: your Marrow playlists are ready", "welcome",
-                    preheader="Graveyard Shift, Bone Lounge and Skeleton Party are in your library.", name=user.username)
+        emails.send(user.email, "Welcome to the crypt: your Marrow account is ready", "welcome",
+                    preheader="Your email is verified. Like songs, make playlists, dig in.", name=user.username)
     except Exception as e:
         log.warning("welcome email to user %s failed: %s", user.pk, type(e).__name__)
 
@@ -161,8 +162,8 @@ def set_email(user, email: str):
     return user
 
 
-def verify(token: str) -> tuple:
-    """-> (user, starter playlists created now). Works without a login: the signed token names the user."""
+def verify(token: str):
+    """-> the verified user. Works without a login: the signed token names the user."""
     try:
         data = signing.TimestampSigner(salt=SALT).unsign_object(token or "", max_age=MAX_AGE)
     except signing.SignatureExpired:
@@ -177,8 +178,8 @@ def verify(token: str) -> tuple:
     return _complete(user)
 
 
-def verify_code(user, code) -> tuple:
-    """-> (user, starter playlists created now), for the logged-in user and the 6-digit code from the email."""
+def verify_code(user, code):
+    """-> the verified user, for the logged-in user and the 6-digit code from the email."""
     if not has_real_email(user):
         raise _bad("NO_EMAIL", "Add an email address first")
     if user.email_verified_at:
@@ -204,19 +205,22 @@ def verify_code(user, code) -> tuple:
     return _complete(user)
 
 
-def mark_verified(user) -> tuple:
+def mark_verified(user):
     """For callers that proved the email another way ("Continue with Google": Google verified it)."""
     return _complete(user)
 
 
-def _complete(user) -> tuple:
-    """Mark verified, the starter playlists once ever, the welcome email the first time. Shared by link + code."""
+def _complete(user):
+    """Mark verified + the welcome email the first time ever. Shared by link, code and Google. No playlists any more:
+    the 3 starter playlists were removed on 2026-12-02 (user decision). `User.starter_playlists_at` is kept as the
+    "first verification done / welcome sent" mark (one conditional UPDATE, so two parallel verifications send one)."""
     EmailCode.objects.filter(user=user).delete()
     with transaction.atomic():
         if not user.email_verified_at:
             user.email_verified_at = timezone.now()
             user.save(update_fields=["email_verified_at"])
-        created = starter_playlists.give_once(user)
-    if created:  # first verification: the welcome email (after the transaction, so it never rolls it back)
+        first = get_user_model().objects.filter(pk=user.pk, starter_playlists_at__isnull=True).update(
+            starter_playlists_at=timezone.now())
+    if first:  # first verification: the welcome email (after the transaction, so it never rolls it back)
         send_welcome(user)
-    return user, created
+    return user

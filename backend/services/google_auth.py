@@ -1,7 +1,7 @@
 """"Continue with Google": sign in / sign up with a Google ID token (POST /api/v1/auth/google {idToken}).
 
 Why: verification emails often land in spam. A Google account's email is already verified by Google, so a Google
-user skips the 6-digit code and gets the starter playlists right away (email_verification.mark_verified).
+user skips the 6-digit code (email_verification.mark_verified).
 
 Where the token comes from:
 - Website: Google Identity Services (accounts.google.com/gsi/client), the official button -> a JWT for the Web
@@ -21,7 +21,7 @@ Which Marrow account:
    in with Google from then on (or sets a password later). A verified account keeps its password;
 3. else a new account: username from the Google name / email (made unique), unusable password, avatar = the Google
    picture URL.
-Every path marks the email verified (once) and gives the starter playlists once ever.
+Every path marks the email verified (once). No starter playlists any more (removed 2026-12-02).
 """
 
 import logging
@@ -150,7 +150,7 @@ def _link(user, claims: dict, email: str) -> None:
 
 
 def sign_in(id_token: str, user_agent: str = "") -> tuple:
-    """-> (user, token, created: bool, starter playlists created now)."""
+    """-> (user, token, created: bool)."""
     if not settings.GOOGLE_CLIENT_IDS:
         raise _bad("GOOGLE_DISABLED", "Google sign-in is not set up on this server", 503)
     id_token = (id_token or "").strip()
@@ -180,11 +180,10 @@ def sign_in(id_token: str, user_agent: str = "") -> tuple:
     if not user.is_active:
         raise _bad("ACCOUNT_DISABLED", "This Marrow account is disabled", 403)
 
-    starters = []
     # Google verified the address: same effects as the emailed code, when it is this account's email
-    if (user.email or "").lower() == email and (not user.email_verified_at or not user.starter_playlists_at):
-        user, starters = email_verification.mark_verified(user)
+    if (user.email or "").lower() == email and not user.email_verified_at:
+        user = email_verification.mark_verified(user)
     user.last_login = timezone.now()
     user.save(update_fields=["last_login"])
-    log.info("google sign-in user=%s created=%s starters=%d", user.pk, created, len(starters))
-    return user, auth_service.issue_token(user, user_agent), created, starters
+    log.info("google sign-in user=%s created=%s", user.pk, created)
+    return user, auth_service.issue_token(user, user_agent), created

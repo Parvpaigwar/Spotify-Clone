@@ -100,8 +100,8 @@ class LocalPlaylist(models.Model):
     # Cover: a skull path from common.skulls ("/theme/..."), a Cloudinary URL of an uploaded picture (common.media_store),
     # or (Cloudinary not configured / not yet moved) an uploaded data:image/... URL (<= 400 KB decoded).
     image = models.TextField(blank=True, default="")
-    # "" = the listener's own playlist; a key from common/default_playlists.json ("graveyard-shift", ...) = a starter
-    # playlist given when the email was verified (still a normal playlist: rename / reorder / edit all work).
+    # "" = the listener's own playlist; "graveyard-shift" / "bone-lounge" / "skeleton-party" = a starter playlist the
+    # app created at email verification until 2026-12-02 (removed: user decision; manage.py remove_starter_playlists).
     starter_key = models.CharField(max_length=32, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 

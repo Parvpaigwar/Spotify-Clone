@@ -46,7 +46,64 @@ def user_json(user) -> dict:
             # Marrow admin (is_staff): the frontend shows the Web | App mode switch only to admins (testing both modes)
             "isAdmin": bool(user.is_staff),
             # profile picture: a skull path, a data URL, or null (= show the initial)
-            "avatar": getattr(user, "avatar", "") or None}
+            "avatar": getattr(user, "avatar", "") or None,
+            # Edit profile (2026-12-02): the name shown instead of the username ("" = show the username),
+            # whether a password is set (Google-only accounts have none: "Set a password"), the linked Google account
+            "displayName": getattr(user, "display_name", "") or "",
+            "hasPassword": bool(user.has_usable_password()),
+            "google": _google_json(user)}
+
+
+def _google_json(user):
+    try:
+        g = user.google_account
+    except Exception:  # no linked Google account (RelatedObjectDoesNotExist) / not a full user object
+        return None
+    return {"email": g.email or ""}
+
+
+DISPLAY_NAME_MAX = 40
+
+
+def set_display_name(user, value):
+    """Edit profile: the shown name. Trimmed, inner whitespace collapsed, at most 40 characters, no control
+    characters; "" / null = none (the username is shown). The shared guest can't have one."""
+    if user.username.lower() == GUEST_USERNAME:
+        raise _bad("LOGIN_REQUIRED", "Log in to change your name", 403)
+    if value is not None and not isinstance(value, str):
+        raise _bad("BAD_REQUEST", "displayName must be text")
+    name = " ".join((value or "").split())
+    if any(ord(c) < 32 or 0x7F <= ord(c) < 0xA0 or c in "\u200b\u200e\u200f\u202e\ufeff" for c in name):
+        raise _bad("INVALID_NAME", "That name has characters that can't be shown")
+    if len(name) > DISPLAY_NAME_MAX:
+        raise _bad("INVALID_NAME", f"Names are at most {DISPLAY_NAME_MAX} characters")
+    user.display_name = name
+    user.save(update_fields=["display_name"])
+    return user
+
+
+def change_password(user, current, new, keep_token: str = ""):
+    """Edit profile: a new password (the only rule: at least 6 characters). An account with a usable password must
+    send the current one; a Google-only account (no usable password) sets its first one without. Every other login
+    of the account is signed out (its tokens deleted); the token of this request is kept."""
+    if user.username.lower() == GUEST_USERNAME:
+        raise _bad("LOGIN_REQUIRED", "Log in to change your password", 403)
+    if not isinstance(new, str) or not new:
+        raise _bad("BAD_REQUEST", "Send {current, password}")
+    if user.has_usable_password() and not (isinstance(current, str) and current and user.check_password(current)):
+        raise _bad("WRONG_PASSWORD", "Your current password is not right", 400)
+    try:
+        check_password_rule(new)
+    except ValidationError as e:
+        raise _bad("WEAK_PASSWORD", " ".join(e.messages))
+    with transaction.atomic():
+        user.set_password(new)
+        user.save(update_fields=["password"])
+        others = AuthToken.objects.filter(user=user)
+        if keep_token:
+            others = others.exclude(key_hash=hash_token(keep_token))
+        others.delete()
+    return user
 
 
 def set_avatar(user, value):
