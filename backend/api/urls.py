@@ -28,6 +28,7 @@ urlpatterns = [
     path("auth/verify-code", auth.verify_code),
     path("me/preferences", social.preferences),
     path("me/taste", social.taste),
+    path("me/app-icon", social.app_icon),
     path("import/spotify/parse", imports.spotify_parse),
     path("import/spotify/link", imports.spotify_link),
     path("library/import", imports.library_import),

@@ -744,6 +744,47 @@ Files: `core/app-icons.ts` (`AppIconService`, `APP_ICONS`, plugin proxy; instant
   `public/icons/app/<id>-192/64.png`) → add the alias in AndroidManifest.xml (enabled="false"), the name in
   `MarrowIconPlugin.ICONS` and `APP_ICONS` in `core/app-icons.ts` (same ids, same order) → credit it in
   `public/icons/app/CREDITS.md`. Native changes need a new APK (not an OTA web bundle).
+- **Save, not auto-save (developer, 2026-12-02)**: a tap only SELECTS a tile (tick on the selection, "Current" under the
+  icon in use); `#appIconSave` ("Apply icon" / "Add to home screen") is disabled while nothing changed. Closing the
+  grid or leaving the page drops the selection and an unsaved picture. Website: Save = the tab icon. **Android: Save on
+  a built-in icon** → sheet `app-icon-confirm` (moved to <body>, Back = Cancel): "Marrow will close for a moment to
+  change its icon" (+ ", and the music will pause" when playing) [Cancel] [Change icon] → `AppIconService.switchNow`:
+  pause, `ResumeService.saveNow()` (resumeSongLS + preference `resume`), localStorage `marrowIconSwitchLS` = id,
+  `setIcon({name, now: true})`. Native `switchNowAndRestart`: enable the new alias → `finishAndRemoveTask()` THEN
+  start a new task through the new alias (MarrowActivity is singleTask: while the old instance lives, a start would
+  reuse it inside the old task, which Android removes once its alias is disabled) → disable the other aliases
+  (`apply`). Back in the app: toast `iconSet` "New icon set". Any failure: the switch still happens; reopen Marrow.
+  (The old background switch via `pending` still exists for `setIcon` without `now`.)
+- **"Your picture" (own picture as the icon, 2026-12-02)**: 7th tile `data-icon="custom"` → the cover picker in
+  `mode="icon"` (upload only, no skull grid, cropped to a 512×512 JPEG, preview on a rounded-square launcher mask,
+  Remove) → its Save only selects the tile (draft) → Apply uploads: `POST me/app-icon {image: dataURL | null}` (login
+  required, guest 403 LOGIN_REQUIRED; validated by `library_service.clean_image`: JPEG/PNG/WebP data URL ≤ 400 KB;
+  `preferences_service.set_custom_icon`) → Cloudinary `marrow/app-icons/<user id>` (overwrite; deleted on remove;
+  without Cloudinary keys the data URL is kept). Stored in the preferences under the **server-only key
+  `appIconCustom`** (PATCH refuses it, so nobody can set an arbitrary URL; not counted in the 64 KB limit; the
+  frontend takes it with `PreferencesService.adopt`, and the server's copy decides on load). Removing it while
+  `appIcon` = "custom" sets `appIcon` back to "default". Chosen on the website: `appIcon` = "custom", tab icons = the
+  picture URL (localStorage `marrowAppIconLS` = custom + `marrowAppIconCustomLS` = URL for startup).
+  - **What's possible on Android**: the real launcher icon can ONLY be one compiled into the APK (activity-alias), so
+    an uploaded picture can't become it. Instead Save pins a **home-screen shortcut** with the picture:
+    `MarrowIcon.pinShortcut({url | data, label: 'Marrow'})` → `icons/CustomIconShortcut.java`: downloads (https only,
+    8 s connect / 10 s read, ≤ 3 MB) or decodes the data URL on a thread, samples to ≤ 1024 px, draws a 432×432
+    adaptive bitmap (picture in the visible inner 288 px = 72dp; the outer ring is a dimmed copy for launcher
+    motion), `IconCompat.createWithAdaptiveBitmap`, intent = MarrowActivity explicitly (ACTION_MAIN, like the
+    notification), stable id `marrow-custom`: already pinned → `enableShortcuts` + `updateShortcuts` (no second
+    icon), else `requestPinShortcut` (the launcher asks the listener). Resolves {supported, requested, updated}; notes:
+    "Your launcher will ask to add Marrow with your picture…" / "…can't add custom icons; pick one of the skull icons
+    instead". Removing the picture → `disableShortcut()` (`disableShortcuts`, the icon stays but says "You removed this
+    picture in Marrow"). Some launchers badge the shortcut with the app icon. ShortcutManagerCompat comes from
+    androidx.core (via appcompat; all used methods exist since core 1.5.0); manifest + legacy
+    `com.android.launcher.permission.INSTALL_SHORTCUT` for Android ≤ 7.1 launchers. The launcher icon is unchanged.
+  - Tests: backend `ytmusic/tests/test_app_icon.py` (Cloudinary mocked), `frontend/test/app-icon.mjs` (throwaway
+    `e2e_icon_*` account per run, appIcon reset first; select ≠ save, Save → favicon, reload, upload → favicon =
+    the picture, reload, remove → default; desktop + phone; `API=` + `APP=` + optional `CDP_PORT=`).
+  - **Needs a phone**: the restart after `now: true` (new task opens from the new alias, no crash, the paused song is
+    back, toast once), launcher redraw time; `requestPinShortcut` dialog + the picture on Pixel / Samsung / MIUI
+    launchers, update of an existing pin, disabled pin after Remove; whether a pinned shortcut keeps working after a
+    later alias switch (its associated main activity changes; it targets MarrowActivity explicitly).
 - Test: `node --experimental-websocket test/app-icon.mjs` (website picker: 16 checks desktop + 16 phone; passed
   2026-12-02). **Needs a phone** (not testable here, CI only compiles): the plugin itself, launcher redraw, the
   update from 1.0.2 keeping the icon, the switch happening in the background (and not while music plays), the

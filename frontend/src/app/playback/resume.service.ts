@@ -94,6 +94,11 @@ export class ResumeService {
     return true;
   }
 
+  /** Save the position right now (e.g. before the Android app restarts to change its icon, core/app-icons.ts). */
+  saveNow(): void {
+    this.flush();
+  }
+
   // Once the restored song knows its length: jump to the saved second (or from the top if it was nearly over)
   private applySeek(current: number, duration: number) {
     const target = this.seekOnce;
