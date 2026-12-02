@@ -77,7 +77,7 @@ export class MainViewComponent {
   private readonly ui = inject(UiStateService);
   private readonly likedSongs = inject(LikedSongsService);
   private readonly mixes = inject(MixesService);
-  private readonly actions = inject(LibraryActionsService);
+  protected readonly actions = inject(LibraryActionsService);
   private readonly createSheet = inject(CreatePlaylistService);
   private readonly account = inject(AccountService);
   private readonly api = inject(YtMusicApi);

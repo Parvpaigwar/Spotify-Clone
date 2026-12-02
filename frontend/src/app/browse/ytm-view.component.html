@@ -24,7 +24,7 @@
             @if (d.header?.monthlyListeners) {<p class="ytm-sub">{{ d.header.monthlyListeners }}</p>}
             <div class="ytm-hero-actions">
               @if (d.shelves?.[0]?.tracks?.length) {
-                <button class="ytm-play" (click)="playFrom(toSongs(d.shelves[0]), 0)" aria-label="Play top songs"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+                <button class="ytm-play" (click)="playFrom(toSongs(d.shelves[0]), 0)" [disabled]="busy()" [class.is-busy]="busy()" [attr.aria-busy]="busy()" aria-label="Play top songs"><i [class]="busy() ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
               }
               <button class="ytm-pill" (click)="artistRadio()"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> Radio</button>
               <button class="ytm-pill ytm-follow" [class.is-on]="isSaved()" [attr.aria-pressed]="isSaved()" (click)="toggleSave()">@if (isSaved()) {<i class="fa-solid fa-check" aria-hidden="true"></i> Following} @else {<i class="fa-solid fa-user-plus" aria-hidden="true"></i> Follow}</button>
@@ -341,8 +341,8 @@
           </p>
           <div class="ytm-hero-actions">
             @if (d.songs?.length) {
-              <button class="ytm-play" (click)="playFrom(d.songs, 0)" aria-label="Play"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
-              <button class="ytm-pill" (click)="playFrom(d.songs, 0, true)"><i class="fa-solid fa-shuffle" aria-hidden="true"></i> Shuffle</button>
+              <button class="ytm-play" (click)="playFrom(d.songs, 0)" [disabled]="busy()" [class.is-busy]="busy()" [attr.aria-busy]="busy()" aria-label="Play"><i [class]="busy() ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
+              <button class="ytm-pill" (click)="playFrom(d.songs, 0, true)" [disabled]="busy(true)" [class.is-busy]="busy(true)" [attr.aria-busy]="busy(true)"><i [class]="busy(true) ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-shuffle'" aria-hidden="true"></i> Shuffle</button>
               <button class="ytm-pill" (click)="actions.openPicker($event, d.songs)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save all</button>
               @if (view()?.kind === 'playlist') {<button class="ytm-pill ytm-share" (click)="shareCollection()"><i class="fa-solid fa-link" aria-hidden="true"></i> Share</button>}
             }

@@ -176,6 +176,11 @@ export class BlendPageComponent {
     if (list.length) this.actions.playAll(list, index, `Bone Blend · ${this.title()}`, shuffle);
   }
 
+  /** Play (or Shuffle) tapped and its first song still loading: spinner, disabled. */
+  protected busy(shuffle = false): boolean {
+    return this.actions.isStarting(`Bone Blend · ${this.title()}`, shuffle);
+  }
+
   // ---------- menu ----------
   protected toggleMenu(event: Event): void {
     event.stopPropagation();

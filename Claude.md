@@ -696,6 +696,22 @@ Database migrations from parallel branches: `manage.py makemigrations --merge` a
   header fully transparent, background from each cover (`core/cover-color.ts` → `--np-color`, reads a 32px variant and
   only while the page is open, because image hosts answer 429 to bursts), lyrics Show more / less, compact no-lyrics
   row (no empty gap).
+- **Queue "Now playing" row + header backdrop** (2026-12-02, `now-playing/queue.component.ts`, `now-panel.component.ts`,
+  end of `src/now-playing.css`): the row had its own grid (18px · 44px · 1fr) but its first child, the `.boneBars`
+  equalizer, is `display:none` while paused → the cover fell into the 18px slot and the text into the 44px one
+  ("Comi…" under the cover). Now the row uses the SAME columns as the "Next from" rows (bars always shown in the grip
+  slot, frozen when paused; cover + text in `.App__queue-play`), so covers line up (phone + desktop side panel, same
+  component); the highlight reaches 10px into the gutter so the accent stripe never touches the bars. Sticky header:
+  still transparent at the top; once the cover has scrolled under it, `is-head-solid` (passive scroll listener
+  outside Angular, rAF, `watchHeader`) fades in a blurred `--np-color` backdrop (`::before`, opacity only), so headings
+  scroll under "Playing from …" instead of colliding. "Show all" / "Up next" never wrap. Test `test/queue-ui.mjs`
+  (WIDTH=360/390/412, screenshots `test/out/queue-ui/`).
+- **Play / Shuffle single-flight** (2026-12-02, `browse/library-actions.service.ts`): `playAll` ignores the same
+  button (label + index, or label + shuffle) while its first song is still loading (`starting` signal, cleared when
+  the player plays and nothing loads, on failure with the error toast, or after 20 s). Play / Shuffle on playlist,
+  album / artist / catalog playlist, Blend pages, home "Play all" (rows, song cloud, graveyard, Dig through time)
+  show a spinner + `aria-busy` and are disabled meanwhile (`.is-busy`, `src/playlists.css`). A tap on ANOTHER song
+  of the list still starts at once. (Jam has no Play / Shuffle button.) Checked in `test/queue-ui.mjs`.
 - **Covers that fail** (`core/image-fallback.ts`, by spotify-clone-98): one retry per URL (remembered as
   `dataset.coverRetried` = the retry URL), then the skeleton; a cover set again later gets its own retry + fallback;
   only `/theme/…` (the skeleton itself) stops. Test `test/cover-fail.mjs`.

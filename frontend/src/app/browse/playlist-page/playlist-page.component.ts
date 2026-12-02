@@ -219,6 +219,11 @@ export class PlaylistPageComponent {
     this.actions.playAll(list, index, `Playlist · ${this.title()}`, shuffle);
   }
 
+  /** Play (or Shuffle) tapped and its first song still loading: spinner, disabled. */
+  protected busy(shuffle = false): boolean {
+    return this.actions.isStarting(`Playlist · ${this.title()}`, shuffle);
+  }
+
   // ---------- order ----------
   protected async reorder(move: TrackMove): Promise<void> {
     if (this.shared()) return; // someone else's playlist: read-only

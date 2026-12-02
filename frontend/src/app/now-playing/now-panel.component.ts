@@ -398,6 +398,7 @@ export class NowPanelComponent {
         previous: () => this.navigation.backwardButton(),
       });
       this.destroyRef.onDestroy(stop);
+      this.destroyRef.onDestroy(this.watchHeader(phone));
     });
     // Phone page background: the cover's own colour (core/cover-color.ts), cross-faded in CSS (@property --np-color)
     // Only while the phone page is open (nothing else uses the colour): no extra cover requests otherwise.
@@ -461,6 +462,27 @@ export class NowPanelComponent {
       this.moved.set(box.scrollTop > 16); // also: a playing video floats as soon as it would slide under the header
     }
     this.ui.panelAtLyrics.set(box.scrollTop >= box.scrollHeight - box.clientHeight - 8);
+  }
+
+  /** Phone page: once the hero (cover) has scrolled under the see-through sticky header, `is-head-solid` fades in a
+   *  blurred cover-coloured backdrop behind it (CSS ::before, opacity only), so headings scroll UNDER the header
+   *  instead of colliding with "Playing from …". Passive scroll listener outside Angular, one read per frame. */
+  private watchHeader(phone: MediaQueryList): () => void {
+    let frame = 0;
+    let solid = false;
+    const measure = () => {
+      frame = 0;
+      let on = false;
+      if (phone.matches && this.host.classList.contains('is-expanded') && this.host.scrollTop > 0) {
+        const head = this.q('.App__now-panel-header')?.getBoundingClientRect();
+        const hero = this.q('.App__now-stage')?.getBoundingClientRect();
+        on = !head || !hero?.height ? this.host.scrollTop > 40 : hero.bottom < head.bottom;
+      }
+      if (on !== solid) this.host.classList.toggle('is-head-solid', (solid = on));
+    };
+    const onScroll = () => (frame ||= requestAnimationFrame(measure));
+    this.zone.runOutsideAngular(() => this.host.addEventListener('scroll', onScroll, { passive: true }));
+    return () => (this.host.removeEventListener('scroll', onScroll), cancelAnimationFrame(frame));
   }
 
   /** Phone sheet header: visualizer hero on / off (shown at the top of the sheet). */

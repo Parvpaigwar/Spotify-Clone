@@ -27,7 +27,7 @@ const SHORT: Record<string, string> = { 'Lo-fi flips': 'Lo-fi flips', 'EDM & Dan
     <div class="App__section-header hv-grave-head">
       <img class="hv-grave-avatar" src="/theme/pins/candle-turntable.webp" alt="" aria-hidden="true" />
       <span class="hv-grave-titles"><span class="hv-overline">Gone quiet · Lo-fi · EDM · Pop</span><h2>Back from the grave</h2></span>
-      <button type="button" class="hv-grave-playall" (click)="playAll()"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
+      <button type="button" class="hv-grave-playall" (click)="playAll()" [disabled]="actions.isStarting('Back from the grave')" [class.is-busy]="actions.isStarting('Back from the grave')" [attr.aria-busy]="actions.isStarting('Back from the grave')"><i [class]="actions.isStarting('Back from the grave') ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i> Play all</button>
     </div>
     <div class="hv-grave-scene songRow">
       <span class="hv-g-moon" aria-hidden="true"></span>
@@ -69,7 +69,7 @@ const SHORT: Record<string, string> = { 'Lo-fi flips': 'Lo-fi flips', 'EDM & Dan
   `,
 })
 export class GraveyardComponent extends VizBase {
-  private readonly actions = inject(LibraryActionsService);
+  protected readonly actions = inject(LibraryActionsService);
   readonly yard = input.required<Graveyard>();
   /** Stone columns: front and back stones take turns, a back one between two front ones. */
   protected readonly cols = computed(() => Math.ceil(this.yard().stones.length / 2));

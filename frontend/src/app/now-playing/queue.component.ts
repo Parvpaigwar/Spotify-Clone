@@ -32,10 +32,13 @@ const SHOWN = 100; // a radio can hold hundreds of songs; the rest are counted, 
   <div class="App__queue-body">
     @if (now(); as n) {
       <h4 class="App__queue-label">Now playing</h4>
+      <!-- same columns as the rows below: the equalizer sits in the drag-grip slot, so the covers line up -->
       <div class="App__queue-row is-now">
         <span class="App__queue-bars boneBars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <img [src]="n.image" alt="" />
-        <span class="App__queue-text"><b>{{ n.name }}</b><small>{{ n.singer }}</small></span>
+        <span class="App__queue-play">
+          <img [src]="n.image" alt="" />
+          <span class="App__queue-text"><b>{{ n.name }}</b><small>{{ n.singer }}</small></span>
+        </span>
       </div>
     }
     @for (sec of sections(); track sec.key) {

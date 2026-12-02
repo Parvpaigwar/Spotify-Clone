@@ -1,11 +1,12 @@
 // Actions on songs used by the new pages: play a list, like / unlike (Liked Songs + the server copy for stats),
 // Play next, and the "Save to playlist" picker (local playlists live on the Django backend).
-import { Injectable, Injector, inject, signal } from '@angular/core';
+import { Injectable, Injector, effect, inject, signal } from '@angular/core';
 import { JamService } from '../jam/jam.service';
 import { SongData, SongId } from '../core/models';
 import { PlayQueueService } from '../core/play-queue.service';
 import { StorageService } from '../core/storage.service';
 import { TasteService } from '../core/taste.service';
+import { UiStateService } from '../core/ui-state.service';
 import { LocalPlaylist, SavedItem, SavedKind, YtMusicApi, backendKey, songToTrack } from '../core/ytmusic';
 import { PlaySongService } from '../playback/play-song.service';
 import { RadioService } from '../playback/radio.service';
@@ -27,6 +28,7 @@ export class LibraryActionsService {
   private readonly songs = inject(PlaySongService);
   private readonly radio = inject(RadioService);
   private readonly toast = inject(ToastService);
+  private readonly ui = inject(UiStateService);
 
   /** Liked song ids (mirrors localStorage likedsongDataLS, so hearts update everywhere). */
   readonly likedIds = signal<ReadonlySet<string>>(new Set(this.storage.getLikedsongData().map(String)));
@@ -41,9 +43,29 @@ export class LibraryActionsService {
   /** Bumped when saved episodes change (the open "Your Episodes" page reloads). */
   readonly savedVersion = signal(0);
 
+  /** The Play / Shuffle that is starting (playKey), from the tap until its first song really plays (or fails).
+   *  Buttons show a spinner + aria-busy and are disabled meanwhile; the same tap again is ignored (single-flight). */
+  readonly starting = signal<string | null>(null);
+  private startingTimer = 0;
+
   constructor() {
     this.refreshPlaylists();
     this.refreshSaved();
+    // Started = the player plays and no link / file is being loaded any more
+    effect(() => {
+      if (this.starting() && this.ui.isPlaying() && !this.ui.isLoading()) this.endStarting();
+    });
+  }
+
+  /** Same list + same button = same key ("Shuffle" ignores the index; a tap on another song of the list is a new start). */
+  private playKey = (label: string, index: number, shuffle: boolean) => `${label}|${shuffle ? 'shuffle' : index}`;
+
+  /** The Play (index 0) / Shuffle button of this list is waiting for its first song. */
+  isStarting = (label: string, shuffle = false, index = 0) => this.starting() === this.playKey(label, index, shuffle);
+
+  private endStarting(): void {
+    clearTimeout(this.startingTimer);
+    this.starting.set(null);
   }
 
   refreshSaved(): void {
@@ -92,7 +114,14 @@ export class LibraryActionsService {
   }
 
   // ---------- playing ----------
-  playAll(songs: SongData[], index: number, label: string, shuffle = false): void {
+  /** Play a list from `index` (or shuffled). Repeated taps on the same button while its first song is still loading
+   *  are ignored: returns false then (a slow link used to shuffle the queue once per tap). */
+  playAll(songs: SongData[], index: number, label: string, shuffle = false): boolean {
+    const key = this.playKey(label, index, shuffle);
+    if (this.starting() === key || !songs.length) return false;
+    clearTimeout(this.startingTimer);
+    this.starting.set(key);
+    this.startingTimer = window.setTimeout(() => this.starting() === key && this.endStarting(), 20000); // never stuck
     let list = songs;
     if (shuffle) {
       list = [...songs];
@@ -103,7 +132,19 @@ export class LibraryActionsService {
       index = 0;
     }
     const id = this.radio.playSongs(list, index, label);
-    if (id !== undefined) this.songs.playSong(id);
+    if (id === undefined) {
+      this.endStarting();
+      return false;
+    }
+    this.songs.playSong(id).then(
+      // nothing is loading after the call (logged out, song missing): nothing to wait for
+      () => this.starting() === key && !this.ui.isLoading() && !this.ui.isPlaying() && this.endStarting(),
+      () => {
+        if (this.starting() === key) this.endStarting();
+        this.toast.showToast('error');
+      },
+    );
+    return true;
   }
 
   playNext(song: SongData): void {

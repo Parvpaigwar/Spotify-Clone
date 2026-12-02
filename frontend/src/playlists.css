@@ -510,3 +510,15 @@ body.pl-dragging * {
     opacity: 0.7;
   }
 }
+
+/* Play / Shuffle / Play all waiting for the first song (LibraryActionsService.starting): a spinner instead of the
+   icon, pressed look, ignores taps; not the faded "disabled" look of an empty list */
+button.is-busy:disabled,
+.pl-actions .ytm-play.is-busy:disabled,
+.pl-action.is-busy:disabled,
+.ytm-pill.is-busy:disabled,
+.hv-time-play.is-busy:disabled {
+  opacity: 1;
+  cursor: progress;
+  transform: scale(0.96);
+}
