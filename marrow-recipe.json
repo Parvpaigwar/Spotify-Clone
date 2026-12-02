@@ -2,7 +2,7 @@
   "schema": 1,
   "_readme": "Marrow remote client recipe (frontend/src/app/core/device/remote-recipe.ts). Phones fetch it from the main branch at launch and every 6 h. Edit client versions / order here when playback breaks; validate with: cd frontend && node test/resilience.mjs",
   "updated": "2026-11-30",
-  "minAppVersion": "0.0.0",
+  "minAppVersion": "1.1.0",
   "killSwitch": false,
   "message": "",
   "catalog": {
