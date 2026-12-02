@@ -82,7 +82,7 @@ export class EpisodeCardComponent {
     } catch (e) {
       // not logged in on a server without guests: the message opens the Profile page (log in there)
       if (e?.code === 'OFFLINE') return this.toast.showToast('serverDown');
-      this.toast.showToast('error', '', this.account.user() ? {} : { onClick: () => this.views.open({ kind: 'profile' }) });
+      this.toast.showToast('error', '', this.account.user() ? {} : { onClick: () => this.views.open({ kind: 'profile' }), action: 'Log in' });
     }
   }
 }

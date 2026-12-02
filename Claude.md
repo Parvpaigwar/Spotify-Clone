@@ -587,6 +587,20 @@ Anything that moves continuously (ride lane, lyrics, visualizers) runs in reques
 transform / opacity / clip-path. The player's timeupdate / video poll also run outside Angular (their listeners
 touch the DOM or signals directly), so they don't trigger app-wide change detection 4×/s.
 
+## Toasts (redesigned 2026-12-02, user: "middle of the screen, ugly box, pops in and vanishes")
+`ui/toast.service.ts` (same kinds / random titles / pictures as before) + `src/toast.css` (overrides the old
+`body > .toast` rules of the verbatim `styles.css`; imported last-ish in `angular-shell.css`). Compact glass pill:
+30px round skeleton head ringed in `--mood-accent`, one-line title + ≤ 2-line text, max 360px, `backdrop-filter:
+blur(16px) saturate(1.4)` (more opaque without it), bottom centre above the player bar (`--player-bar-height`); on
+the phone Now Playing page (bar hidden) at `safe-area-inset-bottom + 18px`, clear of the seek bar / play button.
+Motion (transform / opacity only, reduced motion = fade only): `.is-before` → shown (220 ms) → `.is-leaving`
+(180 ms fade + slide down) → removed. A new toast is inserted BEFORE the old one (so `body > .toast` = the newest,
+which the e2e tests rely on) and the old one crossfades out. Tap = dismiss, swipe down = dismiss, hover / focus
+pauses the 3.6 s timer (12 s with an action). `showToast(kind, name, { onClick, action })` = small text button
+inside the pill (episode error → "Log in"). Timers / listeners run outside Angular; the action re-enters the zone.
+Test: `test/toast.mjs` (390 phone home + Now Playing page, 1280 desktop; position, ≤ 64 px, enter / exit fade,
+replacement, swipe; shots in `test/out/toast/`).
+
 ## Android lock screen / notification / headset buttons (2026-11-30)
 The Android WebView ignores `navigator.mediaSession` and Android may freeze a backgrounded app, so on the phone
 there was no lock-screen player, no notification, AirPods buttons did nothing and the next song often never loaded

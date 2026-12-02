@@ -1,9 +1,15 @@
-import { DOCUMENT, Injectable, inject } from '@angular/core';
+import { DOCUMENT, Injectable, NgZone, inject } from '@angular/core';
+import { MODE_SWITCH } from '../core/mode';
 
 // Port of showToast.js.
 // Pop-up messages, in the skeleton voice. Each kind has a few pictures and lines; one is picked at random
 // (never the same line twice in a row). {name} is replaced by the song name.
-// The toast is built with plain DOM and appended to <body> (CSS: `body > .toast`), exactly as before.
+// The toast is built with plain DOM and appended to <body> (CSS: `body > .toast`, look + motion in src/toast.css).
+// 2026-12-02 redesign: a compact glass pill (small round skeleton icon, one-line title, short line) at the bottom
+// centre above the player bar (phone Now Playing page open: above the bottom safe area). It slides/fades in, fades
+// out BEFORE it is removed, a new toast crossfades over the old one (the newest is always the first `body > .toast`),
+// tap or swipe down dismisses it, an action is a small text button inside the pill. Runs outside Angular's zone
+// (timers, pointer listeners); only the action callback re-enters it.
 const pin = (n: string) => `/theme/pins/${n}.webp`;
 const theme = (n: string) => `/theme/${n}.png`;
 
@@ -252,13 +258,29 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
 
 export interface ToastOptions {
   time?: string;
+  /** makes the message actionable: a small text button inside the pill (the toast stays up longer) */
   onClick?: () => void;
+  /** the action button's label (default "Open") */
+  action?: string;
 }
+
+const SHOW_MS = 3600;
+const ACTION_SHOW_MS = 12000;
+const EXIT_MS = 180; // keep in step with src/toast.css (.is-leaving)
+const SWIPE_PX = 26;
 
 @Injectable({ providedIn: 'root' })
 export class ToastService {
   private readonly document = inject(DOCUMENT);
+  private readonly zone = inject(NgZone);
   private readonly last: Record<string, number> = {};
+  private current: HTMLElement | null = null;
+  private hideTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    // dev builds: preview from the console / CDP (test/toast.mjs): __marrowToast('playlistAdd', 'Bone Lounge')
+    if (MODE_SWITCH) (this.document.defaultView as any).__marrowToast = (kind: string, name?: string, opts?: ToastOptions) => this.showToast(kind, name, opts);
+  }
 
   private pick<T>(kind: string, list: T[], key: string): T {
     let i = Math.floor(Math.random() * list.length);
@@ -267,42 +289,148 @@ export class ToastService {
     return list[i];
   }
 
-  // options (optional): { time } fills {time}; { onClick } makes the whole message a button (stays up longer)
-  showToast(operation: string, name = '', { time = '', onClick }: ToastOptions = {}): void {
+  // options (optional): { time } fills {time}; { onClick, action } adds a small action button (stays up longer)
+  showToast(operation: string, name = '', options: ToastOptions = {}): void {
+    this.zone.runOutsideAngular(() => this.show(operation, name, options));
+  }
+
+  /** Fade the visible toast out (if any). */
+  dismiss(): void {
+    if (this.current) this.leave(this.current);
+  }
+
+  private show(operation: string, name: string, { time = '', onClick, action }: ToastOptions): void {
     const document = this.document;
     const kind = KINDS[operation] ? operation : 'repeat';
     const { art, lines } = KINDS[kind];
     const [title, text] = this.pick(kind, lines, 'line');
-
-    document.querySelector('.toast')?.remove(); // one message at a time
+    const fill = (s: string) => s.replace('{name}', name || 'This song').replace('{time}', time);
 
     const toast = document.createElement('div');
-    toast.className = 'toast';
+    toast.className = 'toast is-before';
+    toast.dataset['kind'] = kind;
     toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    toast.setAttribute('aria-atomic', 'true');
+    const icon = document.createElement('div');
+    icon.className = 'toast__icon';
     const img = document.createElement('img');
     img.src = this.pick(kind, art, 'art');
     img.alt = '';
+    img.decoding = 'async';
+    icon.append(img);
     const copy = document.createElement('div');
+    copy.className = 'toast__copy';
     const strong = document.createElement('strong');
-    strong.textContent = title.replace('{name}', name || 'This song').replace('{time}', time);
+    strong.textContent = fill(title);
     const span = document.createElement('span');
-    span.textContent = text.replace('{name}', name || 'This song').replace('{time}', time);
+    span.textContent = fill(text);
     copy.append(strong, span);
-    toast.append(img, copy);
+    toast.append(icon, copy);
+
+    let button: HTMLButtonElement | null = null;
     if (onClick) {
       toast.classList.add('is-action');
-      toast.setAttribute('role', 'button');
-      toast.tabIndex = 0;
-      toast.style.cursor = 'pointer';
-      const act = () => {
-        toast.remove();
-        onClick();
-      };
-      toast.addEventListener('click', act);
-      toast.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), act()));
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'toast__action';
+      button.textContent = action || 'Open';
+      toast.append(button);
     }
-    document.body.appendChild(toast);
 
-    setTimeout(() => toast.remove(), onClick ? 12000 : 3600);
+    // newest first, so `body > .toast` always finds the message on screen; the old one crossfades away under it
+    const body = document.body;
+    body.insertBefore(toast, body.querySelector(':scope > .toast'));
+    body.querySelectorAll<HTMLElement>(':scope > .toast').forEach((t) => t !== toast && this.leave(t));
+    void toast.getBoundingClientRect(); // commit the start state (works in hidden tabs too, unlike rAF)
+    toast.classList.remove('is-before');
+    this.current = toast;
+
+    // auto-hide; paused while a mouse is over it or it has keyboard focus
+    let remaining = onClick ? ACTION_SHOW_MS : SHOW_MS;
+    let startedAt = 0;
+    const run = () => {
+      clearTimeout(this.hideTimer);
+      startedAt = performance.now();
+      this.hideTimer = setTimeout(() => this.leave(toast), remaining);
+    };
+    const pause = () => {
+      if (this.current !== toast) return;
+      clearTimeout(this.hideTimer);
+      remaining = Math.max(1500, remaining - (performance.now() - startedAt));
+    };
+    run();
+    toast.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && pause());
+    toast.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && this.current === toast && run());
+    toast.addEventListener('focusin', pause);
+    toast.addEventListener('focusout', () => this.current === toast && run());
+    toast.addEventListener('keydown', (e) => e.key === 'Escape' && this.leave(toast));
+
+    // tap = dismiss (the action button = its action), swipe down = dismiss, a short drag snaps back
+    let startY = 0;
+    let dy = 0;
+    let dragging = false;
+    let moved = false;
+    toast.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      startY = e.clientY;
+      dy = 0;
+    });
+    toast.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      dy = Math.max(0, e.clientY - startY);
+      if (!moved && Math.abs(e.clientY - startY) < 6) return;
+      if (!moved) {
+        moved = true;
+        try { toast.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+        toast.classList.add('is-dragging');
+      }
+      toast.style.transform = `translateY(${dy}px)`;
+      toast.style.opacity = String(Math.max(0.25, 1 - dy / 90));
+    });
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (!moved) return;
+      toast.classList.remove('is-dragging');
+      if (dy > SWIPE_PX) {
+        toast.style.transform = `translateY(${dy + 24}px)`;
+        toast.style.opacity = '0';
+        this.leave(toast);
+      } else {
+        toast.style.transform = '';
+        toast.style.opacity = '';
+      }
+    };
+    toast.addEventListener('pointerup', end);
+    toast.addEventListener('pointercancel', end);
+    toast.addEventListener('click', (e) => {
+      if (moved) return;
+      this.leave(toast);
+      if (button && onClick && (e.target as Node) && button.contains(e.target as Node)) this.zone.run(onClick);
+    });
+  }
+
+  /** Fade + slide out, then remove (never vanishes abruptly). */
+  private leave(toast: HTMLElement): void {
+    if (toast.classList.contains('is-leaving')) return;
+    if (this.current === toast) {
+      this.current = null;
+      clearTimeout(this.hideTimer);
+    }
+    toast.classList.remove('is-before', 'is-dragging');
+    toast.classList.add('is-leaving');
+    toast.setAttribute('aria-hidden', 'true');
+    toast.removeAttribute('aria-live');
+    let gone = false;
+    const done = () => {
+      if (gone) return;
+      gone = true;
+      toast.remove();
+    };
+    toast.addEventListener('transitionend', (e) => e.target === toast && e.propertyName === 'opacity' && done());
+    setTimeout(done, EXIT_MS + 120);
   }
 }
