@@ -19,7 +19,6 @@ import { VisualizerComponent } from './visualizer/visualizer.component';
 import { SongDetailsService } from './song-details.service';
 import { SongData } from '../core/models';
 import { videoIdOf } from '../core/ytmusic';
-import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 import { PlaybackModeService } from '../playback/playback-mode.service';
 import { SeekBarComponent } from './seek-bar.component';
 import { coverColor } from '../core/cover-color';
@@ -71,8 +70,6 @@ import { NavStackService } from '../core/nav-stack.service';
       <b>{{ ui.nowSong()?.songName }}</b>
     </div>
     <div class="App__now-head-tools">
-      <!-- Bone Beats: the rhythm game to this song (games/bone-beats) -->
-      <button type="button" class="App__now-game" aria-label="Play Bone Beats to this song" title="Bone Beats: play to this song" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i></button>
       <!-- Phones: the visualizer as a hero at the top of the sheet (no tabs on the phone sheet) -->
       <button type="button" class="App__now-viz-btn" [class.is-on]="ui.vizHero()" [attr.aria-pressed]="ui.vizHero()" aria-label="Visualizer" title="Visualizer" (click)="toggleViz()"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
       <!-- Size: side panel | song page (NowViewService, saved in preferences) -->
@@ -146,7 +143,6 @@ import { NavStackService } from '../core/nav-stack.service';
           <button type="button" role="menuitem" (click)="menuPlayNext()"><i class="fa-solid fa-list" aria-hidden="true"></i> Play next</button>
           @if (meta().artist?.view) {<button type="button" role="menuitem" (click)="openPage(meta().artist.view)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to artist</button>}
           @if (meta().albumView) {<button type="button" role="menuitem" (click)="openPage(meta().albumView)"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Go to album</button>}
-          <button type="button" role="menuitem" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i> Bone Beats</button>
           <button type="button" role="menuitem" (click)="share()"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Share · copy link' }}</button>
         </div>
       }
@@ -171,7 +167,6 @@ import { NavStackService } from '../core/nav-stack.service';
     </div>
     <div class="App__np-tools">
       <button type="button" class="App__np-icon" [class.is-on]="ui.vizHero()" [attr.aria-pressed]="ui.vizHero()" aria-label="Visualizer" (click)="toggleViz()"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
-      <button type="button" class="App__np-icon" aria-label="Play Bone Beats to this song" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i></button>
       <span class="App__np-gap"></span>
       <button type="button" class="App__np-icon" [attr.aria-label]="copied() ? 'Link copied' : 'Share'" (click)="share()"><i [class]="copied() ? 'fa-solid fa-check' : 'fa-solid fa-share-nodes'" aria-hidden="true"></i></button>
       <button type="button" class="App__np-icon" aria-label="Queue" (click)="scrollToQueue()"><i class="fa-solid fa-list" aria-hidden="true"></i></button>
@@ -341,14 +336,6 @@ export class NowPanelComponent {
     if (!view) return;
     this.view.setSize('half');
     this.views.open(view);
-  }
-
-  private readonly boneBeats = inject(BoneBeatsService);
-  /** Bone Beats to this song: the game opens in the main view, so the song page makes room (side panel). */
-  protected openGame(): void {
-    this.menuOpen.set(false);
-    this.view.setSize('half');
-    this.boneBeats.open();
   }
 
   protected menuPlayNext(): void {

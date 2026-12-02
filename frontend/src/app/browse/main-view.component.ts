@@ -27,7 +27,6 @@ import { SongCloudComponent } from './home-viz/song-cloud.component';
 import { GraveyardComponent } from './home-viz/graveyard.component';
 import { TimeDialComponent } from './home-viz/time-dial.component';
 import { SongMenuComponent } from './home-viz/song-menu.component';
-import { BoneBeatsTileComponent } from '../games/bone-beats/bone-beats-tile.component';
 
 export type HomeChip = 'all' | 'music' | 'podcasts';
 
@@ -68,7 +67,7 @@ const LIKED_TILE: QuickLink = { key: 'liked', kind: 'liked', name: 'Liked Songs'
   selector: 'main[app-main-view]',
   imports: [
     SongCardComponent, EpisodeCardComponent, BoneLoungeComponent, CollectionCardComponent, YtmViewComponent, NgTemplateOutlet, MHomeComponent,
-    CoverFlowComponent, BoneChartComponent, SongCloudComponent, GraveyardComponent, SongMenuComponent, TimeDialComponent, BoneBeatsTileComponent,
+    CoverFlowComponent, BoneChartComponent, SongCloudComponent, GraveyardComponent, SongMenuComponent, TimeDialComponent,
   ],
   host: { class: 'App__main-view', '[class.is-detail]': '!!views.current()', '[class.is-phone]': 'phone()', '[attr.data-chip]': 'chip()' },
   templateUrl: './main-view.component.html',
@@ -101,9 +100,6 @@ export class MainViewComponent {
 
   readonly quickLinks = computed<QuickLink[]>(() => this.buildQuickLinks(MAX_QUICK));
   readonly phoneQuickLinks = computed<QuickLink[]>(() => this.buildQuickLinks(MAX_QUICK_PHONE));
-  /** Bone Beats tile: after the 5th visible online row, like the phone home's Browse banner + tile (user decision
-   *  2026-11-30: not right under the Bone Lounge); fewer rows → after the online rows. */
-  readonly beatsAfter = computed(() => this.viz.pageRows().filter((r) => !r.hidden() && this.shows(r.kind()))[4] || null);
 
   private buildQuickLinks(max: number): QuickLink[] {
     const mine = [...this.actions.playlists()].sort(

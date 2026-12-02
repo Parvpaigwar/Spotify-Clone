@@ -7,7 +7,7 @@ import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 import { NavEntry, NavStackService } from '../core/nav-stack.service';
 
 // 'settings' is an old name of 'profile' (kept so older callers still land on the Profile page).
-export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'profile' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse' | 'bone-beats' | 'admin'
+export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'profile' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse' | 'admin'
   // share links + Bone Blend: 'shared-playlist' (id = share token), 'blend' (id = Blend id), 'blend-invite' (id = invite token)
   | 'shared-playlist' | 'blend' | 'blend-invite';
 export interface View {

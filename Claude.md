@@ -174,7 +174,7 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   Alphabetical / Creator), + creates, → opens the Your Library grid.
 - Sidebar = ONLY the listener's own things (user decision): Liked Songs (pinned), their playlists, saved artists /
   albums / playlists, and Your Episodes once an episode is saved. The made-for-you mixes are on Home's quick links
-  only; Import playlists / Listening stats / Bone Beats are on the Profile page (the Research panel was removed).
+  only; Import playlists / Listening stats are on the Profile page (the Research panel was removed).
 - Phones (≤768px): the Your Library sidebar is a DRAWER: the → button next to the logo slides it in from the left
   (`ui.libraryDrawerOpen`, `.App__nav-bar.is-drawer-open`, `src/mobile.css`); the page beside it is dimmed; a tap
   there, ✕, Escape, or opening anything from it closes it. (A Home · Search · Your Library tab row was tried first
@@ -583,29 +583,13 @@ orbiting (tap to jump), beat ripples. Sound sources: Marrow's own / Cloudinary /
 app-mode catalog songs = the same URL fetched separately in 1 MB ranges (googlevideo throttles unranged reads to ~play
 speed), decoded + analysed in a Worker (56 bands × 30 fps, onset + beats), cached for 6 songs, never touching the
 playing element; web mode (video player) = a seeded synthetic reaction. The service API (`acquire()` → frame(),
-beats(), tempo(), release()) is shared with games. Untested on a real phone: the native fetch path and screen-off
+beats(), tempo(), release()) can be reused by anything that reacts to the music. Untested on a real phone: the native fetch path and screen-off
 playback after routing.
 
-## Bone Beats rhythm game (built 2026-11-29)
-`games/bone-beats/*` (`bone-beats.component.ts` page + loop, `-engine.ts` chart / judging / score, `-renderer.ts`
-canvas, `.service.ts` open / settings / best scores, `-tile.component.ts` Home tile), `src/bone-beats.css`,
-`test/bone-beats.mjs`. View kind `'bone-beats'` (ytm-view). Entry points: Home tile (desktop after the Bone Lounge,
-phone after the Browse banner), the Profile page's More list, Now Playing header bone icon `.App__now-game` +
-song ⋮ menu (`BoneBeatsService.open()` collapses the phone sheet / song page, never pauses).
-- From a reel the user sent: comets (bone-white heads, mood-colour tails) spiral in on the song's beats
-  (`AudioAnalysisService.beats()`; live = re-charted every 0.5 s beyond the comets' lead) to the disc's ring; tap /
-  click / Space / F J D K / ← →. ±60 ms Perfect, ±120 Good, ±250 Miss, untapped = Miss; 300 / 100 × combo (up to
-  2.5×). Centre counter = bones (notes) left. Easy = every 2nd beat, Normal = beats, Hard = + strong onsets
-  (precomputed: onset strength read ahead; live / synthetic: off-beats). Background = the visualizer's VizRenderer
-  used as is (hits fire its glow + ripple + dust). Results = star ring (accuracy arc), Dig again (song from 0),
-  Next song. Seeks / hidden page skip notes (not missed); seeking back restarts the round.
-- The game only reads playback (`getPlaybackTime` smoothed per frame; inputs timed by `event.timeStamp`); it changes
-  playback only via its own Play / Dig again / Next buttons. Audio delay setting −150…+150 ms (`boneBeatsOffsetLS`)
-  + tap-to-calibrate (median of 8 taps vs the beat grid). Difficulty `boneBeatsDiffLS`.
-- Best per song: device `boneBeatsLS` + preference key `boneBeats` {songKey: {best, acc, at}} (≤ 150 songs; backend
-  ALLOWED_KEYS has it). Saved only when the round reached the song's end.
-- Measured (test/bone-beats.mjs, headless): 60 fps everywhere, draw p95 0.6 ms desktop / 2.2 ms phone at 4× CPU
-  throttle, input handled < 3 ms, input → feedback frame median ≈ 7 ms.
+## Bone Beats rhythm game: removed
+Removed completely on 2026-12-02 at the user's request (game, Home tiles, Profile row, Now Playing buttons, the
+`boneBeats` preference key; old `boneBeats*LS` keys are deleted once at startup by `core/preferences.service.ts`).
+`AudioAnalysisService` and the visualizer stay.
 
 ## Theme art workflow (any feature that needs images: follow this)
 Marrow's art = skeletons / skulls WITH MUSIC (headphones, records, cassettes, instruments, dancing), cut out (no

@@ -1,6 +1,6 @@
 // Profile page + top bar (2026-11-29 user decisions), desktop 1440×900 and phone 393×852, Web and App mode:
 // - no gear button; the profile picture opens the Profile page: picture + name first, then account, Your style,
-//   Settings (lyrics timing, light-mode joke), More (stats, import, Bone Beats, What's new, friends), dev Mode;
+//   Settings (lyrics timing, light-mode joke), More (stats, import, What's new, friends), dev Mode;
 // - no research things anywhere on screen (Research panel, PERF, §, SimpMusic, itag, kbps, InnerTube, yt-dlp,
 //   SponsorBlock, server status, lyrics provider chain, audio quality);
 // - the skull logo = Home (closes a page, scrolls to the top, never reloads);
@@ -88,7 +88,7 @@ async function run(mobile, mode, port) {
     check(`${tag}: big picture + name + Change picture first`, hero.pic >= 90 && hero.name === "Not logged in" && hero.change, JSON.stringify(hero));
     check(`${tag}: log in / sign up on the Profile`, await page.evaluate(`!!document.querySelector('#accountSection .ytm-auth input[name=username]') && document.querySelectorAll('#accountSection .ytm-modes--page button').length === 2`));
     const more = await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row b')].map(b => b.textContent.trim())`);
-    check(`${tag}: More = stats, import, Bone Beats, What's new, friends`, ["Listening stats", "Import playlists", "Bone Beats", "What's new", "Friend activity"].every((x) => more.includes(x)), more.join(", "));
+    check(`${tag}: More = stats, import, What's new, friends`, ["Listening stats", "Import playlists", "What's new", "Friend activity"].every((x) => more.includes(x)), more.join(", "));
     check(`${tag}: dev Mode switch on the Profile (dev server)`, await page.evaluate(`document.querySelector('#modeSetting .ytm-modes button.is-active')?.textContent.trim().toLowerCase() === '${mode}'`));
     check(`${tag}: lyrics timing slider`, await page.evaluate(`!!document.querySelector('#lyricsTiming input[type=range]')`));
     const leaks = await page.evaluate(`(document.body.innerText.match(${RESEARCH}g) || [])`);
@@ -104,13 +104,13 @@ async function run(mobile, mode, port) {
     check(`${tag}: light mode joke: page winces`, !!(await waitFor(page, `document.body.classList.contains('is-sunburnt')`, 2000)));
     check(`${tag}: …and snaps back`, !!(await waitFor(page, `!document.body.classList.contains('is-sunburnt')`, 3000)));
 
-    // Bone Beats from the Profile
-    await page.evaluate(`document.querySelector('#boneBeatsProfileRow').click()`);
-    check(`${tag}: Bone Beats opens from the Profile`, !!(await waitFor(page, `!!document.querySelector('section[app-bone-beats]')`, 5000)));
+    // Listening stats from the Profile (a page opened from the More list)
+    await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row')].find((r) => /Listening stats/.test(r.textContent)).click()`);
+    check(`${tag}: Listening stats opens from the Profile`, !!(await waitFor(page, `document.querySelector('.ytm-view')?.dataset.view === 'stats'`, 5000)));
 
     // logo = Home closes the page
     await page.evaluate(`document.querySelector('#logoHome').click()`);
-    check(`${tag}: logo closes the open page`, !!(await waitFor(page, `!document.querySelector('.ytm-view:not([hidden]) section[app-bone-beats], .pf-page') || document.querySelector('section[app-ytm-view]').hidden`, 4000)) && (await page.evaluate(`window.__marker === 1`)));
+    check(`${tag}: logo closes the open page`, !!(await waitFor(page, `!document.querySelector('.ytm-view:not([hidden])[data-view=stats], .pf-page') || document.querySelector('section[app-ytm-view]').hidden`, 4000)) && (await page.evaluate(`window.__marker === 1`)));
 
     // nothing links to a research page anywhere (sidebar, library, home)
     const anyLeak = await page.evaluate(`(document.body.innerText.match(${RESEARCH}g) || [])`);

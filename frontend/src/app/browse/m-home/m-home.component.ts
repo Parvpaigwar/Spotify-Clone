@@ -26,7 +26,6 @@ import { GraveyardComponent } from '../home-viz/graveyard.component';
 import { TimeDialComponent } from '../home-viz/time-dial.component';
 import { SongMenuComponent } from '../home-viz/song-menu.component';
 import { AvatarComponent } from '../../ui/avatar.component';
-import { BoneBeatsTileComponent } from '../../games/bone-beats/bone-beats-tile.component';
 import type { MainViewComponent, QuickLink } from '../main-view.component';
 
 // Phones (≤768px) only: the dense, "zoomed-out" home (2026-11-29, user: "on a phone I see only two songs per row").
@@ -73,7 +72,7 @@ const stored = (s: StoredSong): SongData => ({ ...s, id: s.id, name: s.songName,
   selector: 'div[app-m-home]',
   imports: [
     NgTemplateOutlet, BoneLoungeComponent, CollectionCardComponent, EpisodeCardComponent, MSongRowComponent,
-    CoverFlowComponent, BoneChartComponent, SongCloudComponent, GraveyardComponent, SongMenuComponent, TimeDialComponent, AvatarComponent, BoneBeatsTileComponent,
+    CoverFlowComponent, BoneChartComponent, SongCloudComponent, GraveyardComponent, SongMenuComponent, TimeDialComponent, AvatarComponent,
   ],
   host: { class: 'm-home' },
   templateUrl: './m-home.component.html',

@@ -1584,7 +1584,6 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
     color: var(--text-sub);
   }
   .App__now-panel.is-expanded .App__now-panel-title img { display: none; }
-  .App__now-panel.is-expanded .App__now-game,
   .App__now-panel.is-expanded .App__now-viz-btn {
     width: 40px;
     height: 40px;
@@ -1705,7 +1704,6 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
     min-height: 56px;
   }
   .App__now-panel.is-expanded .App__now-panel-title,
-  .App__now-panel.is-expanded .App__now-game,
   .App__now-panel.is-expanded .App__now-viz-btn {
     display: none;
   }

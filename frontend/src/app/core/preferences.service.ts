@@ -7,7 +7,6 @@
 //   home           { ... }                                      — home page options
 //   whatsNewSeenAt number (ms)                                  — last time the bell's page was opened
 //   nowPlayingSize 'half' | 'full'
-//   boneBeats      { [songKey: string]: { best, acc, at } }    — Bone Beats best score per song (games/bone-beats)
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { AccountService } from './account.service';
 import { YtMusicApi } from './ytmusic';
@@ -19,7 +18,6 @@ export interface Preferences {
   home?: Record<string, unknown>;
   whatsNewSeenAt?: number;
   nowPlayingSize?: 'half' | 'full';
-  boneBeats?: Record<string, { best: number; acc: number; at: number }>;
   [key: string]: unknown;
 }
 
@@ -28,10 +26,21 @@ const KEY = 'marrowPrefsLS';
 // refresh must not be overwritten by the server's older copy when the page loads again).
 const UNSYNCED_KEY = 'marrowPrefsUnsyncedLS';
 const SAVE_DELAY = 600; // ms: several quick changes → one PATCH
+// Keys of removed features: dropped from every copy (the server refuses unknown keys, so an unsent old key would
+// block every later save). boneBeats = the Bone Beats game, removed 2026-12-02.
+const REMOVED_KEYS = ['boneBeats'];
+// The removed game's own device keys, deleted once at startup.
+const REMOVED_LS = ['boneBeatsLS', 'boneBeatsOffsetLS', 'boneBeatsDiffLS'];
+
+const withoutRemoved = (p: Preferences): Preferences => {
+  if (!p || typeof p !== 'object') return {};
+  for (const k of REMOVED_KEYS) delete p[k];
+  return p;
+};
 
 const readLocal = (): Preferences => {
   try {
-    return JSON.parse(localStorage.getItem(KEY)) || {};
+    return withoutRemoved(JSON.parse(localStorage.getItem(KEY)) || {});
   } catch {
     return {};
   }
@@ -48,6 +57,9 @@ export class PreferencesService {
   private timer: any = null;
 
   constructor() {
+    try {
+      for (const k of REMOVED_LS) localStorage.removeItem(k);
+    } catch {}
     // Leaving the page: send what's still waiting (keepalive survives the unload)
     const away = () => this.flush(true);
     window.addEventListener('pagehide', away);
@@ -78,7 +90,7 @@ export class PreferencesService {
     try {
       const { preferences } = await this.api.preferences();
       // Keys changed locally but not yet sent win over the server's copy
-      const merged = { ...readLocal(), ...preferences, ...this.pending };
+      const merged = withoutRemoved({ ...readLocal(), ...preferences, ...this.pending });
       this.value.set(merged);
       this.saveLocal(merged);
       if (Object.keys(this.pending).length) this.flush(); // changes from before the reload: send them now
@@ -111,7 +123,7 @@ export class PreferencesService {
 
   private readUnsynced(): Preferences {
     try {
-      return JSON.parse(localStorage.getItem(UNSYNCED_KEY)) || {};
+      return withoutRemoved(JSON.parse(localStorage.getItem(UNSYNCED_KEY)) || {});
     } catch {
       return {};
     }
