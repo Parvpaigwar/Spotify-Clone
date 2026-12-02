@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { AccountService } from '../core/account.service';
 import { AvatarComponent } from '../ui/avatar.component';
 import { CoverPickerComponent } from './cover-picker.component';
@@ -18,7 +18,7 @@ import { CoverPickerComponent } from './cover-picker.component';
     <div class="mw-profile-pic-text">
       <ng-content />
       <div class="pf-actions">
-        <button class="ytm-pill" type="button" id="changeAvatar" [disabled]="busy()" (click)="open.set(true)"><i class="fa-solid fa-camera" aria-hidden="true"></i> Change picture</button>
+        @if (showChange()) {<button class="ytm-pill" type="button" id="changeAvatar" [disabled]="busy()" (click)="open.set(true)"><i class="fa-solid fa-camera" aria-hidden="true"></i> Change picture</button>}
         <ng-content select="[pf-actions]" />
       </div>
       @if (account.avatar() && local()) {<p class="pf-note">Your picture is kept in this browser only. Log in to keep it on every device.</p>}
@@ -33,6 +33,8 @@ import { CoverPickerComponent } from './cover-picker.component';
 })
 export class ProfilePictureComponent {
   protected readonly account = inject(AccountService);
+  /** The "Change picture" pill (logged out); logged in, the Profile shows "Edit profile" instead (edit-profile page). */
+  readonly showChange = input(true);
   protected readonly open = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);

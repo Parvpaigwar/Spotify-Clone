@@ -67,7 +67,7 @@ export class AccountService {
   }
 
   /** "Continue with Google" (core/google-signin.ts gets the ID token): signs in, or creates the account. Google
-   *  verified the email, so there is no code step; new accounts get the starter playlists right away. */
+   *  verified the email, so there is no code step. (`starterPlaylists` is always [] since 2026-12-02.) */
   async loginWithGoogle(idToken: string): Promise<{ created: boolean; starterPlaylists: { id: number; title: string }[] }> {
     const res = await this.api.google(idToken);
     this.otpPending.set(null);
@@ -115,6 +115,19 @@ export class AccountService {
     const res = await this.api.verifyCode(code);
     this.user.set(res.user);
     return res;
+  }
+
+  /** Edit profile: the shown name ("" = the username). */
+  async setDisplayName(name: string): Promise<void> {
+    const { user } = await this.api.setDisplayName(name.trim());
+    this.user.set(user);
+  }
+
+  /** Edit profile: a new password (at least 6 characters); other devices are signed out, this one stays in. */
+  async changePassword(current: string, password: string): Promise<void> {
+    if (password.length < MIN_PASSWORD_LENGTH) throw new ApiError('WEAK_PASSWORD', PASSWORD_TOO_SHORT, 400);
+    const { user } = await this.api.changePassword(current, password);
+    this.user.set(user);
   }
 
   /** Set / clear (null) the profile picture: on the account when logged in, else only in this browser.

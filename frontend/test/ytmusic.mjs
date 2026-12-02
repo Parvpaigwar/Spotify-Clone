@@ -151,8 +151,9 @@ await snap("stats");
 
 // 14. Profile page (settings live there; no research things in the UI, user decision 2026-11-29)
 await page.evaluate(`document.querySelector('.App__user').click()`);
-const profile = await waitFor(`!!document.querySelector('#profileHero #changeAvatar') && [...document.querySelectorAll('.pf-page > header, .pf-page > section')].map(e => e.id).join(',')`, 10000);
-check("profile page: picture first, then account, style, settings", (profile || "").startsWith("profileHero,accountSection,styleSetting,profileSettings"), profile || "");
+const profile = await waitFor(`!!document.querySelector('#profileHero #changeAvatar, #profileHero #editProfileButton') && [...document.querySelectorAll('.pf-page > header, .pf-page > section')].map(e => e.id).join(',')`, 10000);
+// logged in: no account card (it is the Edit profile page since 2026-12-02); logged out: the Log in form
+check("profile page: picture first, then (account,) style, settings", /^profileHero,(accountSection,)?styleSetting,profileSettings/.test(profile || ""), profile || "");
 const leak = await page.evaluate(`(document.body.innerText.match(/research|SimpMusic|itag|kbps|InnerTube|SponsorBlock|\\bPERF\\b|§/gi) || []).join(', ')`);
 check("no research wording on screen", !leak, leak);
 await snap("profile");

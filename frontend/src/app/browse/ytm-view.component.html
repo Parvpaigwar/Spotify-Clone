@@ -190,10 +190,13 @@
         <!-- ================= Profile: the listener first, then Your style, then settings and more ================= -->
         <div class="pf-page">
           <header class="pf-hero" id="profileHero">
-            <div app-profile-picture>
+            <!-- logged in: picture, name, @username, email + Verified, ONE "Edit profile" button (everything else lives
+                 on the Edit profile page); logged out: "Change picture" (kept in this browser) -->
+            <div app-profile-picture [showChange]="!account$.user()">
               <p class="pf-kicker">Profile</p>
-              <h1 class="pf-name">{{ account$.user()?.username || 'Not logged in' }}</h1>
+              <h1 class="pf-name">{{ account$.user() ? (account$.user()!.displayName || account$.user()!.username) : 'Not logged in' }}</h1>
               @if (account$.user(); as u) {
+                @if (u.displayName) {<p class="pf-handle">&#64;{{ u.username }}</p>}
                 @if (u.email) {
                   <p class="pf-email" id="profileEmail">
                     <i class="fa-solid fa-envelope" aria-hidden="true"></i> <span>{{ u.email }}</span>
@@ -210,42 +213,17 @@
                 </p>
               }
               <div class="pf-actions-extra" pf-actions>
-                @if (account$.user()) {<button class="ytm-pill" type="button" id="logoutButton" (click)="logout()"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Log out</button>}
+                @if (account$.user()) {<button class="ytm-pill ytm-pill--primary pf-edit" type="button" id="editProfileButton" (click)="views.open({ kind: 'edit-profile' })"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit profile</button>}
               </div>
             </div>
           </header>
 
+          @if (account$.user(); as u) {
+            @if (u.email && !u.emailVerified) {
+              <button class="pf-card pf-row pf-verify" type="button" id="verifyProfileRow" (click)="views.open({ kind: 'edit-profile' })"><span class="pf-row-main"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i><span><b>Verify your email</b><small>Enter the 6-digit code we sent to {{ u.email }}</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+            }
+          } @else {
           <section class="App__section ytm-shelf ytm-settings pf-card" id="accountSection">
-            @if (account$.user(); as u) {
-              <div class="App__section-header"><h2>Your account</h2></div>
-              <p class="ytm-sub">Logged in as <b>{{ u.username }}</b>. Your likes, playlists and stats follow you to every device.</p>
-              <div class="ytm-email" id="accountEmail">
-                @if (u.email && !emailEditing()) {
-                  <div class="ytm-email-actions">
-                    @if (!u.emailVerified) {
-                      <button class="ytm-pill ytm-pill--primary" type="button" id="enterCode" [class.is-active]="codeOpen()" (click)="toggleCode()"><i class="fa-solid fa-key" aria-hidden="true"></i> Enter code</button>
-                      <button class="ytm-pill" type="button" id="resendVerify" [disabled]="emailBusy()" (click)="resendVerification()">Send a new code</button>
-                    }
-                    <button class="ytm-pill" type="button" id="changeEmail" (click)="startEmailEdit(u.email)">Change email</button>
-                  </div>
-                  @if (!u.emailVerified && codeOpen()) {
-                    <div class="ytm-otp" id="settingsOtp">
-                      <p class="ytm-sub">Type the 6-digit code from the email we sent to <b>{{ u.email }}</b> (codes live 10 minutes).</p>
-                      <div app-otp-code variant="inline" [showResend]="false" [autofocus]="!account$.locked()" (verified)="codeVerified($event)"></div>
-                    </div>
-                  }
-                  @if (!u.emailVerified) {<p class="ytm-sub ytm-email-hint">Check your inbox: verify it to get 3 starter playlists (Graveyard Shift, Bone Lounge and Skeleton Party).</p>}
-                } @else {
-                  @if (!u.email) {<p class="ytm-sub">Add your email and verify it to get 3 starter playlists (and a way back in if you forget your password).</p>}
-                  <form class="ytm-auth" (submit)="saveEmail($event)">
-                    <input class="ytm-input" name="newEmail" type="email" autocomplete="email" placeholder="Your email" [value]="emailDraft()" (input)="emailDraft.set($any($event.target).value)" required />
-                    <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="emailBusy() || !emailDraft().trim()">{{ u.email ? 'Save email' : 'Add email' }}</button>
-                    @if (u.email) {<button class="ytm-pill" type="button" (click)="emailEditing.set(false); emailError.set(null)">Cancel</button>}
-                  </form>
-                }
-                @if (emailError()) {<p class="ytm-sub ytm-bad-text">{{ emailError() }}</p>}
-              </div>
-            } @else {
               <div class="App__section-header"><h2>Log in or sign up</h2></div>
               <div class="ytm-modes ytm-modes--page" role="tablist" aria-label="Log in or sign up">
                 <button role="tab" [class.is-active]="authTab() === 'login'" [attr.aria-selected]="authTab() === 'login'" (click)="authTab.set('login'); authError.set(null)">Log in</button>
@@ -255,7 +233,7 @@
                 <input class="ytm-input" name="username" autocomplete="username" placeholder="Username" [value]="authName()" (input)="authName.set($any($event.target).value)" required />
                 @if (authTab() === 'signup') {
                   <input class="ytm-input" name="email" type="email" autocomplete="email" placeholder="Email (optional)" [value]="authEmail()" (input)="authEmail.set($any($event.target).value)" />
-                  <p class="ytm-sub ytm-email-hint">Email is optional: verify it to get your starter playlists.</p>
+                  <p class="ytm-sub ytm-email-hint">Email is optional: it gets you back in if you forget your password.</p>
                 }
                 <input class="ytm-input" name="password" type="password" [attr.autocomplete]="authTab() === 'signup' ? 'new-password' : 'current-password'" [attr.minlength]="authTab() === 'signup' ? minPass : null" placeholder="Password" [value]="authPass()" (input)="authPass.set($any($event.target).value)" required />
                 @if (authTab() === 'signup') {<p class="ytm-sub ytm-email-hint">Password: at least {{ minPass }} characters.</p>}
@@ -263,8 +241,8 @@
                 @if (authError()) {<p class="ytm-sub ytm-bad-text">{{ authError() }}</p>}
               </form>
               <div app-google-button class="gsi--page"></div>
-            }
           </section>
+          }
 
           <section class="App__section ytm-shelf ytm-settings pf-card" id="styleSetting">
             <div class="App__section-header"><h2>Your style</h2><span class="App__search-note">ride + colours</span></div>
@@ -319,7 +297,13 @@
             </section>
             <div app-playback-health></div>
           }
+          @if (account$.user()) {<button class="ytm-pill pf-logout" type="button" id="profileLogout" (click)="logout()"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Log out</button>}
         </div>
+      }
+
+      @case ('edit-profile') {
+        <!-- ================= Edit profile (browse/edit-profile.component.ts) ================= -->
+        <div app-edit-profile></div>
       }
     }
   }

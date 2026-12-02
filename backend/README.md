@@ -180,15 +180,18 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
 | POST | `auth/logout` | — (token in header) | 204 | 401 `AUTH_REQUIRED` |
 | GET | `auth/me` | — | 200 `{user}` | 401 `AUTH_REQUIRED` (no header, also in guest mode) / `INVALID_TOKEN` |
 | POST | `auth/avatar` | `{avatar}`: a skull path from `common/skulls.py`, a JPEG/PNG/WebP data URL ≤ 400 KB (uploaded to Cloudinary when configured, see "Pictures on Cloudinary"), one of Marrow's own Cloudinary picture URLs, or `null` to clear (validated by `library_service.clean_image`, same as playlist covers) | 200 `{user}` (`user.avatar` = the picture URL / skull path or `null`; also in signup/login/me) | 400 `BAD_REQUEST`, 413 `PAYLOAD_TOO_LARGE`, 502 `IMAGE_STORE_FAILED`, 403 `LOGIN_REQUIRED` (guest: the frontend keeps it in localStorage `marrowAvatarLS`), 401 |
+| PATCH (or POST) | `auth/profile` | `{displayName}` (token): trimmed, inner spaces collapsed, ≤ 40 characters, no control / bidi characters; `""` / `null` = none (the username is shown) | 200 `{user}` | 400 `INVALID_NAME` / `BAD_REQUEST`, 403 `LOGIN_REQUIRED` (guest), 401 |
+| POST | `auth/password` | `{current, password}` (token): `current` required when the account has a usable password (not for Google-only accounts: "Set a password") | 200 `{user}`; every OTHER token of the account is deleted (other devices logged out), this one stays | 400 `WRONG_PASSWORD` / `WEAK_PASSWORD` (≥ 6 characters) / `BAD_REQUEST`, 403 `LOGIN_REQUIRED` (guest), 401 |
 | POST | `auth/email` | `{email}` (token) | 200 `{user}`: email set/changed, unverified again, a verification email is sent | 400 `INVALID_EMAIL`, 409 `EMAIL_TAKEN`, 429 `RATE_LIMITED`, 401 |
 | POST | `auth/verify/resend` | — (token) | 200 `{sent: true, retryAfter: 60}` | 400 `NO_EMAIL`, 409 `ALREADY_VERIFIED`, 429 `RATE_LIMITED` (1 email/minute/user, cache), 502 `EMAIL_FAILED`, 401 |
-| POST | `auth/verify` | `{token}` (no login needed) | 200 `{user, starterPlaylists: [{id, title}]}` (empty when already given) | 400 `INVALID_TOKEN` (tampered / other purpose / older email) / `TOKEN_EXPIRED` |
+| POST | `auth/verify` | `{token}` (no login needed) | 200 `{user, starterPlaylists: []}` (`starterPlaylists` is always empty since 2026-12-02; kept for older apps) | 400 `INVALID_TOKEN` (tampered / other purpose / older email) / `TOKEN_EXPIRED` |
 | POST | `auth/verify-code` | `{code}` (token; spaces ignored) | same as `auth/verify` | 400 `CODE_INVALID` (+ `attemptsLeft`) / `CODE_EXPIRED` / `NO_CODE` / `NO_EMAIL`, 429 `TOO_MANY_ATTEMPTS` (5 wrong tries kill the code; + `attemptsLeft: 0`), 409 `ALREADY_VERIFIED`, 401 |
-| POST | `auth/google` | `{idToken}`: a Google ID token (website: Google Identity Services; Android app: Credential Manager) | 200 (existing account) / 201 (new) `{token, user, created, starterPlaylists}` | 503 `GOOGLE_DISABLED` (no `GOOGLE_CLIENT_IDS`), 400 `BAD_REQUEST` / `GOOGLE_EMAIL_UNVERIFIED`, 401 `GOOGLE_TOKEN_INVALID` / `GOOGLE_TOKEN_EXPIRED`, 409 `GOOGLE_ACCOUNT_CONFLICT` (the email's account is linked to another Google account) / `GOOGLE_RETRY`, 403 `ACCOUNT_DISABLED`, 502 `GOOGLE_UNREACHABLE` (Google's keys) |
+| POST | `auth/google` | `{idToken}`: a Google ID token (website: Google Identity Services; Android app: Credential Manager) | 200 (existing account) / 201 (new) `{token, user, created, starterPlaylists: []}` | 503 `GOOGLE_DISABLED` (no `GOOGLE_CLIENT_IDS`), 400 `BAD_REQUEST` / `GOOGLE_EMAIL_UNVERIFIED`, 401 `GOOGLE_TOKEN_INVALID` / `GOOGLE_TOKEN_EXPIRED`, 409 `GOOGLE_ACCOUNT_CONFLICT` (the email's account is linked to another Google account) / `GOOGLE_RETRY`, 403 `ACCOUNT_DISABLED`, 502 `GOOGLE_UNREACHABLE` (Google's keys) |
 
-`user` = `{id, username, email, emailVerified}` (`email` is `""` for the no-email placeholder).
+`user` = `{id, username, email, emailVerified, isAdmin, avatar, displayName, hasPassword, google: {email} | null}`
+(`email` is `""` for the no-email placeholder).
 
-### Email verification + starter playlists (`services/email_verification.py`, `services/starter_playlists.py`)
+### Email verification (`services/email_verification.py`)
 - Signup with an email (or `auth/email`, or `auth/verify/resend`) sends "Your Marrow code: 482 913" (plain text +
   HTML): a 6-digit code (`secrets.randbelow`, 10 minutes) as the hero, plus a small fallback link
   `FRONTEND_URL/?verify=<token>` (the frontend posts the token to `auth/verify` and removes it from the URL).
@@ -199,10 +202,12 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
 - Token: `TimestampSigner(salt="marrow.accounts.verify-email")` over `{user id, email}`, 3 days. A different salt
   (purpose) or a changed email makes it invalid. `accounts.User.email_verified_at` (null = not verified; existing
   users start unverified); changing the email clears it.
-- First verification ever → 3 starter playlists from `common/default_playlists.json` (Graveyard Shift, Bone Lounge,
-  Skeleton Party: skull covers + 6 of Marrow's own songs each, `local:<n>`, no network). Given once per user
-  (`User.starter_playlists_at`, claimed with one conditional UPDATE): deleting them or verifying a new email never
-  brings them back. They are normal playlists (`LocalPlaylist.starter_key` marks them; `"starter"` in playlist JSON).
+- First verification ever → the welcome email, once per user (`User.starter_playlists_at` is the "sent" mark,
+  claimed with one conditional UPDATE). **No playlists any more:** until 2026-12-02 it also created 3 starter
+  playlists (Graveyard Shift, Bone Lounge, Skeleton Party; `LocalPlaylist.starter_key`). Removed (user decision).
+  Delete the existing ones after the deploy (idempotent; prints per-user counts and which ones the listener had
+  changed, deletes them all anyway):
+  `./fly.sh ssh console -C "python manage.py remove_starter_playlists --dry-run"`, then without `--dry-run`.
 - Email settings (env): no `EMAIL_HOST` → console backend (local dev: the email is printed in the runserver log).
   On Fly set `FRONTEND_URL` (the website URL) and SMTP: `EMAIL_HOST`, `EMAIL_PORT` (587), `EMAIL_HOST_USER`,
   `EMAIL_HOST_PASSWORD` (a `fly secrets set`, never in fly.toml), `EMAIL_USE_TLS` (true), `DEFAULT_FROM_EMAIL`.
@@ -210,7 +215,7 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
 
 ### Continue with Google (`services/google_auth.py`, `accounts.GoogleAccount`)
 Why: verification emails land in spam. Google already verified a Google account's email, so a Google sign-in skips
-the code and gets the starter playlists at once (`email_verification.mark_verified`, the same effects as the code).
+the code (`email_verification.mark_verified`, the same effects as the code: verified + the welcome email once).
 - Verify (PyJWT + Google's JWKS `https://www.googleapis.com/oauth2/v3/certs`, cached 1 h; no extra library): RS256
   signature, `aud` ∈ `GOOGLE_CLIENT_IDS`, `iss` = `accounts.google.com` / `https://accounts.google.com`, `exp`/`iat`
   (60 s leeway), `sub`, `email_verified` true.

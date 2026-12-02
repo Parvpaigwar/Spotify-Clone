@@ -13,7 +13,14 @@ export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-play
   // Jam = listen together (jam/): id = the Jam's token (none = the Jam I'm in)
   | 'jam'
   // bug reports / suggestions (browse/reports/): id 'new' = the form, none = My reports, <number> = one report
-  | 'reports';
+  | 'reports'
+  // Edit profile (browse/edit-profile.component.ts): picture, name, email, password, Google, Log out
+  | 'edit-profile';
+
+/** Pages that hide the bottom player bar (it slides down; playback goes on), whatever their id: the Profile page,
+ *  Edit profile and the admin panel with every drill-down (developer 2026-12-02). Add a kind here to hide it on more
+ *  pages; the shell reads `ViewService.hidesPlayerBar` (app.html → `.App.is-bar-hidden`, CSS in src/profile.css). */
+export const NO_PLAYER_BAR_VIEWS: ReadonlySet<ViewKind> = new Set<ViewKind>(['profile', 'settings', 'edit-profile', 'admin']);
 export interface View {
   kind: ViewKind;
   id?: string | number;
@@ -31,6 +38,8 @@ export class ViewService {
   readonly current = computed(() => (this.index() >= 0 ? this.stack()[this.index()] : null));
   readonly canBack = computed(() => this.index() >= 0);
   readonly canForward = computed(() => this.index() < this.stack().length - 1);
+  /** The page on screen is one of NO_PLAYER_BAR_VIEWS. */
+  readonly hidesPlayerBar = computed(() => { const k = this.current()?.kind; return !!k && NO_PLAYER_BAR_VIEWS.has(k); });
 
   open(view: View): void {
     if (view?.kind === 'settings') view = { ...view, kind: 'profile' };

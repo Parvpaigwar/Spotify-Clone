@@ -3,8 +3,9 @@
 // server, so pass the same SQLITE_PATH / SECRET_KEY env if you set them there).
 // The server stores only an HMAC of the code, so the test can't read it: it sets a known code's hash on the
 // user's EmailCode row through `manage.py shell` (no test-only endpoint).
-//  1. Settings page (local dev, guests allowed): sign up with an email → the 6 boxes appear; a wrong code says
-//     "4 tries left"; pasting the right code verifies → 3 starter playlists.
+//  1. Profile page (local dev, guests allowed): sign up with an email → "Verify your email" row → Edit profile with
+//     the 6 boxes open; a wrong code says "4 tries left"; pasting the right code verifies → NO playlists (the starter
+//     playlists were removed on 2026-12-02).
 //  2. The Log in screen (the gate; forced here by answering /config with allowGuest=false through CDP): sign up →
 //     "Check your inbox" step (masked email, inputmode/autocomplete, resend countdown), backspace, wrong code,
 //     typing the right code → verified, the gate opens. Desktop 1440 and phone 393.
@@ -23,7 +24,7 @@ const OUT = fileURLToPath(new URL("./out/otp/", import.meta.url));
 mkdirSync(OUT, { recursive: true });
 
 const djangoShell = (code) =>
-  execFileSync(`${BACKEND}venv/bin/python`, ["manage.py", "shell", "-c", code], { cwd: BACKEND, encoding: "utf8" }).trim();
+  execFileSync(process.env.PY || `${BACKEND}venv/bin/python`, ["manage.py", "shell", "-c", code], { cwd: BACKEND, encoding: "utf8" }).trim();
 const KNOWN = "246810";
 /** Replace the user's current code with KNOWN (same row: expiry and attempts stay as the server left them). */
 const plantCode = (username) =>
@@ -72,7 +73,7 @@ const paste = (scope, text) =>
     const b = document.querySelector('${scope} .otp-box'); b.focus();
     b.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()`);
 const apiFor = async (token, path) => (await fetch(`${API}/${path}`, { headers: { Authorization: `Token ${token}` } })).json();
-const STARTERS = ["Graveyard Shift", "Bone Lounge", "Skeleton Party"];
+const STARTERS = []; // no starter playlists since 2026-12-02
 const starterTitles = async (token) => {
   const r = await apiFor(token, "library/playlists");
   return (r.playlists || r).map((p) => p.title);
@@ -130,8 +131,11 @@ try {
   await typeInto(".ytm-auth input[name=email]", `${u1}@example.com`);
   await typeInto(".ytm-auth input[name=password]", "bones-and-beats-42");
   await page.evaluate(`document.querySelector('.ytm-auth button[type=submit]').click()`);
-  const n = await waitFor(`document.querySelectorAll('#settingsOtp .otp-box').length`, 60000);
-  check("settings: signing up shows the 6 code boxes", n === 6, `${n} boxes`);
+  const row = await waitFor(`!!document.querySelector('#verifyProfileRow')`, 60000);
+  check("profile: signing up shows the Verify your email row", !!row);
+  await page.evaluate(`document.querySelector('#verifyProfileRow').click()`);
+  const n = await waitFor(`document.querySelectorAll('#settingsOtp .otp-box').length`, 10000);
+  check("edit profile: the 6 code boxes are open", n === 6, `${n} boxes`);
   const token1 = await page.evaluate(`localStorage.getItem('marrowTokenLS')`);
   check("settings: planted a known code", plantCode(u1) === "1");
   await typeCode("#settingsOtp", "111111");
@@ -144,7 +148,7 @@ try {
   const ok1 = await waitFor(`document.querySelector('#accountEmail [data-verified="true"]') && document.querySelector('#accountEmail').innerText`, 8000);
   check("settings: pasting the right code verifies", !!ok1 && ok1.includes("Verified"), ok1?.replace(/\s+/g, " "));
   const t1 = await starterTitles(token1);
-  check("settings: the 3 starter playlists", JSON.stringify(t1) === JSON.stringify(STARTERS), JSON.stringify(t1));
+  check("settings: no starter playlists", JSON.stringify(t1) === JSON.stringify(STARTERS), JSON.stringify(t1));
   await sleep(600);
   await shot("2-settings-verified-1440");
   page.close();
@@ -186,7 +190,7 @@ try {
   check("gate: the app opens after verifying", !!gone);
   const me2 = await apiFor(token2, "auth/me");
   const t2 = await starterTitles(token2);
-  check("gate: verified + 3 starter playlists", me2.user?.emailVerified === true && JSON.stringify(t2) === JSON.stringify(STARTERS), JSON.stringify(t2));
+  check("gate: verified + no starter playlists", me2.user?.emailVerified === true && JSON.stringify(t2) === JSON.stringify(STARTERS), JSON.stringify(t2));
   const exc = page.logs.filter((l) => l.startsWith("EXC"));
   check("no page exceptions (desktop)", !exc.length, exc.join(" | "));
   page.close();

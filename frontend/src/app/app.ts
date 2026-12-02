@@ -1,4 +1,4 @@
-import { Component, NgZone, afterNextRender, inject, effect, untracked } from '@angular/core';
+import { Component, NgZone, afterNextRender, computed, inject, effect, untracked } from '@angular/core';
 import { AppIconService } from './core/app-icons';
 import { IonApp } from '@ionic/angular/standalone';
 import songs from './data/songs.json';
@@ -39,6 +39,7 @@ import { NavStackService } from './core/nav-stack.service';
 import { UiStateService } from './core/ui-state.service';
 import { NowViewService } from './now-playing/now-view.service';
 import { LibraryActionsService } from './browse/library-actions.service';
+import { ViewService } from './browse/view.service';
 @Component({
   selector: 'app-root',
   imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent],
@@ -54,6 +55,10 @@ export class App {
   private readonly playSongService = inject(PlaySongService);
   private readonly resume = inject(ResumeService);
   private readonly navigation = inject(NavigationService);
+  private readonly views = inject(ViewService);
+  /** Profile / Edit profile / admin pages: the player bar slides away (playback goes on); the search page over
+   *  them keeps it. */
+  protected readonly barHidden = computed(() => this.views.hidesPlayerBar() && !this.search.visible());
 
   /** Browser Back / Android back close what's open, top first (NavStackService; pages push their own entries). */
   private installBackStack(): void {
@@ -103,7 +108,7 @@ export class App {
     const liveUi = inject(UiStateService);
     startLiveUpdates(() => liveUi.isPlaying() || liveUi.isLoading());
     inject(AppIconService); // chosen tab icon (website) / launcher icon state (Android app), core/app-icons.ts
-    inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + starter playlists + toast
+    inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + toast
 
     // After the first render, so #audioPlayer exists
     afterNextRender(() => {

@@ -38,6 +38,8 @@
     visibility: visible;
     transition: transform .28s cubic-bezier(.2, .8, .2, 1);
   }
+  /* following the finger (shell/drawer-swipe.ts sets the transform inline) */
+  .App__nav-bar.is-swiping { visibility: visible; transition: none; will-change: transform; }
   /* the page beside the open drawer is dimmed (a huge shadow isn't clipped by the drawer's own overflow) */
   .App__nav-bar.is-drawer-open { box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .58), 8px 0 40px rgba(0, 0, 0, .6); }
   @media (prefers-reduced-motion: reduce) {

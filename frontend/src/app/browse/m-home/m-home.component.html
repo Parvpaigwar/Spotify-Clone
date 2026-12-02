@@ -7,7 +7,7 @@
   <p class="m-tagline">The dead walk at night, so for us it's good morning <i class="fa-solid fa-bone" aria-hidden="true"></i></p>
 </header>
 
-<!-- Speed dial: Liked Songs + own playlists (+ latest plays), 3×3, paged sideways -->
+<!-- Speed dial: songs only (latest plays, then liked / home songs), 3×3 (m-home.component.ts dial) -->
 <section class="App__section App__quick-links m-dial" [hidden]="h.chip() === 'podcasts'" aria-label="Speed dial">
   <div class="m-head">
     <span class="App__figure m-head-avatar m-head-avatar--me" app-avatar aria-hidden="true"></span>
@@ -20,17 +20,10 @@
     @for (page of dialPages(); track $index) {
       <div class="m-dial-page">
         @for (t of page; track t.key) {
-          <button class="m-dial-tile" [class.likedSongsPlaylist]="t.kind === 'liked'" [class.m-dial-tile--hint]="t.kind === 'hint'"
-            [attr.data-quick]="t.link ? t.key : null" [attr.data-recent-id]="t.song ? t.song.id : null" [attr.data-starter]="t.link?.starter || null"
-            (click)="openTile(t)" [attr.aria-label]="t.name + ' · ' + t.sub">
+          <button class="m-dial-tile" [attr.data-recent-id]="t.song.id" (click)="openTile(t)" [attr.aria-label]="t.name + ' · ' + t.sub">
             <span class="m-dial-art" [class]="t.cover"><img [src]="t.img" alt="" loading="lazy" /></span>
             <span class="m-dial-name">{{ t.name }}</span>
-            @if (t.kind === 'liked') {<i class="fa-solid fa-heart m-dial-kind" aria-hidden="true"></i>}
-            @else if (t.kind === 'playlist') {<i class="fa-solid fa-skull m-dial-kind" aria-hidden="true"></i>}
-            @else if (t.kind === 'recent') {<i class="fa-solid fa-clock-rotate-left m-dial-kind" aria-hidden="true"></i>}
-            @if (t.kind !== 'hint') {
-              <span class="m-dial-play" role="button" [attr.aria-label]="'Play ' + t.name" (click)="playTile(t, $event)"><i class="fa-solid fa-play" aria-hidden="true"></i></span>
-            }
+            <span class="m-dial-play" role="button" [attr.aria-label]="'Play ' + t.name" (click)="playTile(t, $event)"><i class="fa-solid fa-play" aria-hidden="true"></i></span>
           </button>
         }
       </div>

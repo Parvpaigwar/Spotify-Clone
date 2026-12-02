@@ -94,7 +94,8 @@ web-mode tests against the real key; ask Google for more quota for real use.
 **Landing page (2026-11-29):** https://marrow.fly.dev/ = `frontend/landing/` (static index.html + landing.css +
 landing.js, no framework; Unbounded + Inter; CSS/canvas 3D skull vinyl, parallax pins, bone dust; real screenshots in
 device frames; 2 demo videos recorded from the app with CDP screencast + ffmpeg; features grid; "Two ways to listen";
-"Three playlists rise from the grave" (the starter playlists); `DESIGN.md`, `CREDITS.md`). User decision: NO research
+"Three playlists rise from the grave" (the starter playlists, which the app no longer creates since 2026-12-02: the
+landing session must drop / reword that section); `DESIGN.md`, `CREDITS.md`). User decision: NO research
 wording anywhere on the landing page (no research section, tile, links or meta text; the hero badge was removed too). The web player moved to **/listen** (Caddy in `frontend/deploy-web`:
 exactly `/` without `?verify` → landing, `/download/marrow.apk` → the APK if deployed with
 `MARROW_APK=/path ./scripts/deploy-web.sh`, else 404 → the page shows "Coming soon", everything else → the app).
@@ -118,7 +119,7 @@ button on iOS or on old APKs without the plugin. Server `POST auth/google {idTok
 model `accounts.GoogleAccount` = Google `sub` ↔ user, migration `accounts/0004_google_account`): verifies with PyJWT +
 Google's JWKS (aud ∈ `GOOGLE_CLIENT_IDS`, iss, exp, email_verified), finds the user by sub → by email (an UNVERIFIED
 account with that email gets its password made unusable + tokens revoked) → else creates one (unique username, no
-password, Google picture as avatar); always email-verified + starter playlists once, no OTP step. 503
+password, Google picture as avatar); always email-verified, no OTP step (no starter playlists since 2026-12-02). 503
 `GOOGLE_DISABLED` without `GOOGLE_CLIENT_IDS`; `/config` has `googleSignIn`. Client id: `MARROW_GOOGLE_CLIENT_ID`
 (`scripts/env.mjs` → `environment.googleClientId`; GitHub Actions **variable** of that name for
 `android-release.yml` / `web-bundle.yml`; `.env` for `deploy-web.sh`). Google Cloud setup steps (consent screen, Web +
@@ -286,12 +287,19 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   resend 1/min). Frontend: `shell/otp-code.component.ts` (6 boxes, paste / one-time-code autofill, resend 60 s
   countdown) on the Log in screen right after signup ("Check your inbox", `AccountService.otpPending` keeps the gate
   up; Change email / Skip for now) and on Settings ("Enter code", also shown right after a Settings signup in dev).
-  Test: `frontend/test/otp.mjs` (plants a known code's hash through `manage.py shell`; forces the gate via CDP). Verifying gives the user ONCE EVER 3
-  bone playlists (Graveyard Shift / Bone Lounge / Skeleton Party, skull covers, 6 of Marrow's own songs each), normal
-  editable playlists (`starter` key). Locally the email is printed in the runserver log (console backend); on Fly set
+  Test: `frontend/test/otp.mjs` (plants a known code's hash through `manage.py shell`; forces the gate via CDP).
+  **Starter playlists REMOVED 2026-12-02 (user decision):** verifying (code, link, Google) used to create 3 bone
+  playlists once (Graveyard Shift / Bone Lounge / Skeleton Party, `LocalPlaylist.starter_key`); now it creates
+  nothing (`services/starter_playlists.py`, `common/default_playlists.json`, `emails/_starters.html` deleted; the
+  welcome / code emails and the toast no longer promise them; `starterPlaylists` stays in the API answers, always
+  `[]`, for older apps; `User.starter_playlists_at` now only marks "welcome email sent", once ever). Existing ones:
+  `manage.py remove_starter_playlists [--dry-run]` (by `starter_key`, plus legacy rows = one of the 3 titles made
+  within 10 min of `starter_playlists_at`; per-user report incl. which the listener had changed, deleted anyway;
+  idempotent) — run it on Fly after the deploy. Locally the email is printed in the runserver log (console backend); on Fly set
   FRONTEND_URL + EMAIL_HOST / EMAIL_PORT / EMAIL_HOST_USER / EMAIL_HOST_PASSWORD / EMAIL_USE_TLS / DEFAULT_FROM_EMAIL.
-- Home quick links = Liked Songs + the user's own playlists (starters first), up to 8 (user decision: no more 8
-  built-in mix tiles). No playlists yet → a "Verify your email to get 3 starter playlists" / "Make a playlist" tile.
+- Home quick links = Liked Songs + the user's own playlists (newest first), up to 8 (user decision: no more 8
+  built-in mix tiles). No playlists yet → a "Make a playlist" tile (the "verify to get 3 starter playlists" tile is
+  gone since 2026-12-02).
 - Browse page (`browse/browse-page.component.ts`, `src/browse.css`): bone-vibe cards, each with a cut-out skeleton
   climbing over the card edge; art in `public/theme/browse/` = public-domain / CC0 / CC BY 4.0 prints (Posada
   calaveras, Wellcome Collection etchings, recoloured bone-white on purple; sources + licences in
@@ -581,6 +589,34 @@ SimpMusic's `SearchScreen.kt` (history / suggestions / results states). Files: `
   at 390 and `WIDTH=360`); screenshots `test/out/search-page/`. `test/ytmusic.mjs` now reads the suggestions from
   `.sp-suggest .sp-row`.
 
+## Profile + Edit profile, no player bar, home swipe (2026-12-02, developer requests from the phone)
+- **No player bar on some pages:** `browse/view.service.ts NO_PLAYER_BAR_VIEWS` (ONE set of view kinds: `profile`
+  (+ old `settings`), `edit-profile`, `admin` with any id = every admin drill-down; add kinds there) →
+  `ViewService.hidesPlayerBar` → `app.ts barHidden` (not while the search page is shown over it) → `.App.is-bar-hidden`
+  (CSS at the end of `src/profile.css`): the bar leaves the grid (absolute) and slides down (transform + opacity,
+  0.32 s), `--player-bar-height` = 0 inside `.App` so the main view / mini video use the whole height; it slides back
+  when the page is left. Playback never stops. Phones and desktop alike.
+- **Profile hero** (logged in): picture, display name (else username) + `@username`, email + Verified badge, ONE
+  "Edit profile" button (`#editProfileButton`); an unverified email adds a "Verify your email" row
+  (`#verifyProfileRow` → Edit profile); "Log out" at the bottom of the page (`#profileLogout`). Logged out: unchanged
+  (Change picture kept in this browser + the Log in / Sign up card `#accountSection`).
+- **Edit profile** = view kind `edit-profile` (`browse/edit-profile.component.ts`, a normal page = one Back stack
+  entry): Profile picture (cover picker in avatar mode, Change / Remove), Display name (`PATCH auth/profile
+  {displayName}`: trimmed, spaces collapsed, ≤ 40 chars, no control / bidi characters, "" = show the username),
+  Email (`#accountEmail`: Change email → the 6-digit code boxes `#settingsOtp`, Send a new code, verified state),
+  Password (`POST auth/password {current, password}`, ≥ 6 characters; signs out every OTHER device = deletes their
+  tokens; Google-only accounts (`hasPassword: false`) get "Set a password" without the current one), Connected
+  Google account (when `google` is set), Log out. User JSON gained `displayName`, `hasPassword`, `google {email}|null`.
+  Toasts `profileSaved`, `passwordChanged`. Backend tests `ytmusic/tests/test_profile_edit.py`.
+- **Swipe for the Library drawer (phones):** `shell/drawer-swipe.ts` (installed by `library.component.ts`, outside
+  Angular, touch listeners on document, transform in rAF, `.App__nav-bar.is-swiping`): a right swipe on Home (no page /
+  search / Now Playing sheet open) pulls the drawer in following the finger; a left swipe on the open drawer or the
+  dimmed page pushes it out; > 35 % (30 % to close) or a flick commits, else it springs back. Never steals: starts only
+  within 24 px of the left edge or on something that doesn't scroll sideways (rows, cover flow, graveyard, chips,
+  speed dial `.m-dial-pages`, time dial `.hv-time`, canvases, fields, `[data-no-swipe]` are left alone); direction
+  locked after 10 px (vertical = normal scrolling). State = `ui.libraryDrawerOpen` (Back stack entry as before).
+- Test: `frontend/test/profile-edit.mjs` (phone 390, App mode, throwaway `e2e_pe_*`; PY / SQLITE_PATH like otp.mjs).
+
 ## Smooth animations rule
 Anything that moves continuously (ride lane, lyrics, visualizers) runs in requestAnimationFrame OUTSIDE Angular
 (NgZone.runOutsideAngular), reads the exact time each frame (PlayerService.getPlaybackTime), and animates only
@@ -685,7 +721,9 @@ Database migrations from parallel branches: `manage.py makemigrations --merge` a
   Test `test/repeat-previous.mjs`.
 - **Speed dial** (`browse/m-home/m-home.component.ts stableRecent`): recent-play tiles keep their slots while the
   page is used; a new song replaces the one that dropped out; a fresh load starts newest-first. Tile gap 6px.
-  Test `test/speed-dial.mjs`.
+  Test `test/speed-dial.mjs`. **Since 2026-12-02 ONLY SONGS** (developer: no playlists / mixes / albums; those are in
+  the Library drawer + desktop quick links): one 3×3 page = latest plays, then liked songs, then the home's own rows,
+  then the online rows (local rows before online ones so the grid doesn't reshuffle when the catalog answers).
 - **Phone look** (≤768px): top bar floats over the main view, FULLY transparent also while scrolling (end of
   `src/mobile.css`; main view `padding-top: var(--m-bar-h)`); player bar = gradient into the page, bottom 70% solid,
   bigger (cover 56, play 54; `src/now-playing.css`, 7e). Home spacing scale (end of `src/mobile-home.css`): 28px

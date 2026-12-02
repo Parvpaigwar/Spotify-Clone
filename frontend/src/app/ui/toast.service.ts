@@ -124,9 +124,9 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
     emailVerified: {
         art: [theme("pinkskull"), theme("walkman"), theme("boombox")],
         lines: [
-            ["Bones dug up", "Email verified. Graveyard Shift, Bone Lounge and Skeleton Party are in your library."],
-            ["Risen from the grave", "Email verified. Three starter playlists just crawled into your library."],
-            ["The crypt knows your name", "Email verified. Your starter playlists are waiting in the library."],
+            ["Bones dug up", "Email verified. Welcome to the crypt."],
+            ["Risen from the grave", "Email verified. Your bones are yours for good."],
+            ["The crypt knows your name", "Email verified."],
         ],
     },
     emailVerifiedAgain: {
@@ -149,6 +149,15 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
             ["A letter from the crypt", "Check {name} for your 6-digit code (and the spam folder)."],
             ["Raven dispatched", "A fresh code is on its way to {name}."],
         ],
+    },
+    // Edit profile (browse/edit-profile.component.ts)
+    profileSaved: {
+        art: [pin("sunglasses-headphones"), theme("skeleton")],
+        lines: [["New name carved", "Your profile is saved."], ["Headstone updated", "Your profile is saved."]],
+    },
+    passwordChanged: {
+        art: [pin("hooded-headphones"), theme("skeleton")],
+        lines: [["New lock on the crypt", "Password saved. Other devices were logged out."]],
     },
     // share links + Bone Blend (browse/share, browse/blend)
     linkCopied: {
