@@ -5,7 +5,7 @@
 // Right after signing up with an email the card turns into the "Check your inbox" step (AccountService.otpPending):
 // the 6-digit code (otp-code.component.ts), "Change email" and "Skip for now" (enters the app unverified).
 import { Component, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
-import { AccountService } from '../core/account.service';
+import { AccountService, MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT } from '../core/account.service';
 import { ApiError } from '../core/ytmusic';
 import { LibraryActionsService } from '../browse/library-actions.service';
 import { ToastService } from '../ui/toast.service';
@@ -107,12 +107,13 @@ type Tab = 'login' | 'signup';
             <div class="auth-password">
               <input name="password" [type]="showPass() ? 'text' : 'password'" required
                 [attr.autocomplete]="tab() === 'signup' ? 'new-password' : 'current-password'"
+                [attr.minlength]="tab() === 'signup' ? minPass : null"
                 [value]="pass()" (input)="pass.set($any($event.target).value)" placeholder="••••••••" />
               <button type="button" class="auth-eye" (click)="showPass.set(!showPass())" [attr.aria-label]="showPass() ? 'Hide password' : 'Show password'">
                 <i [class]="showPass() ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye'"></i>
               </button>
             </div>
-            @if (tab() === 'signup') {<small class="auth-hint">At least 8 characters, not too common.</small>}
+            @if (tab() === 'signup') {<small class="auth-hint">At least {{ minPass }} characters.</small>}
           </label>
 
           @if (error()) {<p class="auth-error" role="alert"><i class="fa-solid fa-skull"></i> {{ error() }}</p>}
@@ -151,6 +152,7 @@ export class AuthScreenComponent {
   protected readonly name = signal('');
   protected readonly email = signal('');
   protected readonly pass = signal('');
+  protected readonly minPass = MIN_PASSWORD_LENGTH;
   protected readonly showPass = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -226,6 +228,8 @@ export class AuthScreenComponent {
         return 'Usernames use letters, numbers, dots, dashes or underscores (up to 30).';
       case 'INVALID_EMAIL':
         return "That email doesn't look right.";
+      case 'WEAK_PASSWORD':
+        return PASSWORD_TOO_SHORT;
       case 'OFFLINE':
         return "Marrow's server isn't reachable. Check your connection and try again.";
       default:

@@ -17,7 +17,7 @@ import { ImportService } from './import.service';
 import { PlaylistPageComponent } from './playlist-page/playlist-page.component';
 import { LibraryItemsService } from './library-items.service';
 import { SavedKind } from '../core/ytmusic';
-import { AccountService } from '../core/account.service';
+import { AccountService, MIN_PASSWORD_LENGTH } from '../core/account.service';
 import { MODE, MODES, MODE_SWITCH, setMode } from '../core/mode';
 import { WhatsNewPageComponent } from './whats-new-page.component';
 import { FriendsPageComponent } from './friends-page.component';
@@ -79,6 +79,7 @@ export class YtmViewComponent {
   protected readonly authTab = signal<'login' | 'signup'>('login');
   protected readonly authName = signal('');
   protected readonly authPass = signal('');
+  protected readonly minPass = MIN_PASSWORD_LENGTH;
   protected readonly authEmail = signal('');
   protected readonly authBusy = signal(false);
   protected readonly authError = signal<string | null>(null);

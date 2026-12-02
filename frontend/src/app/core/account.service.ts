@@ -5,6 +5,10 @@ import { Injectable, computed, inject, isDevMode, signal } from '@angular/core';
 import { ApiError, MarrowUser, YtMusicApi, authToken } from './ytmusic';
 import { setAdmin } from './mode';
 
+/** The ONLY password rule (same on the server, backend/accounts/validators.py): at least 6 characters, anything allowed. */
+export const MIN_PASSWORD_LENGTH = 6;
+export const PASSWORD_TOO_SHORT = `Password must be at least ${MIN_PASSWORD_LENGTH} characters`;
+
 @Injectable({ providedIn: 'root' })
 export class AccountService {
   private readonly api = inject(YtMusicApi);
@@ -56,6 +60,7 @@ export class AccountService {
   }
 
   async signup(username: string, password: string, email?: string): Promise<void> {
+    if (password.length < MIN_PASSWORD_LENGTH) throw new ApiError('WEAK_PASSWORD', PASSWORD_TOO_SHORT, 400);
     const res = await this.api.signup(username.trim(), password, email?.trim());
     this.otpPending.set(res.user.email && !res.user.emailVerified ? res.user.email : null);
     this.done(res);

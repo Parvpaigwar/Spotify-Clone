@@ -255,13 +255,14 @@
                 <button role="tab" [class.is-active]="authTab() === 'login'" [attr.aria-selected]="authTab() === 'login'" (click)="authTab.set('login'); authError.set(null)">Log in</button>
                 <button role="tab" [class.is-active]="authTab() === 'signup'" [attr.aria-selected]="authTab() === 'signup'" (click)="authTab.set('signup'); authError.set(null)">Sign up</button>
               </div>
-              <form class="ytm-auth" (submit)="submitAuth($event)">
+              <form class="ytm-auth" (submit)="submitAuth($event)" novalidate>
                 <input class="ytm-input" name="username" autocomplete="username" placeholder="Username" [value]="authName()" (input)="authName.set($any($event.target).value)" required />
                 @if (authTab() === 'signup') {
                   <input class="ytm-input" name="email" type="email" autocomplete="email" placeholder="Email (optional)" [value]="authEmail()" (input)="authEmail.set($any($event.target).value)" />
                   <p class="ytm-sub ytm-email-hint">Email is optional: verify it to get your starter playlists.</p>
                 }
-                <input class="ytm-input" name="password" type="password" [attr.autocomplete]="authTab() === 'signup' ? 'new-password' : 'current-password'" placeholder="Password" [value]="authPass()" (input)="authPass.set($any($event.target).value)" required />
+                <input class="ytm-input" name="password" type="password" [attr.autocomplete]="authTab() === 'signup' ? 'new-password' : 'current-password'" [attr.minlength]="authTab() === 'signup' ? minPass : null" placeholder="Password" [value]="authPass()" (input)="authPass.set($any($event.target).value)" required />
+                @if (authTab() === 'signup') {<p class="ytm-sub ytm-email-hint">Password: at least {{ minPass }} characters.</p>}
                 <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="authBusy() || !authName().trim() || !authPass()">{{ authTab() === 'signup' ? 'Create account' : 'Log in' }}</button>
                 @if (authError()) {<p class="ytm-sub ytm-bad-text">{{ authError() }}</p>}
               </form>

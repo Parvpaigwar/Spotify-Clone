@@ -1,9 +1,18 @@
-from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import Follow, User
+from .validators import check_password_rule
+
+
+def _password_rule(value):
+    """The only password rule (accounts/validators.py): at least 6 characters, anything allowed."""
+    try:
+        check_password_rule(value)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(list(exc.messages))
+    return value
 
 
 def tokens_for(user):
@@ -75,13 +84,7 @@ class SignupSerializer(MeSerializer):
         fields = MeSerializer.Meta.fields + ("password",)
 
     def validate_password(self, value):
-        data = self.initial_data
-        candidate = User(email=data.get("email", ""), username=data.get("username", ""), display_name=data.get("display_name", ""))
-        try:
-            password_validation.validate_password(value, user=candidate)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(list(exc.messages))
-        return value
+        return _password_rule(value)
 
     def create(self, validated_data):
         password = validated_data.pop("password")
@@ -116,5 +119,4 @@ class ChangePasswordSerializer(serializers.Serializer):
         return value
 
     def validate_new_password(self, value):
-        password_validation.validate_password(value, user=self.context["request"].user)
-        return value
+        return _password_rule(value)

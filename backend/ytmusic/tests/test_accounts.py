@@ -93,12 +93,26 @@ class AuthTests(TestCase):
         self.assertEqual(r.status_code, 409)
         r = post(self.client, "/api/v1/auth/signup", {"username": "weak", "password": "123"})
         self.assertEqual((r.status_code, r.json()["error"]["code"]), (400, "WEAK_PASSWORD"))
+        self.assertEqual(r.json()["error"]["message"], "Password must be at least 6 characters")
         r = post(self.client, "/api/v1/auth/signup", {"username": "bad name!", "password": PASSWORD})
         self.assertEqual(r.json()["error"]["code"], "INVALID_USERNAME")
         r = self.signup("other", email="parv@example.com")
         self.assertEqual(r.status_code, 201)
         r = self.signup("other2", email="PARV@example.com")
         self.assertEqual(r.json()["error"]["code"], "EMAIL_TAKEN")
+
+    def test_password_rule_is_only_six_characters(self):
+        # Anything with at least 6 characters is fine: digits only, letters only, the username itself, common words.
+        for i, pw in enumerate(["123456", "abcdef", "parv12", "password", "      ", "skull!"]):
+            name = "parv12" if pw == "parv12" else f"pw{i}"
+            r = post(self.client, "/api/v1/auth/signup", {"username": name, "password": pw})
+            self.assertEqual(r.status_code, 201, (pw, r.content))
+            r = post(self.client, "/api/v1/auth/login", {"username": name, "password": pw})
+            self.assertEqual(r.status_code, 200, pw)
+        for pw in ["1", "abcde", "12345"]:
+            r = post(self.client, "/api/v1/auth/signup", {"username": "short", "password": pw})
+            self.assertEqual((r.status_code, r.json()["error"]["code"]), (400, "WEAK_PASSWORD"), pw)
+            self.assertEqual(r.json()["error"]["message"], "Password must be at least 6 characters")
 
     def test_wrong_password(self):
         self.signup()

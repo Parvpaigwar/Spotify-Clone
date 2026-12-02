@@ -13,12 +13,12 @@ import uuid
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
-from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from accounts.validators import check_password_rule
 from domain.interfaces import UpstreamError
 from ytmusic.models import AuthToken
 
@@ -110,9 +110,8 @@ def signup(username: str, password: str, email: str = "", user_agent: str = "") 
             validate_email(email)
         except ValidationError:
             raise _bad("INVALID_EMAIL", "That email address is not valid")
-    candidate = User(username=username, email=email)
     try:
-        validate_password(password, user=candidate)
+        check_password_rule(password)  # the only rule: at least 6 characters, anything allowed
     except ValidationError as e:
         raise _bad("WEAK_PASSWORD", " ".join(e.messages))
     if User.objects.filter(username__iexact=username).exists():

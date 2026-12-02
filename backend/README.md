@@ -175,7 +175,7 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
 
 | Method | Path | Body | Answer | Errors |
 |---|---|---|---|---|
-| POST | `auth/signup` | `{username, password, email?}` | 201 `{token, user: {id, username, email}}` | 400 `BAD_REQUEST` / `INVALID_USERNAME` (1-30 of `A-Za-z0-9._-`) / `INVALID_EMAIL` / `WEAK_PASSWORD` (Django validators), 409 `USERNAME_TAKEN` (case-insensitive; `guest`, `admin`, `root`, `marrow` reserved) / `EMAIL_TAKEN` |
+| POST | `auth/signup` | `{username, password, email?}` | 201 `{token, user: {id, username, email}}` | 400 `BAD_REQUEST` / `INVALID_USERNAME` (1-30 of `A-Za-z0-9._-`) / `INVALID_EMAIL` / `WEAK_PASSWORD` ("Password must be at least 6 characters": the only rule, any characters allowed; `accounts/validators.py`), 409 `USERNAME_TAKEN` (case-insensitive; `guest`, `admin`, `root`, `marrow` reserved) / `EMAIL_TAKEN` |
 | POST | `auth/login` | `{username, password}` (`username` may be the email) | 200 `{token, user}` | 401 `INVALID_CREDENTIALS` |
 | POST | `auth/logout` | — (token in header) | 204 | 401 `AUTH_REQUIRED` |
 | GET | `auth/me` | — | 200 `{user}` | 401 `AUTH_REQUIRED` (no header, also in guest mode) / `INVALID_TOKEN` |

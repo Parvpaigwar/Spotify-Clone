@@ -70,6 +70,20 @@ class AuthTests(APITestCase):
         self.assertEqual(r.status_code, 200)
         user.refresh_from_db()
         self.assertTrue(user.check_password("new-bones-99x"))
+        r = self.client.post("/api/auth/change-password/", {"old_password": "new-bones-99x", "new_password": "12345"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual([str(m) for m in r.data["new_password"]], ["Password must be at least 6 characters"])
+        r = self.client.post("/api/auth/change-password/", {"old_password": "new-bones-99x", "new_password": "123456"}, format="json")
+        self.assertEqual(r.status_code, 200)
+
+    def test_password_rule_is_only_six_characters(self):
+        for i, pw in enumerate(["123456", "abcdef", "femur1", "password"]):
+            r = self.client.post("/api/auth/signup/", {"email": f"p{i}@example.com", "username": "femur1" if i == 2 else f"p{i}",
+                                                       "password": pw}, format="json")
+            self.assertEqual(r.status_code, 201, (pw, r.data))
+        r = self.client.post("/api/auth/signup/", {"email": "short@example.com", "username": "short", "password": "abcde"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual([str(m) for m in r.data["password"]], ["Password must be at least 6 characters"])
 
     def test_health(self):
         r = self.client.get("/api/health/")
