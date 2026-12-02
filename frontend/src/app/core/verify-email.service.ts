@@ -1,6 +1,6 @@
 // The link in Marrow's verification email opens `/?verify=<token>`. On startup: send the token to the server,
 // take it out of the address bar (history.replaceState, so a reload / bookmark doesn't send it again), refresh the
-// account + playlists (the first verification brings the 3 starter playlists) and say so with a toast.
+// account and say so with a toast (no starter playlists since 2026-12-02).
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { AccountService } from './account.service';
 import { ApiError } from './ytmusic';

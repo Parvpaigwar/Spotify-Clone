@@ -1,6 +1,6 @@
 // "Continue with Google" (sign in AND sign up; the server makes the account the first time: backend
 // services/google_auth.py, POST auth/google {idToken}). Google already verified the email, so there is no code step
-// and a new account gets the 3 starter playlists right away.
+// (no starter playlists since 2026-12-02).
 // Where the Google ID token comes from:
 // - Website: Google Identity Services (https://accounts.google.com/gsi/client, loaded only when a Google button is
 //   on screen). Its OFFICIAL button is rendered (filled_black / pill / "Continue with Google": brand rules, and GIS

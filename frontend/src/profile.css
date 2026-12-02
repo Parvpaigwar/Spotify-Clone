@@ -232,3 +232,68 @@ button.pf-row:hover { background: rgba(255, 255, 255, 0.06); }
   .ytm-view .pf-card { padding: 12px 14px 14px; margin-top: 14px; }
   .pf-range { max-width: none; flex-basis: 100%; }
 }
+
+/* ---------- Profile hero: ONE "Edit profile" button (2026-12-02) ---------- */
+.pf-handle { margin: -2px 0 6px; color: var(--text-sub); font-size: 14px; font-weight: 600; }
+.pf-edit { font-weight: 700; }
+.ytm-view .pf-verify { width: 100%; margin: 14px 0 0; padding: 12px 14px; }
+.pf-logout { display: flex; margin: 24px auto 8px; padding-left: 22px; padding-right: 22px; }
+
+/* ---------- Edit profile page (browse/edit-profile.component.ts) ---------- */
+.ep-page { display: block; max-width: 640px; }
+.ep-head { padding: 10px 0 4px; }
+.ep-title { font-size: clamp(28px, 4vw, 44px); font-weight: 900; letter-spacing: -0.02em; line-height: 1.05; margin-top: 2px; }
+.ytm-view .ep-card { margin-top: 14px; }
+.ep-h { font-size: 17px; font-weight: 800; margin: 0 0 6px; }
+.ep-sub { color: var(--text-sub); font-size: 13px; line-height: 1.45; margin: 0 0 10px; }
+.ep-sub b { color: var(--text); }
+.ep-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ep-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ep-form .ytm-input { flex: 1 1 220px; min-width: 0; }
+.ep-form--stack { flex-direction: column; align-items: stretch; }
+.ep-form--stack .ytm-input { flex: none; }
+.ep-form--stack .ep-sub { margin: 0; }
+.ep-email { margin: 0 0 12px; }
+.ep-pic { display: flex; align-items: center; gap: 18px; }
+.ep-pic-btn { position: relative; flex: none; border-radius: 50%; }
+.ep-pic-btn .App__figure.ep-pic-figure { width: 96px; height: 96px; font-size: 40px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.ep-pic-text { min-width: 0; }
+.ep-google { display: flex; align-items: center; gap: 12px; margin: 0; }
+.ep-google > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ep-google small { color: var(--text-sub); font-size: 12px; overflow-wrap: anywhere; }
+.ep-google > .fa-circle-check { color: #6be39b; }
+.ep-g {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px;
+  background: #fff; color: #4285f4; font: 800 18px/1 Arial, Helvetica, sans-serif;
+}
+.ep-logout { display: flex; margin: 22px auto 8px; padding-left: 22px; padding-right: 22px; }
+@media (max-width: 768px) {
+  .ep-pic { gap: 14px; }
+  .ep-pic-btn .App__figure.ep-pic-figure { width: 80px; height: 80px; font-size: 34px; }
+  .ep-form .ytm-input { flex-basis: 100%; font-size: 16px; } /* 16px: iOS doesn't zoom */
+}
+
+/* ---------- No player bar on some pages (2026-12-02) ----------
+   ViewService.NO_PLAYER_BAR_VIEWS (Profile, Edit profile, admin) → .App.is-bar-hidden: the bar slides down out of
+   the grid (transform only; playback goes on) and --player-bar-height = 0 inside the app, so the main view, the
+   mini video and the search page use the whole height. It slides back up when the page is left. */
+.App { position: relative; }
+.App > .App__now-playing-bar {
+  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.32s ease;
+}
+.App.is-bar-hidden { --player-bar-height: 0px; }
+.App.is-bar-hidden > .App__now-playing-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  transform: translate3d(0, calc(100% + 24px), 0);
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: transform 0.32s cubic-bezier(0.4, 0, 0.6, 1), opacity 0.32s ease, visibility 0s linear 0.32s;
+}
+@media (max-width: 768px) {
+  .App.is-bar-hidden > .App__now-playing-bar { left: 0; right: 0; }
+  .App.is-bar-hidden main.App__main-view.is-phone { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+}

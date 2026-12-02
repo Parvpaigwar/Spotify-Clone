@@ -1,7 +1,6 @@
 import { Component, DOCUMENT, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { SongData } from '../core/models';
-import { OtpCodeComponent, OtpVerified } from '../shell/otp-code.component';
 import { StorageService } from '../core/storage.service';
 import { FALLBACK_IMAGE } from '../core/media';
 import { LocalPlaylist, YtHeader, YtMusicApi, YtSettings, YtShelf, YtTrack, bestThumb, trackToSong } from '../core/ytmusic';
@@ -26,6 +25,7 @@ import { BrowsePageComponent } from './browse-page.component';
 import { StylePickerComponent } from '../now-playing/style-picker.component';
 import { CreatePlaylistService } from './create-playlist.service';
 import { ProfilePictureComponent } from './profile-picture.component';
+import { EditProfileComponent } from './edit-profile.component';
 import { WhatsNewService } from './whats-new.service';
 import { PlaybackHealthComponent } from './playback-health.component';
 import { AppIconPickerComponent } from './app-icon-picker.component';
@@ -56,7 +56,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -91,11 +91,6 @@ export class YtmViewComponent {
   protected readonly authEmail = signal('');
   protected readonly authBusy = signal(false);
   protected readonly authError = signal<string | null>(null);
-  // Email on the account (verification gives the starter playlists)
-  protected readonly emailEditing = signal(false);
-  protected readonly emailDraft = signal('');
-  protected readonly emailBusy = signal(false);
-  protected readonly emailError = signal<string | null>(null);
 
   // Import page
   protected readonly importLink = signal('');
@@ -191,6 +186,7 @@ export class YtmViewComponent {
         case 'browse':
         case 'admin':
         case 'reports':
+        case 'edit-profile':
           this.data.set({});
           break;
       }
@@ -332,68 +328,7 @@ export class YtmViewComponent {
     }
   }
 
-  /** Settings' "Enter code": open by the button, or right after signing up here with an email. */
-  private readonly codeToggle = signal(false);
-  protected readonly codeOpen = computed(() => this.codeToggle() || !!this.account$.otpPending());
-
-  protected toggleCode(): void {
-    const open = !this.codeOpen();
-    this.codeToggle.set(open);
-    if (!open) this.account$.finishOtp();
-  }
-
-  protected codeVerified({ starterPlaylists }: OtpVerified): void {
-    this.actions.refreshPlaylists();
-    this.toast.showToast(starterPlaylists.length ? 'emailVerified' : 'emailVerifiedAgain');
-    this.codeToggle.set(false);
-    this.account$.finishOtp();
-  }
-
-  protected startEmailEdit(current: string): void {
-    this.emailDraft.set(current || '');
-    this.emailError.set(null);
-    this.emailEditing.set(true);
-  }
-
-  private emailProblem(e: any): string {
-    if (e?.code === 'RATE_LIMITED') return 'One email per minute. Check your inbox (and spam) first.';
-    if (e?.code === 'OFFLINE') return "Marrow's server isn't reachable.";
-    return e?.message || "That didn't work.";
-  }
-
-  protected async saveEmail(event: Event): Promise<void> {
-    event.preventDefault();
-    if (this.emailBusy()) return;
-    this.emailBusy.set(true);
-    this.emailError.set(null);
-    try {
-      await this.account$.setEmail(this.emailDraft());
-      this.emailEditing.set(false);
-      this.toast.showToast('verifySent', this.account$.user()?.email || 'your inbox');
-    } catch (e) {
-      this.emailError.set(this.emailProblem(e));
-    } finally {
-      this.emailBusy.set(false);
-    }
-  }
-
-  protected async resendVerification(): Promise<void> {
-    if (this.emailBusy()) return;
-    this.emailBusy.set(true);
-    this.emailError.set(null);
-    try {
-      await this.account$.resendVerification();
-      this.toast.showToast('verifySent', this.account$.user()?.email || 'your inbox');
-    } catch (e: any) {
-      if (e?.code === 'ALREADY_VERIFIED') await this.account$.refresh().catch(() => {});
-      else this.emailError.set(this.emailProblem(e));
-    } finally {
-      this.emailBusy.set(false);
-    }
-  }
-
   protected async logout(): Promise<void> {
-    this.emailEditing.set(false);
     await this.account$.logout();
     this.actions.refreshPlaylists();
   }

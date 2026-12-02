@@ -26,14 +26,13 @@ import { GraveyardComponent } from '../home-viz/graveyard.component';
 import { TimeDialComponent } from '../home-viz/time-dial.component';
 import { SongMenuComponent } from '../home-viz/song-menu.component';
 import { AvatarComponent } from '../../ui/avatar.component';
-import type { MainViewComponent, QuickLink } from '../main-view.component';
+import type { MainViewComponent } from '../main-view.component';
 
 // Phones (≤768px) only: the dense, "zoomed-out" home (2026-11-29, user: "on a phone I see only two songs per row").
 // YouTube Music / Spotify phone layouts in Marrow's bone look (styles: src/mobile-home.css):
 //  - (v4: three online rows are merged into the graveyard and Marrow's five own rows into the song cloud, see
 //    home-viz.service.ts; those rows are not drawn as rows any more)
-//  - Speed dial: Liked Songs + own playlists (+ the latest plays to fill the grid) as a 3×3 grid of square covers,
-//    paged sideways (dots) when there are more than 9;
+//  - Speed dial: songs only (latest plays, then liked / the home's songs to fill it) as a 3×3 grid of square covers;
 //  - song rows (taste, catalog shelves with songs, genre rows, Marrow's own rows): a list carousel, columns of
 //    4 compact rows (cover, title, artist • length, ⋮), "Play all" on the header;
 //  - collection rows (albums / playlists / podcast shows) and episodes: medium square cards;
@@ -46,13 +45,12 @@ import type { MainViewComponent, QuickLink } from '../main-view.component';
 
 interface DialTile {
   key: string;
-  kind: QuickLink['kind'] | 'recent';
+  kind: 'recent';
   name: string;
   sub: string;
   img: string;
   cover: string;
-  link?: QuickLink;
-  song?: SongData;
+  song: SongData;
 }
 interface Community {
   key: string;
@@ -97,36 +95,27 @@ export class MHomeComponent {
   protected readonly userName = computed(() => this.account.user()?.username || '');
 
   // ---------- Speed dial ----------
+  // ONLY songs (developer 2026-12-02: no playlists / mixes / albums; those are in the Library drawer and on the
+  // desktop quick links): the latest plays first, then the slots that are left filled with liked songs, then the
+  // home's own rows (always there at once, so the grid doesn't reshuffle when the online rows arrive), then the
+  // online rows. One page of 9; stableRecent keeps every tile in its slot while the page is used.
   protected readonly dial = computed<DialTile[]>(() => {
-    const links = this.host().phoneQuickLinks();
-    const tiles: DialTile[] = links.map((q) => ({
-      key: q.key,
-      kind: q.kind,
-      name: q.name,
-      sub: q.kind === 'liked' ? 'Playlist' : q.kind === 'playlist' ? (q.starter ? 'Starter playlist' : 'Your playlist') : 'Get started',
-      img: q.img,
-      cover: q.cover,
-      link: q,
-    }));
-    // fill the grid with the latest plays (newest first), so the dial is never half empty
     this.ui.nowSong();
-    const room = tiles.length < DIAL_PAGE ? DIAL_PAGE - tiles.length : (DIAL_PAGE - (tiles.length % DIAL_PAGE)) % DIAL_PAGE;
-    if (room) {
-      const byId = new Map(this.storage.getSongsFromLS().map((s) => [String(s.id), s]));
-      const fresh: string[] = [];
-      for (const raw of [...this.storage.getPlaysongData()].reverse()) {
-        const id = String(raw);
-        const s = byId.get(id);
-        if (!s || fresh.includes(id) || s.episode) continue;
-        fresh.push(id);
-        if (fresh.length >= room) break;
-      }
-      for (const id of this.stableRecent(fresh, room)) {
-        const s = byId.get(id);
-        tiles.push({ key: `recent:${id}`, kind: 'recent', name: s.songName, sub: s.songSinger, img: imageUrl(s.songImage), cover: '', song: stored(s) });
-      }
-    }
-    return tiles;
+    const byId = new Map<string, SongData>(this.storage.getSongsFromLS().filter((s) => !s.episode).map((s) => [String(s.id), stored(s)]));
+    const fresh: string[] = [];
+    const add = (id: string, song?: SongData) => {
+      if (fresh.length >= DIAL_PAGE || fresh.includes(id)) return;
+      if (song && !byId.has(id)) byId.set(id, song);
+      if (byId.has(id) && !byId.get(id).episode) fresh.push(id);
+    };
+    for (const raw of [...this.storage.getPlaysongData()].reverse()) add(String(raw));
+    for (const raw of [...this.storage.getLikedsongData()].reverse()) add(String(raw));
+    for (const row of this.home.rows()) for (const song of row.songs) add(String(song.id), song);
+    for (const row of this.online.rows()) for (const song of row.songs()) add(String(song.id), song);
+    return this.stableRecent(fresh, DIAL_PAGE).map((id) => {
+      const song = byId.get(id);
+      return { key: `recent:${id}`, kind: 'recent' as const, name: song.name, sub: song.singer, img: imageUrl(song.image), cover: '', song };
+    });
   });
 
   // The recent-play tiles keep their places while the listener uses the page (user decision 2026-11-30): playing a
@@ -158,7 +147,6 @@ export class MHomeComponent {
   }
 
   protected openTile(t: DialTile): void {
-    if (t.link) return this.host().openQuick(t.link);
     if (t.song) {
       this.queue.clearQueue();
       this.storage.saveSong(t.song);
@@ -166,7 +154,6 @@ export class MHomeComponent {
     }
   }
   protected playTile(t: DialTile, event: Event): void {
-    if (t.link) return void this.host().playQuick(t.link, event);
     event.stopPropagation();
     this.openTile(t);
   }

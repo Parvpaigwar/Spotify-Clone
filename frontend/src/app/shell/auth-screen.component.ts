@@ -52,7 +52,7 @@ type Tab = 'login' | 'signup';
           <div class="auth-otp">
             <div class="auth-otp-icon" aria-hidden="true"><i class="fa-solid fa-envelope-open-text"></i><img src="/theme/pinkskull.png" alt="" /></div>
             <h1 id="authTitle">Check your inbox</h1>
-            <p class="auth-sub">We sent a 6-digit code to <b class="auth-otp-email">{{ mask(sentTo) }}</b>. Enter it to verify your email and get 3 starter playlists.</p>
+            <p class="auth-sub">We sent a 6-digit code to <b class="auth-otp-email">{{ mask(sentTo) }}</b>. Enter it to verify your email.</p>
 
             @if (changing()) {
               <form class="auth-otp-change" (submit)="changeEmail($event)" novalidate>
@@ -98,7 +98,7 @@ type Tab = 'login' | 'signup';
 
           @if (tab() === 'signup') {
             <label class="auth-field">
-              <span>Email <small>verify it to get 3 starter playlists</small></span>
+              <span>Email <small>optional: it gets you back in if you forget your password</small></span>
               <input name="email" type="email" autocomplete="email" [value]="email()" (input)="email.set($any($event.target).value)" placeholder="you@example.com" />
             </label>
           }

@@ -12,7 +12,6 @@ import { CollectionCardComponent } from './collection-card.component';
 import { YtmViewComponent } from './ytm-view.component';
 import { ViewService } from './view.service';
 import { MixesService } from './mixes.service';
-import { AccountService } from '../core/account.service';
 import { playlistCover } from '../core/skulls';
 import { YtMusicApi } from '../core/ytmusic';
 import { LibraryActionsService } from './library-actions.service';
@@ -32,7 +31,7 @@ import { SongMenuComponent } from './home-viz/song-menu.component';
 export type HomeChip = 'all' | 'music' | 'podcasts';
 
 // The "Good night" grid: Liked Songs + the listener's own playlists (user decision 2026-11-29: no built-in mixes here;
-// the 3 bone-style starter playlists arrive when the email is verified). Up to 8 tiles.
+// since 2026-12-02 no starter playlists either: no playlists yet = a "Make a playlist" tile). Up to 8 tiles.
 export interface QuickLink {
   key: string;
   kind: 'liked' | 'playlist' | 'hint';
@@ -43,8 +42,6 @@ export interface QuickLink {
   starter?: string | null;
 }
 const MAX_QUICK = 8;
-/** Phones: the Speed dial pages 9 tiles at a time, so it can hold more of the listener's playlists. */
-const MAX_QUICK_PHONE = 18;
 const PHONE = '(max-width: 768px)';
 
 /** Phone home: mood chips after All / Music / Podcasts (same vibes and searches as the Browse page's curated tiles).
@@ -79,7 +76,6 @@ export class MainViewComponent {
   private readonly mixes = inject(MixesService);
   protected readonly actions = inject(LibraryActionsService);
   private readonly createSheet = inject(CreatePlaylistService);
-  private readonly account = inject(AccountService);
   private readonly api = inject(YtMusicApi);
   readonly home = inject(HomeSongsService);
   readonly search = inject(SearchService);
@@ -101,25 +97,17 @@ export class MainViewComponent {
   }
 
   readonly quickLinks = computed<QuickLink[]>(() => this.buildQuickLinks(MAX_QUICK));
-  readonly phoneQuickLinks = computed<QuickLink[]>(() => this.buildQuickLinks(MAX_QUICK_PHONE));
 
   private buildQuickLinks(max: number): QuickLink[] {
     const mine = [...this.actions.playlists()].sort(
-      (a, b) => Number(!!b.starter) - Number(!!a.starter) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || b.id - a.id,
+      (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || b.id - a.id,
     );
     const tiles: QuickLink[] = [LIKED_TILE];
     for (const p of mine.slice(0, max - 1)) {
       const { image, coverClass } = playlistCover(p);
       tiles.push({ key: `pl:${p.id}`, kind: 'playlist', id: p.id, name: p.title, img: image, cover: coverClass, starter: p.starter });
     }
-    if (!mine.length) {
-      const user = this.account.user();
-      tiles.push(
-        user?.emailVerified
-          ? { key: 'make', kind: 'hint', name: 'Make a playlist', img: '/theme/pins/vinyl-hands.webp', cover: 'cover--pin' }
-          : { key: 'verify', kind: 'hint', name: 'Verify your email to get 3 starter playlists', img: '/theme/pinkskull.png', cover: 'cover--pinkskull' },
-      );
-    }
+    if (!mine.length) tiles.push({ key: 'make', kind: 'hint', name: 'Make a playlist', img: '/theme/pins/vinyl-hands.webp', cover: 'cover--pin' });
     return tiles;
   }
 
@@ -184,7 +172,6 @@ export class MainViewComponent {
     if (q.kind === 'liked') return this.views.open({ kind: 'mix', id: 'liked' });
     if (q.kind === 'playlist') return this.views.open({ kind: 'local-playlist', id: q.id });
     if (q.key === 'make') return void this.makePlaylist();
-    this.views.open({ kind: 'settings' }); // "verify your email": the account section is on the Settings page
   }
 
   /** "Make a playlist" tile: the shared create sheet (opens the new playlist's page). */

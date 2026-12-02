@@ -1,4 +1,5 @@
-"""Email verification (auth/email, auth/verify, auth/verify/resend) and the 3 starter playlists it gives once."""
+"""Email verification (auth/email, auth/verify, auth/verify/resend). Since 2026-12-02 it creates NO playlists (the 3
+starter playlists were removed, user decision); the welcome email is sent once ever."""
 
 import re
 import time
@@ -11,7 +12,6 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from common.skulls import SKULL_SET
 from services import email_verification
 from ytmusic.models import EmailCode, LocalPlaylist
 
@@ -43,7 +43,7 @@ class EmailVerificationTests(TestCase):
     def verify(self, tok):
         return post(self.client, "/api/v1/auth/verify", {"token": tok})
 
-    def test_signup_sends_email_and_verify_gives_starters_once(self):
+    def test_signup_sends_email_and_verify_gives_no_playlists(self):
         token, user = self.signup()
         self.assertEqual(len(mail.outbox), 1)
         m = mail.outbox[0]
@@ -51,60 +51,43 @@ class EmailVerificationTests(TestCase):
         self.assertIn("Dig up your bones", m.body)
         self.assertNotIn("?verify=", m.body)  # code only, no link
         self.assertEqual(m.alternatives[0][1], "text/html")
-        self.assertEqual(self.me(token), {"id": user.id, "username": "bones", "email": "bones@example.com", "emailVerified": False, "isAdmin": False, "avatar": None})
+        self.assertEqual(self.me(token), {"id": user.id, "username": "bones", "email": "bones@example.com", "emailVerified": False, "isAdmin": False, "avatar": None,
+                                          "displayName": "", "hasPassword": True, "google": None})
         self.assertFalse(LocalPlaylist.objects.filter(user=user).exists())
 
         r = self.verify(self.token_from_last_mail())
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()["user"]["emailVerified"])
-        self.assertEqual([p["title"] for p in r.json()["starterPlaylists"]], ["Graveyard Shift", "Bone Lounge", "Skeleton Party"])
+        self.assertEqual(r.json()["starterPlaylists"], [])  # kept for older apps, always empty
         self.assertTrue(self.me(token)["emailVerified"])
 
         # the themed emails: verification HTML has the Marrow art, and a welcome email follows the first verification
         html = mail.outbox[0].alternatives[0][0]
         self.assertIn("/email/logo.png", html)
         self.assertIn("/email/hero-skeleton.png", html)
-        for title in ("Graveyard Shift", "Bone Lounge", "Skeleton Party"):
-            self.assertIn(title, html)
         welcome = [m for m in mail.outbox if m.subject.startswith("Welcome to the crypt")]
         self.assertEqual(len(welcome), 1)
         self.assertIn("http://front.test", welcome[0].body)
+        # no email promises playlists any more
+        for m in mail.outbox:
+            for text in (m.body, m.alternatives[0][0]):
+                for word in ("Graveyard Shift", "Bone Lounge", "Skeleton Party", "starter playlist"):
+                    self.assertNotIn(word, text)
 
-        lists = get(self.client, "/api/v1/library/playlists", token).json()
-        lists = lists.get("playlists", lists) if isinstance(lists, dict) else lists
-        self.assertEqual(len(lists), 3)
-        for p in lists:
-            self.assertIn(p["image"], SKULL_SET)
-            self.assertIn(p["starter"], {"graveyard-shift", "bone-lounge", "skeleton-party"})
-            self.assertGreaterEqual(p["count"], 5)
-        detail = get(self.client, f"/api/v1/library/playlists/{lists[0]['id']}", token).json()
-        detail = detail.get("playlist", detail)
-        t = detail["tracks"][0]
-        self.assertTrue(t["videoId"].startswith("local:"))
-        self.assertTrue(t["thumbnails"][0].startswith("/images/"))
-        self.assertEqual(t["artists"][0]["browseId"], None)
-
-        # the same link again, a fresh link, deleting them and verifying again: never a second set
-        self.assertEqual(self.verify(self.token_from_last_mail()).json()["starterPlaylists"], [])
-        LocalPlaylist.objects.filter(user=user).delete()
-        self.assertEqual(self.verify(email_verification.make_token(user)).json()["starterPlaylists"], [])
         self.assertFalse(LocalPlaylist.objects.filter(user=user).exists())
 
-    def test_starters_are_normal_playlists(self):
-        token, user = self.signup()
-        self.verify(self.token_from_last_mail())
-        p = LocalPlaylist.objects.filter(user=user, starter_key="bone-lounge").get()
-        r = post(self.client, f"/api/v1/library/playlists/{p.id}/items",
-                 {"tracks": [{"videoId": "Kf5pXDhx5Vc", "title": "End of Beginning", "artists": [{"name": "Djo"}]}]}, token)
-        self.assertIn(r.status_code, (200, 201))
-        self.assertEqual(p.items.count(), 7)
+        # the same link again / a fresh link: still nothing, and no second welcome email
+        self.assertEqual(self.verify(self.token_from_last_mail()).json()["starterPlaylists"], [])
+        self.assertEqual(self.verify(email_verification.make_token(user)).json()["starterPlaylists"], [])
+        self.assertFalse(LocalPlaylist.objects.filter(user=user).exists())
+        self.assertEqual(len([m for m in mail.outbox if m.subject.startswith("Welcome to the crypt")]), 1)
 
     def test_isolation(self):
         t1, u1 = self.signup("one", "one@example.com")
         t2, u2 = self.signup("two", "two@example.com")
         self.verify(email_verification.make_token(u1))
-        self.assertEqual(LocalPlaylist.objects.filter(user=u1).count(), 3)
-        self.assertEqual(LocalPlaylist.objects.filter(user=u2).count(), 0)
+        self.assertTrue(self.me(t1)["emailVerified"])
+        self.assertEqual(LocalPlaylist.objects.filter(user__in=[u1, u2]).count(), 0)
         self.assertFalse(self.me(t2)["emailVerified"])
 
     def test_bad_tokens(self):
@@ -179,8 +162,8 @@ class EmailVerificationTests(TestCase):
         self.assertEqual(r.status_code, 429)
         r = self.verify(self.token_from_last_mail())
         self.assertTrue(r.json()["user"]["emailVerified"])
-        self.assertEqual(r.json()["starterPlaylists"], [])  # verified again: no second set
-        self.assertEqual(LocalPlaylist.objects.filter(user=user).count(), 3)
+        self.assertEqual(r.json()["starterPlaylists"], [])
+        self.assertEqual(LocalPlaylist.objects.filter(user=user).count(), 0)
         self.assertEqual(post(self.client, "/api/v1/auth/email", {"email": "x@example.com"}).status_code, 401)
 
     @override_settings(EMAIL_BACKEND="does.not.Exist")
@@ -254,21 +237,21 @@ class EmailCodeTests(TestCase):
         self.assertEqual(len(row.code_hash), 64)
         self.assertEqual(row.email, "coder@example.com")
 
-    def test_right_code_verifies_and_gives_starters_once(self):
+    def test_right_code_verifies_without_playlists(self):
         token, user = self.signup()
         r = self.code(self.last_code(), token)
         self.assertEqual(r.status_code, 200)
         body = r.json()
         self.assertEqual(set(body), {"user", "starterPlaylists"})  # same shape as auth/verify
         self.assertTrue(body["user"]["emailVerified"])
-        self.assertEqual([p["title"] for p in body["starterPlaylists"]], ["Graveyard Shift", "Bone Lounge", "Skeleton Party"])
+        self.assertEqual(body["starterPlaylists"], [])
         self.assertEqual(len([m for m in mail.outbox if m.subject.startswith("Welcome to the crypt")]), 1)
         self.assertFalse(EmailCode.objects.filter(user=user).exists())  # used up
         # again: already verified; the old link verifies without a second set
         self.assertEqual(self.err(self.code("123456", token)), (409, "ALREADY_VERIFIED"))
         r = post(self.client, "/api/v1/auth/verify", {"token": email_verification.make_token(user)})
         self.assertEqual(r.json()["starterPlaylists"], [])
-        self.assertEqual(LocalPlaylist.objects.filter(user=user).count(), 3)
+        self.assertEqual(LocalPlaylist.objects.filter(user=user).count(), 0)
         self.assertEqual(len([m for m in mail.outbox if m.subject.startswith("Welcome to the crypt")]), 1)
 
     def test_code_with_spaces_works(self):
@@ -351,8 +334,7 @@ class EmailCodeTests(TestCase):
         if c1 != c2:  # user two can't use user one's code
             self.assertEqual(self.err(self.code(c1, t2)), (400, "CODE_INVALID"))
         self.assertEqual(self.code(c1, t1).status_code, 200)
-        self.assertEqual(LocalPlaylist.objects.filter(user=u1).count(), 3)
-        self.assertEqual(LocalPlaylist.objects.filter(user=u2).count(), 0)
+        self.assertEqual(LocalPlaylist.objects.filter(user__in=[u1, u2]).count(), 0)
         u2.refresh_from_db()
         self.assertIsNone(u2.email_verified_at)
         self.assertEqual(self.code(c2, t2).status_code, 200)
@@ -361,5 +343,6 @@ class EmailCodeTests(TestCase):
         token, user = self.signup()
         r = post(self.client, "/api/v1/auth/verify", {"token": email_verification.make_token(user)})  # an older email's link
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(len(r.json()["starterPlaylists"]), 3)
+        self.assertEqual(r.json()["starterPlaylists"], [])
+        self.assertTrue(r.json()["user"]["emailVerified"])
         self.assertFalse(EmailCode.objects.filter(user=user).exists())

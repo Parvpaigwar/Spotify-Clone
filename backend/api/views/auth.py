@@ -98,6 +98,45 @@ def _set_avatar(request):
     return JsonResponse({"user": auth_service.user_json(user)})
 
 
+# ---------- Edit profile: display name + password (2026-12-02) ----------
+@csrf_exempt
+@handle_errors
+def profile(request):
+    """PATCH / POST {displayName}: the shown name ("" / null = the username). -> {user}. Guest -> 403."""
+    if request.method not in ("PATCH", "POST"):
+        return error("METHOD_NOT_ALLOWED", "Use PATCH", 405)
+    if not bearer_token(request):
+        return error("AUTH_REQUIRED", "Log in to Marrow first", 401)
+    return _profile(request)
+
+
+@with_user
+def _profile(request):
+    b = _body(request)
+    if "displayName" not in b:
+        return error("BAD_REQUEST", "Send {displayName}", 400)
+    user = auth_service.set_display_name(request.marrow_user, b["displayName"])
+    return JsonResponse({"user": auth_service.user_json(user)})
+
+
+@csrf_exempt
+@require_POST
+@handle_errors
+def password(request):
+    """POST {current, password}: change the password (`current` not needed when the account has none: Google-only).
+    Other devices are signed out; this one stays logged in. -> {user}."""
+    if not bearer_token(request):
+        return error("AUTH_REQUIRED", "Log in to Marrow first", 401)
+    return _password(request)
+
+
+@with_user
+def _password(request):
+    b = _body(request)
+    user = auth_service.change_password(request.marrow_user, b.get("current"), b.get("password"), bearer_token(request) or "")
+    return JsonResponse({"user": auth_service.user_json(user)})
+
+
 # ---------- email verification (services/email_verification.py) ----------
 @csrf_exempt
 @require_POST
@@ -134,12 +173,12 @@ def _verify_resend(request):
 @handle_errors
 def verify(request):
     """No login needed: the link may be opened on another device. The signed token names the user."""
-    return _verified(*email_verification.verify(str(_body(request).get("token") or "")))
+    return _verified(email_verification.verify(str(_body(request).get("token") or "")))
 
 
-def _verified(user, created) -> JsonResponse:
-    return JsonResponse({"user": auth_service.user_json(user),
-                         "starterPlaylists": [{"id": p.id, "title": p.title} for p in created]})
+def _verified(user) -> JsonResponse:
+    # `starterPlaylists` stays (always empty since 2026-12-02: no starter playlists any more) for older app versions
+    return JsonResponse({"user": auth_service.user_json(user), "starterPlaylists": []})
 
 
 @csrf_exempt
@@ -154,7 +193,7 @@ def verify_code(request):
 
 @with_user
 def _verify_code(request):
-    return _verified(*email_verification.verify_code(request.marrow_user, _body(request).get("code")))
+    return _verified(email_verification.verify_code(request.marrow_user, _body(request).get("code")))
 
 
 # ---------- Continue with Google (services/google_auth.py) ----------
@@ -163,8 +202,8 @@ def _verify_code(request):
 @handle_errors
 def google(request):
     """POST {idToken}: a Google ID token (website: Google Identity Services; Android app: Credential Manager).
-    -> the same JSON as auth/login + `created` (new Marrow account) + `starterPlaylists` (given just now)."""
-    user, token, created, starters = google_auth.sign_in(str(_body(request).get("idToken") or ""), _ua(request))
+    -> the same JSON as auth/login + `created` (new Marrow account) + `starterPlaylists` (always [] since 2026-12-02)."""
+    user, token, created = google_auth.sign_in(str(_body(request).get("idToken") or ""), _ua(request))
     return JsonResponse({"token": token, "user": auth_service.user_json(user), "created": created,
-                         "starterPlaylists": [{"id": p.id, "title": p.title} for p in starters]},
+                         "starterPlaylists": []},
                         status=201 if created else 200)

@@ -31,8 +31,8 @@
   <h1 id="greeting" class="App__greeting">Good night</h1>
   <p class="App__tagline">The dead walk at night, so for us it's good morning <i class="fa-solid fa-bone" aria-hidden="true"></i></p>
   <div class="App__quick-links-container">
-    <!-- Liked Songs + the listener's own playlists (starter ones first, then newest; 8 tiles at most). The small play
-         button plays it. No playlists yet: a tile that says how to get the 3 starter playlists (or make one). -->
+    <!-- Liked Songs + the listener's own playlists (newest first; 8 tiles at most). The small play button plays it.
+         No playlists yet: a "Make a playlist" tile. -->
     @for (q of quickLinks(); track q.key) {
       <button class="App__quick-link" [class.likedSongsPlaylist]="q.kind === 'liked'" [attr.data-quick]="q.key" [attr.data-starter]="q.starter || null" (click)="openQuick(q)">
         <span class="App__quick-link-featured-img cover--art" [class]="q.cover"><img [src]="q.img" alt="" loading="lazy" /></span>

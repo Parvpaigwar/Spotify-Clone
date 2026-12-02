@@ -128,7 +128,12 @@ export interface HomeSeeds {
   topArtists: { name: string; plays: number }[];
   searches: string[];
 }
-export interface MarrowUser { id: number; username: string; email?: string; emailVerified?: boolean; isAdmin?: boolean; avatar?: string | null }
+export interface MarrowUser {
+  id: number; username: string; email?: string; emailVerified?: boolean; isAdmin?: boolean; avatar?: string | null;
+  /** Edit profile (2026-12-02): shown name ("" = show the username), a usable password set (Google-only accounts: no),
+   *  the linked Google account */
+  displayName?: string; hasPassword?: boolean; google?: { email: string } | null;
+}
 export type SavedKind = 'artist' | 'album' | 'playlist' | 'episode';
 export interface SavedItem { kind: SavedKind; id: string; title: string; subtitle?: string; thumbnails?: string[]; data?: any; savedAt: string }
 export interface ImportItem { title: string; artist: string; album?: string; durationS?: number | null; spotifyUri?: string }
@@ -410,6 +415,9 @@ export class YtMusicApi {
   /** The listener's own app icon picture (core/app-icons.ts): a 512×512 data URL, or null to remove it */
   setAppIcon = (image: string | null) =>
     this.send<{ appIconCustom: string | null; preferences: Record<string, unknown> }>('POST', 'me/app-icon', { image });
+  // Edit profile: the shown name ("" = the username) and the password (`current` not needed without one: Google-only)
+  setDisplayName = (displayName: string) => this.send<{ user: MarrowUser }>('PATCH', 'auth/profile', { displayName });
+  changePassword = (current: string, password: string) => this.send<{ user: MarrowUser }>('POST', 'auth/password', { current, password });
   // Email verification: the email carries a 6-digit code (shell/otp-code.component.ts) and a fallback link that
   // opens /?verify=<token> (core/verify-email.service.ts)
   setEmail = (email: string) => this.send<{ user: MarrowUser }>('POST', 'auth/email', { email });
