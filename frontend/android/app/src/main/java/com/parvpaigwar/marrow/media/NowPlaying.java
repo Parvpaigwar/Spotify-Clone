@@ -112,7 +112,16 @@ final class NowPlaying {
     }
 
     void dispatch(String action, double seekTime) {
-        if (listener != null) listener.onAction(action, seekTime);
+        // Play / next / previous / seek start network work in the WebView (a fresh link, buffering). After a pause
+        // the playback wake lock is gone (60 s grace), so with the screen off (headset, lock screen going dark) the CPU
+        // could sleep before the song starts: keep it awake for a while first, and bring the service back if it went.
+        if (!"pause".equals(action) && !"stop".equals(action)) MediaPlaybackService.wakeForCommand(app);
+        if (listener == null) {
+            android.util.Log.w("MarrowMedia", "no web app listening; dropped " + action);
+            return;
+        }
+        android.util.Log.i("MarrowMedia", "action " + action + " (state " + state + ")");
+        listener.onAction(action, seekTime);
     }
 
     MediaSessionCompat.Token token() {

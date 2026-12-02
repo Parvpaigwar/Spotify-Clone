@@ -70,20 +70,38 @@ export class PlaySongService {
     });
     // Play pressed on a song that never started (its link hung or failed, nothing loaded): start it again.
     // broken = the <audio> errored on that link → forget it so a fresh one is fetched.
-    this.player.setReloadCurrent(({ broken }) => {
+    // resumeAt: Play on a song whose link / stream died while it was paused (lock screen after a long pause, link
+    // expired, the phone changed network): same song, fresh link, same second.
+    this.player.setReloadCurrent(({ broken, resumeAt }) => {
       const history = this.storage.getPlaysongData();
       const id = history[history.length - 1];
-      if (id === undefined) return;
+      if (id === undefined) return false;
       const song = this.storage.getSongsFromLS().find((s) => String(s.id) === String(id));
+      if (resumeAt !== undefined) {
+        // The website (own files, previews; its video songs never get here): the player reloads that address itself
+        if (!song || isWeb) return false;
+        // A link that outlived a pause isn't the player client's fault: forget it without blaming the client
+        if (song.videoId && !isWeb) this.api.forgetAudio(song.videoId);
+        void this.playSong(id, { fromHistory: true, resumeAt });
+        return true;
+      }
       if (broken && song?.videoId && !isWeb) this.api.invalidateAudio(song.videoId);
-      this.playSong(id);
+      void this.playSong(id);
+      return true;
     });
   }
 
   private quality = () => this.settings.value().quality;
 
   // fromHistory: Previous / Next stepping through the session (SessionHistoryService) — not recorded again
-  playSong = async (id: SongId, { autoplay = true, fromHistory = false } = {}): Promise<void> => {
+  // resumeAt: the same song again with a fresh link, continuing at that second (PlayerService's resume recovery):
+  //   not a new play (no taste / listening event / radio / lyrics reload)
+  playSong = async (
+    id: SongId,
+    { autoplay = true, fromHistory = false, resumeAt = undefined as number | undefined } = {},
+  ): Promise<void> => {
+    const resuming = resumeAt !== undefined;
+    const startAt = resumeAt ?? 0;
     if (this.account.locked() && autoplay) return; // no account, no music (the Log in screen is showing)
     const arrLocalStoragesong = this.storage.getSongsFromLS();
     // IDs: numbers for local songs, "yt:<videoId>" for YouTube Music, "itunes:123" for older search results
@@ -98,7 +116,7 @@ export class PlaySongService {
     const copy = this.library.libraryCopy(existingsong, arrLocalStoragesong);
     if (copy) {
       this.queue.removeFromUpNext(existingsong.id);
-      return this.playSong(copy.id, { autoplay, fromHistory });
+      return this.playSong(copy.id, { autoplay, fromHistory, resumeAt });
     }
 
     // Web mode: YouTube may only play while visible, so never start it from a hidden page
@@ -110,18 +128,22 @@ export class PlaySongService {
     const myRequest = ++this.request;
     this.held = null;
     this.player.markLoading(autoplay); // instant feedback on the play button while the link / video is found
-    const startedByHand = autoplay && !this.queue.hasContext() && !this.queue.isInUpNext(existingsong.id);
+    const startedByHand = !resuming && autoplay && !this.queue.hasContext() && !this.queue.isInUpNext(existingsong.id);
     this.storage.savingPlaySongData(existingsong.id);
-    if (!fromHistory) this.session.record(String(existingsong.id)); // Previous / Next order (SessionHistoryService)
+    if (!fromHistory && !resuming) this.session.record(String(existingsong.id)); // Previous / Next order (SessionHistoryService)
     this.queue.removeFromUpNext(existingsong.id); // started by any route (card, search, Liked Songs, back) → no longer waiting in Play next
 
-    // Long names scroll side to side instead of being cut off (the player bar's marquee renders barSong)
-    this.ui.barSong.set({ name: existingsong.songName, singer: existingsong.songSinger, image: existingsong.songImage });
-    this.nowPanel.setNowSong(existingsong);
-    this.mediaSession.setMediaSong(existingsong); // phone notification / lock screen
-    this.moods.applyVibe(existingsong); // vehicle + colours for this song's mood
-    this.extras.songStarted(existingsong, autoplay);
-    if (autoplay) this.taste.recordTaste(existingsong, 'play');
+    if (!resuming) {
+      // Long names scroll side to side instead of being cut off (the player bar's marquee renders barSong)
+      this.ui.barSong.set({ name: existingsong.songName, singer: existingsong.songSinger, image: existingsong.songImage });
+      this.nowPanel.setNowSong(existingsong);
+      this.mediaSession.setMediaSong(existingsong); // phone notification / lock screen
+      this.moods.applyVibe(existingsong); // vehicle + colours for this song's mood
+      this.extras.songStarted(existingsong, autoplay);
+      if (autoplay) this.taste.recordTaste(existingsong, 'play');
+    } else {
+      console.info(`[media] fresh link for ${existingsong.id}, continuing at ${startAt.toFixed(1)} s`);
+    }
 
     const key = String(existingsong.id);
     const isItunes = key.startsWith('itunes:');
@@ -130,7 +152,7 @@ export class PlaySongService {
     // Older iTunes cards: find the song on YouTube Music first (once; the video id is stored with the song)
     if (isItunes && !existingsong.videoId && autoplay) {
       this.nowPanel.setNowSource('ytmusic');
-      this.lyrics.showLyrics(existingsong, { synced: true });
+      if (!resuming) this.lyrics.showLyrics(existingsong, { synced: true });
       this.player.markLookup(); // silence the previous song while we look up (Play can't restart the old one)
       try {
         const match = await this.api.match(existingsong.songName, existingsong.songSinger, existingsong.duration);
@@ -151,7 +173,7 @@ export class PlaySongService {
 
     if (existingsong.videoId) {
       this.nowPanel.setNowSource('ytmusic');
-      if (!isItunes) this.lyrics.showLyrics(existingsong, { synced: true });
+      if (!isItunes && !resuming) this.lyrics.showLyrics(existingsong, { synced: true });
       const videoId = existingsong.videoId;
       this.player.markLookup(); // until the link arrives: no old song in the player, Play retries a hung lookup
       let url: string;
@@ -167,15 +189,24 @@ export class PlaySongService {
       let retried = false;
       this.player.playAudio(url, {
         autoplay,
+        startAt,
         // The link failed (expired, refused): get a fresh one once, then iTunes cards fall back to the preview.
         // A start timeout is usually the network, not the link: retry without blaming the player client.
+        // The fresh link continues where the song was (0 for a song that never got going).
         fallback: (reason) => {
           if (myRequest !== this.request) return false;
           if (!retried && url) {
             retried = true;
+            const at = this.player.resumePosition();
             if (reason !== 'timeout') this.api.invalidateAudio(videoId);
             this.api.audioUrl(videoId, this.quality()).then(
-              (fresh) => myRequest === this.request && this.player.playAudio(fresh, { autoplay: true, fallback: isItunes ? () => this.playPreview(existingsong, true, myRequest) : null }),
+              (fresh) =>
+                myRequest === this.request &&
+                this.player.playAudio(fresh, {
+                  autoplay: true,
+                  startAt: at,
+                  fallback: isItunes ? () => this.playPreview(existingsong, true, myRequest) : null,
+                }),
               () => (isItunes ? this.playPreview(existingsong, true, myRequest) : this.player.stop()),
             );
             return;
@@ -194,8 +225,8 @@ export class PlaySongService {
     if (isItunes) return this.playPreview(existingsong, autoplay, myRequest);
 
     this.nowPanel.setNowSource('library');
-    this.lyrics.showLyrics(existingsong, { synced: true });
-    this.player.playAudio(existingsong.songAudio, { autoplay });
+    if (!resuming) this.lyrics.showLyrics(existingsong, { synced: true });
+    this.player.playAudio(existingsong.songAudio, { autoplay, startAt });
     this.afterStart();
   };
 

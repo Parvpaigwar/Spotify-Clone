@@ -10,6 +10,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { StoredSong } from '../core/models';
 import { AccountService } from '../core/account.service';
+import { MODE_SWITCH } from '../core/mode';
 import { PlayerService } from './player.service';
 
 type NativeAction = 'play' | 'pause' | 'stop' | 'nexttrack' | 'previoustrack' | 'seekto';
@@ -18,6 +19,11 @@ interface MarrowMediaPlugin {
   setPlaybackState(options: { state: 'playing' | 'paused' | 'none'; position?: number; duration?: number }): Promise<void>;
   setPositionState(options: { position: number; duration: number; playbackRate?: number }): Promise<void>;
   addListener(event: 'action', cb: (e: { action: NativeAction; seekTime?: number }) => void): Promise<PluginListenerHandle>;
+}
+interface MediaActions {
+  next: () => void;
+  previous: () => void;
+  playPause: () => void;
 }
 // Only a proxy; nothing is called on the website (isPluginAvailable is false there)
 const MarrowMedia = registerPlugin<MarrowMediaPlugin>('MarrowMedia');
@@ -41,8 +47,10 @@ export class MediaSessionService {
   private readonly supported = this.native || 'mediaSession' in navigator;
   private readonly LOGO = { src: new URL(LOGO_PATH, location.href).href, sizes: '512x512', type: 'image/png' };
   private playing = false;
+  private loading = false; // a song is being found / buffered (the player bar's ring spins)
 
   // Native only
+  private reportState: (isPlaying: boolean) => void = () => {};
   private shown = false; // the notification / lock-screen player is up (between the first play and 'none')
   private pausedTimer: ReturnType<typeof setTimeout> | undefined;
   private logoData: Promise<string | undefined> | undefined;
@@ -79,10 +87,17 @@ export class MediaSessionService {
     });
   };
 
-  // actions: { next, previous } from NavigationService.init (same as the player-bar buttons)
-  setupMediaSession = ({ next, previous }: { next: () => void; previous: () => void }) => {
+  // actions: { next, previous, playPause } from NavigationService.init (same as the player-bar buttons)
+  setupMediaSession = ({ next, previous, playPause }: { next: () => void; previous: () => void; playPause?: () => void }) => {
+    const actions: MediaActions = { next, previous, playPause: playPause ?? (() => this.player.toggle()) };
+    this.player.onLoading((loading) => (this.loading = loading));
+    // Dev builds: the same handler the Android plugin's "action" event calls (test/media-resume.mjs)
+    if (MODE_SWITCH) {
+      (window as any).__marrowMediaAction = (action: NativeAction, seekTime?: number) => this.handleNativeAction(action, seekTime, actions);
+      if (!this.native) this.player.onPlayStateChange((isPlaying) => (this.playing = isPlaying));
+    }
     if (!this.supported) return;
-    if (this.native) return this.setupNative({ next, previous });
+    if (this.native) return this.setupNative(actions);
     const { onPlayStateChange, onTimeUpdate, seek, toggle } = this.player;
     const session = navigator.mediaSession;
     const handle = (action: MediaSessionAction, fn: MediaSessionActionHandler) => {
@@ -128,40 +143,53 @@ export class MediaSessionService {
 
   // ---- Android app (MarrowMedia plugin) ----
 
-  private setupNative({ next, previous }: { next: () => void; previous: () => void }) {
-    const { onPlayStateChange, onTimeUpdate, toggle, seekTo } = this.player;
+  /** Lock screen / notification / quick settings / headset buttons → the same actions as the player bar.
+   *  play / pause go through the player bar's own Play button (NavigationService.pauseButton): it also restarts a
+   *  song whose lookup was cancelled and cancels a lookup that is still running (a plain toggle did neither), and
+   *  PlayerService.toggle continues a song whose link died during a long pause at the same second. */
+  private handleNativeAction(action: NativeAction, seekTime: number | undefined, a: MediaActions) {
+    console.info(`[media] ${action} from the system controls (playing ${this.playing}, loading ${this.loading})`);
+    switch (action) {
+      case 'play':
+        if (!this.playing && !this.loading) a.playPause();
+        break;
+      case 'pause':
+      case 'stop':
+        if (this.playing || this.loading) a.playPause();
+        else this.reportState(false); // already paused: make sure the notification says so
+        break;
+      case 'nexttrack':
+        a.next();
+        break;
+      case 'previoustrack':
+        a.previous();
+        break;
+      case 'seekto':
+        if (typeof seekTime === 'number' && Number.isFinite(seekTime)) this.player.seekTo(seekTime);
+        break;
+    }
+  }
+
+  private setupNative(a: MediaActions) {
+    const { onPlayStateChange, onTimeUpdate } = this.player;
     let last = { current: 0, duration: 0 };
 
-    // Lock screen / notification / quick settings / headset buttons → the same actions as the player bar
-    void MarrowMedia.addListener('action', ({ action, seekTime }) => {
-      switch (action) {
-        case 'play':
-          if (!this.playing) toggle();
-          break;
-        case 'pause':
-        case 'stop':
-          if (this.playing) toggle();
-          break;
-        case 'nexttrack':
-          next();
-          break;
-        case 'previoustrack':
-          previous();
-          break;
-        case 'seekto':
-          if (typeof seekTime === 'number' && Number.isFinite(seekTime)) seekTo(seekTime);
-          break;
-      }
-    }).catch(() => {});
+    void MarrowMedia.addListener('action', ({ action, seekTime }) => this.handleNativeAction(action, seekTime, a)).catch((e) =>
+      console.warn('[media] could not listen to the system controls:', e),
+    );
+    this.reportState = (isPlaying: boolean) => {
+      if (!this.shown) return;
+      const { current, duration } = last;
+      const times = duration && Number.isFinite(duration) ? { position: Math.min(current, duration), duration } : {};
+      MarrowMedia.setPlaybackState({ state: isPlaying ? 'playing' : 'paused', ...times }).catch(() => {});
+    };
 
     onPlayStateChange((isPlaying) => {
       this.playing = isPlaying;
       clearTimeout(this.pausedTimer);
       if (!isPlaying && !this.shown) return; // nothing played yet (startup song waiting in the bar): show nothing
       this.shown = true;
-      const { current, duration } = last;
-      const times = duration && Number.isFinite(duration) ? { position: Math.min(current, duration), duration } : {};
-      MarrowMedia.setPlaybackState({ state: isPlaying ? 'playing' : 'paused', ...times }).catch(() => {});
+      this.reportState(isPlaying);
       // Paused for a long time: hide the player and let the background service go
       if (!isPlaying) this.pausedTimer = setTimeout(() => this.hideNative(), PAUSED_KEEP_MS);
     });
