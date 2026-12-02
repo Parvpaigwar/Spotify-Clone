@@ -6,6 +6,10 @@
 //   the "minutes listened" tile opens its breakdown (who listened how long), Back returns to the overview;
 // - Listeners: search box filters, a row opens the listener's page (history, devices…), Back returns;
 // - Activity: the feed with kind chips; Songs: a row opens the song's page; Reports: the list.
+// - Drill-down (2026-12-02): EVERY overview tile opens its detail page with a table whose rows match the API; a
+//   chart bar opens that day (its number = the bar); a heatmap cell, an artist row, a search chip, a website / app
+//   row and a device row open filtered pages; the Songs list is sorted by plays (and matches admin/songs), the sort
+//   chips flip the order, every column sorts; a song page lists its listeners and the play log.
 // A normal account sees no Admin row. Screenshots into test/out/admin/.
 // Needs: the dev server (APP), Django (API) and a staff user: ADMIN_USER / ADMIN_PASS env.
 // Run: APP=http://localhost:4299/ API=http://localhost:8023/api/v1 ADMIN_USER=admtest ADMIN_PASS=... \
@@ -89,6 +93,111 @@ const back = (p) => p.evaluate(`document.querySelector('.ytm-back').click()`);
 const overflow = (p) => p.evaluate(`document.documentElement.scrollWidth > window.innerWidth + 1 ||
   [...document.querySelectorAll('.adm .adm-card, .adm .adm-tile, .adm .adm-tabs')].some((e) => e.getBoundingClientRect().right > window.innerWidth + 1)`);
 
+const uiTz = (p) => p.evaluate(`new Date().getTimezoneOffset()`);
+const pageRows = (p) => p.evaluate(`document.querySelectorAll('[data-admin="metric"] .adm-tr:not(.adm-th)').length`);
+const sumOf = (p) => p.evaluate(`Number((document.querySelector('#admMetricSum b')?.textContent || '').replace(/[^0-9.]/g, ''))`);
+const backToOverview = async (p) => {
+  await back(p);
+  return waitFor(p, `!!document.querySelector('[data-admin="tab"] .adm-overview .adm-tile')`, 8000);
+};
+
+// every tile → a detail page with rows that match the API; bars / heatmap / list rows → filtered pages
+async function drillDown(page, tag) {
+  const tz = await uiTz(page);
+  const period = await page.evaluate(`document.querySelector('.adm-overview .adm-chip.is-active')?.textContent.trim()`);
+  const tiles = await page.evaluate(`[...document.querySelectorAll('.adm-overview .adm-tile')].map((t) => t.dataset.metric)`);
+  let opened = 0;
+  for (const k of tiles) {
+    await page.evaluate(`document.querySelector('.App__main-view').scrollTo(0, 0)`);
+    await click(page, `.adm-overview .adm-tile[data-metric="${k}"]`);
+    const key = await waitFor(page, `document.querySelector('[data-admin="metric"] #admMetricSum') && document.querySelector('[data-metric-page]')?.dataset.metricPage === ${JSON.stringify(k)} && !document.querySelector('#admMetricSum')?.textContent.includes('digging') && ${JSON.stringify(k)}`);
+    const id = await page.evaluate(`document.querySelector('[data-metric-page]') && [...document.querySelectorAll('.adm-table-tabs .adm-chip')].map((c) => c.dataset.tab).join(',')`);
+    const n = await pageRows(page);
+    const sum = await sumOf(page);
+    // the API's answer for the same page: the first table's total
+    const pid = await page.evaluate(`(() => { const a = [...document.querySelectorAll('[data-admin="metric"] .adm-chip[role=radio]')].find((c) => c.classList.contains('is-active')); return a?.textContent.trim(); })()`);
+    const per = { 'Today': 'today', '7 days': '7d', '30 days': '30d', 'All time': 'all' }[pid] || '7d';
+    const m = (await api(`admin/metric/${k}?period=${per}&tz=${tz}`, null, A)).data;
+    const want = Math.min(50, m?.tables?.[0]?.rows?.length ?? -1);
+    const ok = key === k && n === want && sum === m.sum && (m.sum === 0 || n > 0);
+    if (ok) opened++;
+    else check(`${tag}: tile ${k} → detail page`, false, `page ${key}, rows ${n} (api ${want}), sum ${sum} (api ${m?.sum}), tabs ${id}`);
+    if (k === 'minutes') await shot(page, `${tag}-metric-minutes.png`);
+    await backToOverview(page);
+  }
+  check(`${tag}: every tile (${tiles.length}) opens a detail page whose rows + number match the API`, opened === tiles.length, `${opened}/${tiles.length}`);
+
+  // a day's bar of the plays chart → that day, same number as the bar
+  const bar = await page.evaluate(`(() => { const b = [...document.querySelectorAll('.adm-chart[data-chart="plays"] .adm-bar-g.is-pickable')].pop(); if (!b) return null; b.dispatchEvent(new MouseEvent('click', { bubbles: true })); return { date: b.dataset.date, count: Number(b.dataset.count) }; })()`);
+  if (bar) {
+    await waitFor(page, `document.querySelector('#admMetricFilter') && document.querySelector('[data-metric-page="plays"]')`);
+    await sleep(400);
+    const s = await sumOf(page);
+    check(`${tag}: a chart bar opens that day (${bar.date})`, s === bar.count && (await pageRows(page)) > 0, `${s} vs bar ${bar.count}`);
+    await shot(page, `${tag}-metric-day.png`);
+    await backToOverview(page);
+  } else check(`${tag}: a chart bar opens that day`, true, 'no plays in 30 days: nothing to click');
+
+  for (const [name, sel, metric] of [
+    ['heatmap cell', '.adm-heat-cell:not([disabled])', 'minutes'],
+    ['top artist row', '.adm-row[data-artist]', 'plays'],
+    ['website / app row', '.adm-row[data-mode]', 'plays'],
+    ['platform row', '.adm-row[data-platform]', 'plays'],
+    ['top search chip', '.adm-chipbtn[data-query]', 'searches'],
+    ['device row', '.adm-row[data-device]', 'devices'],
+  ]) {
+    if (!(await click(page, sel))) {
+      check(`${tag}: ${name} opens a filtered page`, true, 'none on the page (no data)');
+      continue;
+    }
+    const ok = await waitFor(page, `document.querySelector('#admMetricFilter') && document.querySelector('[data-metric-page="${metric}"]') && document.querySelectorAll('[data-admin="metric"] .adm-tr:not(.adm-th)').length`);
+    check(`${tag}: ${name} opens a filtered page with rows`, !!ok, `${ok}`);
+    await backToOverview(page);
+  }
+  // table: a column header sorts (again = the other way round)
+  await click(page, '.adm-overview .adm-tile[data-metric="plays"]');
+  await waitFor(page, `document.querySelector('[data-metric-page="plays"] .adm-table')`);
+  await click(page, '.adm-table-tabs [data-tab="songs"]');
+  await waitFor(page, `document.querySelector('[data-table="songs"]')`);
+  await click(page, '[data-table="songs"] .adm-th [data-col="minutes"]');
+  const vals = () => page.evaluate(`[...document.querySelectorAll('[data-table="songs"] .adm-tr:not(.adm-th) [data-col="minutes"]')].map((c) => Number(c.textContent.replace(/[^0-9]/g, '')))`);
+  const desc = await vals();
+  await click(page, '[data-table="songs"] .adm-th [data-col="minutes"]');
+  const asc = await vals();
+  check(`${tag}: a table column sorts both ways`, desc.every((v, i) => !i || desc[i - 1] >= v) && asc.every((v, i) => !i || asc[i - 1] <= v), `${desc.slice(0, 5)} / ${asc.slice(0, 5)}`);
+  // the back stack: period chip replaces, a row opens a page, Back walks back
+  await click(page, '[data-table="songs"] .adm-tr:not(.adm-th)');
+  const songPage = await waitFor(page, `!!document.querySelector('[data-admin="song"] .adm-title')`);
+  await back(page);
+  const backOk = await waitFor(page, `!!document.querySelector('[data-metric-page="plays"]')`, 5000);
+  check(`${tag}: a table row opens the song; Back returns to the breakdown`, !!songPage && !!backOk);
+  await backToOverview(page);
+  void period;
+}
+
+async function songsSorted(page, tag) {
+  const tz = await uiTz(page);
+  const per = await page.evaluate(`(() => ({ 'Today': 'today', '7 days': '7d', '30 days': '30d', 'All time': 'all' })[document.querySelector('.adm-songs .adm-chip.is-active[role=radio]')?.textContent.trim()] || '7d')()`);
+  const ui = () => page.evaluate(`[...document.querySelectorAll('.adm-songs .adm-song-list .adm-row')].map((r) => ({ id: r.dataset.song, plays: Number(r.dataset.plays) }))`);
+  const first = await ui();
+  const apiList = (await api(`admin/songs?period=${per}&tz=${tz}&size=30`, null, A)).data.results.map((r) => ({ id: r.videoId, plays: r.plays }));
+  check(`${tag}: songs list = the API, sorted by plays`, JSON.stringify(first) === JSON.stringify(apiList) && first.every((x, i) => !i || first[i - 1].plays >= x.plays),
+    `${first.length} rows, top ${first.slice(0, 3).map((x) => x.plays)}`);
+  await click(page, '.adm-songs .adm-sorts [data-sort="plays"]');
+  await waitFor(page, `document.querySelector('.adm-songs .adm-sorts [data-sort="plays"] .fa-arrow-up-short-wide')`);
+  await sleep(800);
+  const asc = await ui();
+  check(`${tag}: tapping Plays again sorts low → high`, asc.length > 0 && asc.every((x, i) => !i || asc[i - 1].plays <= x.plays), `${asc.slice(0, 5).map((x) => x.plays)}`);
+  for (const s of ['minutes', 'listeners', 'recent', 'title']) {
+    await click(page, `.adm-songs .adm-sorts [data-sort="${s}"]`);
+    await sleep(700);
+  }
+  const ok = await page.evaluate(`document.querySelectorAll('.adm-songs .adm-song-list .adm-row').length`);
+  check(`${tag}: every song sort answers`, ok > 0, `${ok}`);
+  await click(page, '.adm-songs .adm-sorts [data-sort="plays"]');
+  await sleep(700);
+}
+
 async function run(mobile, port) {
   const tag = mobile ? "phone" : "desktop";
   console.log(`\n== ${tag} ==`);
@@ -129,11 +238,12 @@ async function run(mobile, port) {
 
     // a number → its breakdown → Back
     await click(page, '.adm-tile[data-metric="minutes"]');
-    const rows = await waitFor(page, `document.querySelector('[data-admin="metric"]') && document.querySelector('#admMetricSum') && document.querySelectorAll('.adm-metric-rows li').length`);
+    const rows = await waitFor(page, `document.querySelector('[data-metric-page="minutes"] #admMetricSum') && document.querySelectorAll('[data-metric-page="minutes"] .adm-tr:not(.adm-th)').length`);
     check(`${tag}: minutes tile opens who listened`, !!rows, `${rows} rows`);
     await shot(page, `${tag}-metric.png`);
     await back(page);
     check(`${tag}: Back returns to the overview`, !!(await waitFor(page, `!!document.querySelector('[data-admin="tab"] .adm-overview .adm-tile')`, 5000)));
+    await drillDown(page, tag);
 
     // Listeners: search → the listener's page
     await click(page, '.adm-tab[data-tab="listeners"]');
@@ -151,7 +261,10 @@ async function run(mobile, port) {
     await shot(page, `${tag}-user.png`);
     // the song → its page
     await click(page, ".adm-history li .adm-row");
-    check(`${tag}: a played song opens who played it`, !!(await waitFor(page, `document.querySelector('[data-admin="song"]') && [...document.querySelectorAll('.adm-users li')].some((l) => l.textContent.includes(${JSON.stringify(normalName)}))`)));
+    check(`${tag}: a played song opens who played it`, !!(await waitFor(page, `document.querySelector('[data-admin="song"]') && [...document.querySelectorAll('.adm-song .adm-tr')].some((l) => l.textContent.includes(${JSON.stringify(normalName)}))`)));
+    await click(page, '.adm-song .adm-table-tabs [data-tab="log"]');
+    const logOk = await waitFor(page, `[...document.querySelectorAll('.adm-song [data-table="log"] .adm-tr:not(.adm-th)')].some((l) => /play/.test(l.textContent))`);
+    check(`${tag}: the song's play log says what each listen counted as`, !!logOk);
     await back(page);
     await waitFor(page, `document.querySelector('[data-admin="user"]')`, 5000);
     await back(page);
@@ -171,6 +284,7 @@ async function run(mobile, port) {
     const songs = await waitFor(page, `document.querySelectorAll('.adm-songs .adm-list li .adm-row').length`);
     check(`${tag}: songs list`, songs > 0, `${songs}`);
     await shot(page, `${tag}-songs.png`);
+    await songsSorted(page, tag);
 
     // Reports
     await click(page, '.adm-tab[data-tab="reports"]');

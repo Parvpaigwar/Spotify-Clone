@@ -40,12 +40,16 @@ PERIODS = ("today", "7d", "30d", "all")
 HOW = {
     "minutes": "Real time heard: each listen is capped at the song's length, the time is only counted while the song "
                "is playing, and when one listener had two tabs or devices playing at once the overlap counts once.",
-    "plays": "A play = one song started and heard for at least 5 seconds. Replays after the end are new plays.",
+    "plays": "A play = a song heard for at least 30 seconds (or half of a song shorter than a minute), real time. "
+             "Shorter listens are skips: they count in the minutes, not as plays. The same song playing in two tabs or "
+             "devices at once is one play, and one song's different ids (app, website, Marrow's own copy) are "
+             "grouped as one song. Replays after the end (repeat one) are new plays.",
     "active": "Active = played a song, searched, or opened Marrow with their login (or signed up / logged in) in "
               "that window. DAU / WAU / MAU = active today / in 7 days / in 30 days.",
     "activeNow": "Active in the last 5 minutes (playing, searching or using the app).",
     "sessions": "A session = one listener's songs with less than 30 minutes of silence between them.",
-    "listeners": "Accounts only: the guest user of local development is never counted.",
+    "listeners": "Accounts only: the guest user of local development is never counted. A listener who played = "
+                 "at least one play (not only skips) in the period.",
     "mode": "Website or app, sent with each listen since 2026-12-02 (older listens: unknown).",
     "devices": "From the browser / app that logged in (each login remembers it).",
     "genres": "From the listeners' taste profiles (genres of the songs they play, like and skip).",
@@ -277,30 +281,31 @@ def stats(tz_offset_min: int = 0) -> dict:
 
 
 # ---------- overview (GET admin/overview?tz=&period=) ----------
-def _listen_block(real_rows, since) -> dict:
-    sel = [r for r in real_rows if since is None or r["started_at"] >= since]
-    raw = sum(r["listened_s"] for r in sel)
-    secs = sum(r["seconds"] for r in sel)
-    return {"plays": len(sel), "minutes": secs // 60, "loggedMinutes": raw // 60,
-            "listeners": len({r["user_id"] for r in sel})}
+def _listen_block(rows, since) -> dict:
+    sel = [r for r in rows if since is None or r["started_at"] >= since]
+    plays = sum(1 for r in sel if r["play"])
+    return {"plays": plays, "minutes": sum(r["seconds"] for r in sel) // 60,
+            "loggedMinutes": sum(r["listened_s"] for r in sel) // 60,
+            "listeners": len({r["user_id"] for r in sel if r["play"]}), "events": len(sel), "skips": len(sel) - plays}
 
 
-def overview(tz_offset_min: int = 0, period: str = "7d") -> dict:
-    now = timezone.now()
-    tz = _clamp_tz(tz_offset_min)
-    period = period if period in PERIODS else "7d"
+def overview(tz_offset_min: int = 0, period: str = "7d", now=None) -> dict:
+    from .admin_metrics import Ctx, listen_tables
+
+    ctx = Ctx(tz_offset_min, period, now)
+    now, tz, period, since = ctx.now, ctx.tz, ctx.period, ctx.since
     today = _local_day(now, tz)
     day_start = _day_start(now, tz)
     chart_since = day_start - timedelta(days=CHART_DAYS - 1)
-    since = period_since(period, tz, now)
     week_ago, month_ago = now - timedelta(days=7), now - timedelta(days=30)
 
     users = _real_users()
-    real_ids = set(users.values_list("id", flat=True))
+    real_ids = set(ctx.users)
     guest_ids = _guest_ids()
 
-    all_rows = listening.rows()  # every event with its real seconds (research scale: a few thousand rows)
+    all_rows = listening.rows(keys=ctx.keys)  # every listen with real seconds + the play rule (a few thousand rows)
     real_rows = [r for r in all_rows if r["user_id"] in real_ids]
+    ctx._rows = real_rows
     guest_rows = [r for r in all_rows if r["user_id"] in guest_ids]
     period_rows = [r for r in real_rows if since is None or r["started_at"] >= since]
 
@@ -308,21 +313,8 @@ def overview(tz_offset_min: int = 0, period: str = "7d") -> dict:
     sess = listening.sessions([r for r in real_rows if r["started_at"] >= month_ago])
     avg_session = (sum(s["seconds"] for s in sess) / len(sess) / 60) if sess else 0
 
-    # top songs / artists / searches / genres for the period
-    song_acc = defaultdict(lambda: {"plays": 0, "seconds": 0, "users": set()})
-    for r in period_rows:
-        a = song_acc[r["song_id"]]
-        a["plays"] += 1
-        a["seconds"] += r["seconds"]
-        a["users"].add(r["user_id"])
-    top_ids = sorted(song_acc, key=lambda k: (-song_acc[k]["plays"], -song_acc[k]["seconds"]))[:TOP_N]
-    songs = {s.video_id: s for s in Song.objects.filter(video_id__in=list(song_acc))}
-    artist_acc = defaultdict(lambda: {"plays": 0, "seconds": 0})
-    for sid, a in song_acc.items():
-        name = _first_artist(songs[sid].artists) if sid in songs else ""
-        if name:
-            artist_acc[name]["plays"] += a["plays"]
-            artist_acc[name]["seconds"] += a["seconds"]
+    # top songs (grouped ids, services/song_identity.py) / artists / searches / genres for the period
+    tabs = listen_tables(ctx, period_rows, log=False)
     searches = SearchHistory.objects.filter(user_id__in=real_ids)
     if since:
         searches = searches.filter(searched_at__gte=since)
@@ -335,22 +327,16 @@ def overview(tz_offset_min: int = 0, period: str = "7d") -> dict:
                 genres[name] += score
 
     # mode / platform split of the period's listens
-    meta = {e["id"]: e for e in PlaybackEvent.objects.filter(id__in=[r["id"] for r in period_rows])
-            .values("id", "mode", "platform")}
-    modes = defaultdict(lambda: {"plays": 0, "minutes": 0})
-    platforms = defaultdict(lambda: {"plays": 0, "minutes": 0})
-    msecs, psecs = defaultdict(int), defaultdict(int)
-    for r in period_rows:
-        m = meta.get(r["id"], {})
-        mk, pk = m.get("mode") or "unknown", m.get("platform") or "unknown"
-        modes[mk]["plays"] += 1
-        msecs[mk] += r["seconds"]
-        platforms[pk]["plays"] += 1
-        psecs[pk] += r["seconds"]
-    for k in modes:
-        modes[k]["minutes"] = msecs[k] // 60
-    for k in platforms:
-        platforms[k]["minutes"] = psecs[k] // 60
+    def split(field):
+        acc = defaultdict(lambda: {"plays": 0, "seconds": 0, "users": set()})
+        for r in period_rows:
+            a = acc[r[field] or "unknown"]
+            a["seconds"] += r["seconds"]
+            if r["play"]:
+                a["plays"] += 1
+                a["users"].add(r["user_id"])
+        return {k: {"plays": a["plays"], "minutes": a["seconds"] // 60, "listeners": len(a["users"])} for k, a in acc.items()}
+
     devices = Counter()
     for uid, ua in AuthToken.objects.filter(user_id__in=real_ids, last_used_at__gte=month_ago).values_list("user_id", "user_agent"):
         devices[device_label(ua)] += 1
@@ -363,8 +349,9 @@ def overview(tz_offset_min: int = 0, period: str = "7d") -> dict:
         loc = _local(r["started_at"], tz)
         d = loc.date()
         by_day_secs[d] += r["seconds"]
-        by_day_plays[d] += 1
-        by_day_users[d].add(r["user_id"])
+        if r["play"]:
+            by_day_plays[d] += 1
+            by_day_users[d].add(r["user_id"])
         heat[loc.weekday()][loc.hour] += r["seconds"]
     days = _days(today)
 
@@ -395,7 +382,7 @@ def overview(tz_offset_min: int = 0, period: str = "7d") -> dict:
         },
         "library": {
             "playlists": LocalPlaylist.objects.filter(starter_key="", user_id__in=real_ids).count(),
-            "starterPlaylists": LocalPlaylist.objects.exclude(starter_key="").count(),
+            "starterPlaylists": LocalPlaylist.objects.exclude(starter_key="").filter(user_id__in=real_ids).count(),
             "likes": LikedSong.objects.filter(user_id__in=real_ids).count(),
             "likes7d": LikedSong.objects.filter(user_id__in=real_ids, liked_at__gte=week_ago).count(),
             "follows": Follow.objects.count(),
@@ -407,16 +394,16 @@ def overview(tz_offset_min: int = 0, period: str = "7d") -> dict:
             "period": searches.count(),
         },
         "top": {
-            "songs": [{**_song_brief(songs[k]), "plays": song_acc[k]["plays"], "minutes": song_acc[k]["seconds"] // 60,
-                       "listeners": len(song_acc[k]["users"])} for k in top_ids if k in songs],
-            "artists": [{"name": n, "plays": a["plays"], "minutes": a["seconds"] // 60}
-                        for n, a in sorted(artist_acc.items(), key=lambda x: (-x[1]["plays"], -x[1]["seconds"]))[:TOP_N]],
-            "searches": [{"query": q, "count": c} for q, c in query_counts.most_common(TOP_N)],
-            "genres": [{"name": n, "score": round(s, 1)} for n, s in genres.most_common(TOP_N)],
+            "songs": [{**t["song"], "plays": t["plays"], "minutes": t["minutes"], "listeners": t["listeners"]}
+                      for t in tabs["songs"][:TOP_N]],
+            "artists": [{"name": t["artist"]["value"], "plays": t["plays"], "minutes": t["minutes"],
+                         "listeners": t["listeners"]} for t in tabs["artists"][:TOP_N]],
+            "searches": [{"query": q, "count": c} for q, c in sorted(query_counts.items(), key=lambda x: (-x[1], x[0]))[:TOP_N]],
+            "genres": [{"name": n, "score": round(s, 1)} for n, s in sorted(genres.items(), key=lambda x: (-x[1], x[0]))[:TOP_N]],
         },
-        "modes": dict(modes),
-        "platforms": dict(platforms),
-        "devices": [{"name": n, "count": c} for n, c in devices.most_common(8)],
+        "modes": split("mode"),
+        "platforms": split("platform"),
+        "devices": [{"name": n, "count": c} for n, c in sorted(devices.items(), key=lambda x: (-x[1], x[0]))[:8]],
         "charts": {
             "signups": _day_series(users.filter(date_joined__gte=chart_since).values_list("date_joined", flat=True),
                                    today, tz),
@@ -499,11 +486,13 @@ def _user_or_404(uid):
 
 
 def _history_rows(u, page=1, size=30) -> dict:
-    real = {r["id"]: r["seconds"] for r in listening.rows(PlaybackEvent.objects.filter(user=u))}
+    real = {r["id"]: r for r in listening.rows(PlaybackEvent.objects.filter(user=u))}
     qs = PlaybackEvent.objects.filter(user=u).select_related("song").order_by("-started_at", "-id")
     res = paginate(qs, page, size)
     res["results"] = [{"id": e.id, "at": e.started_at, "endedAt": e.ended_at, "song": _song_brief(e.song),
-                       "loggedSeconds": e.listened_s, "seconds": real.get(e.id, 0), "mode": e.mode or None,
+                       "loggedSeconds": e.listened_s, "seconds": real.get(e.id, {}).get("seconds", 0),
+                       "play": real.get(e.id, {}).get("play", False), "counted": real.get(e.id, {}).get("why", ""),
+                       "mode": e.mode or None,
                        "platform": e.platform or None} for e in res["results"]]
     return res
 
@@ -526,24 +515,31 @@ def user_section(uid, section: str, page=1, size=30) -> dict:
 
 
 def user_detail(uid, tz_offset_min: int = 0) -> dict:
+    from .admin_metrics import song_briefs
+    from .song_identity import keys_for_events
+
     u = _user_or_404(uid)
     now = timezone.now()
     tz = _clamp_tz(tz_offset_min)
-    rows = listening.rows(PlaybackEvent.objects.filter(user=u))
+    keys = keys_for_events()
+    rows = listening.rows(PlaybackEvent.objects.filter(user=u), keys=keys)
     secs = sum(r["seconds"] for r in rows)
     week_ago = now - timedelta(days=7)
-    songs = {s.video_id: s for s in Song.objects.filter(video_id__in={r["song_id"] for r in rows})}
-    song_acc = defaultdict(lambda: {"plays": 0, "seconds": 0})
+    briefs = song_briefs(keys)
+    song_acc = defaultdict(lambda: {"plays": 0, "seconds": 0, "events": 0, "last": None})
     artist_acc = defaultdict(lambda: {"plays": 0, "seconds": 0})
     hours = [0] * 24
     today = _local_day(now, tz)
     by_day = defaultdict(int)
     for r in rows:
-        song_acc[r["song_id"]]["plays"] += 1
-        song_acc[r["song_id"]]["seconds"] += r["seconds"]
-        name = _first_artist(songs[r["song_id"]].artists) if r["song_id"] in songs else ""
+        a = song_acc[r["key"]]
+        a["plays"] += 1 if r["play"] else 0
+        a["seconds"] += r["seconds"]
+        a["events"] += 1
+        a["last"] = max(a["last"], r["started_at"]) if a["last"] else r["started_at"]
+        name = (briefs.get(r["key"]) or {}).get("artist")
         if name:
-            artist_acc[name]["plays"] += 1
+            artist_acc[name]["plays"] += 1 if r["play"] else 0
             artist_acc[name]["seconds"] += r["seconds"]
         loc = _local(r["started_at"], tz)
         hours[loc.hour] += r["seconds"] // 60
@@ -575,9 +571,10 @@ def user_detail(uid, tz_offset_min: int = 0) -> dict:
                     "verifiedAt": u.email_verified_at, "isAdmin": bool(u.is_staff), "isActive": bool(u.is_active),
                     "starterPlaylistsAt": u.starter_playlists_at, "isGuest": u.username.lower() == GUEST_USERNAME},
         "totals": {
-            "plays": len(rows), "minutes": secs // 60,
+            "plays": sum(1 for r in rows if r["play"]), "minutes": secs // 60, "events": len(rows),
+            "skips": sum(1 for r in rows if not r["play"]),
             "loggedMinutes": sum(r["listened_s"] for r in rows) // 60,
-            "plays7d": sum(1 for r in rows if r["started_at"] >= week_ago),
+            "plays7d": sum(1 for r in rows if r["play"] and r["started_at"] >= week_ago),
             "minutes7d": sum(r["seconds"] for r in rows if r["started_at"] >= week_ago) // 60,
             "likes": LikedSong.objects.filter(user=u).count(),
             "playlists": len(playlists),
@@ -593,10 +590,12 @@ def user_detail(uid, tz_offset_min: int = 0) -> dict:
         "lastPlayed": {"song": _song_brief(last.song), "at": last.started_at, "seconds": next(
             (r["seconds"] for r in rows if r["id"] == last.id), 0)} if last else None,
         "firstPlayedAt": first,
-        "topSongs": [{**_song_brief(songs[k]), "plays": a["plays"], "minutes": a["seconds"] // 60}
-                     for k, a in sorted(song_acc.items(), key=lambda x: (-x[1]["plays"], -x[1]["seconds"]))[:TOP_N] if k in songs],
+        "topSongs": [{**briefs[k], "plays": a["plays"], "minutes": a["seconds"] // 60, "skips": a["events"] - a["plays"],
+                      "lastPlayed": a["last"]}
+                     for k, a in sorted(song_acc.items(), key=lambda x: (-x[1]["plays"], -x[1]["seconds"], x[0]))
+                     if k in briefs][:TOP_N],
         "topArtists": [{"name": n, "plays": a["plays"], "minutes": a["seconds"] // 60}
-                       for n, a in sorted(artist_acc.items(), key=lambda x: (-x[1]["plays"], -x[1]["seconds"]))[:TOP_N]],
+                       for n, a in sorted(artist_acc.items(), key=lambda x: (-x[1]["plays"], -x[1]["seconds"], x[0]))[:TOP_N]],
         "taste": {"artists": [{"name": k, "score": round(v, 1)} for k, v in top(taste.artists if taste else {})],
                   "genres": [{"name": k, "score": round(v, 1)} for k, v in top(taste.genres if taste else {})]},
         "hours": hours,
@@ -692,131 +691,98 @@ def activity_feed(limit: int = FEED_SIZE) -> list[dict]:
 
 
 # ---------- songs (GET admin/songs, admin/songs/<videoId>) ----------
-def songs_list(period: str = "7d", tz_offset_min: int = 0, q: str = "", sort: str = "plays", page=1, size=30) -> dict:
-    tz = _clamp_tz(tz_offset_min)
-    since = period_since(period, tz)
-    real_ids = set(_real_users().values_list("id", flat=True))
-    acc = defaultdict(lambda: {"plays": 0, "seconds": 0, "users": set(), "last": None})
-    for r in listening.rows(since=since):
-        if r["user_id"] not in real_ids:
-            continue
-        a = acc[r["song_id"]]
-        a["plays"] += 1
-        a["seconds"] += r["seconds"]
-        a["users"].add(r["user_id"])
-        a["last"] = max(a["last"], r["started_at"]) if a["last"] else r["started_at"]
-    songs = Song.objects.filter(video_id__in=list(acc))
+SONG_SORTS = {"plays": "plays", "minutes": "seconds", "listeners": "listeners", "recent": "lastPlayed",
+              "skips": "skips", "title": "title"}
+
+
+def songs_list(period: str = "7d", tz_offset_min: int = 0, q: str = "", sort: str = "plays", page=1, size=30,
+               direction: str = "", now=None) -> dict:
+    """Every song (one row per group of ids, services/song_identity.py) played by real listeners in the period:
+    plays (the play rule of services/listening.py), real minutes, listeners with a play, skips, last played.
+    Default order: plays, then real seconds, then the song key (stable, the audit checks it)."""
+    from .admin_metrics import Ctx, listen_tables
+
+    ctx = Ctx(tz_offset_min, period, now)
+    rows = [r for r in ctx.rows if ctx.in_period(r["started_at"])]
+    out = [{**t["song"], "plays": t["plays"], "minutes": t["minutes"], "seconds": t["seconds"],
+            "listeners": t["listeners"], "skips": t["skips"], "lastPlayed": t["lastPlayed"]}
+           for t in listen_tables(ctx, rows, log=False)["songs"]]
     if q:
-        songs = songs.filter(Q(title__icontains=q) | Q(artists__icontains=q))
-    out = [{**_song_brief(s), "plays": acc[s.video_id]["plays"], "minutes": acc[s.video_id]["seconds"] // 60,
-            "listeners": len(acc[s.video_id]["users"]), "lastPlayed": acc[s.video_id]["last"]} for s in songs]
-    key = {"minutes": "minutes", "listeners": "listeners", "recent": "lastPlayed"}.get(sort, "plays")
-    out.sort(key=lambda r: (r[key] or 0, r["plays"]) if key != "lastPlayed" else (r[key], r["plays"]), reverse=True)
-    return {**paginate(out, page, size), "period": period if period in PERIODS else "7d", "sort": sort}
+        ql = q.lower()
+        out = [r for r in out if ql in (r["title"] or "").lower() or ql in (r["artists"] or "").lower()]
+    sort = sort if sort in SONG_SORTS else "plays"
+    direction = direction if direction in ("asc", "desc") else ("asc" if sort == "title" else "desc")
+    field = SONG_SORTS[sort]
+    if sort != "plays" or direction != "desc":
+        key = (lambda r: (r["title"] or "").lower()) if sort == "title" else (lambda r: r[field] or 0)
+        if sort == "recent":
+            key = lambda r: r["lastPlayed"].timestamp() if r["lastPlayed"] else 0  # noqa: E731
+        out.sort(key=key, reverse=direction == "desc")
+    return {**paginate(out, page, size), "period": ctx.period, "sort": sort, "dir": direction,
+            "plays": sum(r["plays"] for r in out), "minutes": sum(r["seconds"] for r in out) // 60}
 
 
-def song_detail(video_id: str, period: str = "all", tz_offset_min: int = 0) -> dict:
+def song_detail(video_id: str, period: str = "all", tz_offset_min: int = 0, now=None) -> dict:
+    """One song group: every listener (plays, real minutes, skips, last), the play log (every listen with what
+    it counted as), plays per day, the ids it was played under, likes."""
     from domain.interfaces import UpstreamError
 
-    song = Song.objects.filter(video_id=video_id).first()
-    if not song:
+    from .admin_metrics import LOG_ROWS, Ctx, day_series, song_briefs
+
+    ctx = Ctx(tz_offset_min, period, now)
+    k = ctx.key_of(video_id)
+    group = {v: kk for v, kk in ctx.keys.items() if kk == k}
+    brief = song_briefs(group, extra_ids=[video_id]).get(k)
+    if not brief:
         raise UpstreamError("NOT_FOUND", "No such song", status=404, source="marrow")
-    since = period_since(period, _clamp_tz(tz_offset_min))
-    rows = listening.rows(PlaybackEvent.objects.filter(song_id=video_id), since=since)
-    # overlap is per listener across all their songs: re-read with every event of those listeners
-    uids = {r["user_id"] for r in rows}
-    real = {r["id"]: r["seconds"] for r in listening.rows(PlaybackEvent.objects.filter(user_id__in=uids), since=since)}
-    users = {u.id: u for u in get_user_model().objects.filter(id__in=uids)}
-    per = defaultdict(lambda: {"plays": 0, "seconds": 0, "last": None})
+    members = brief["ids"]
+    # overlap is per listener across ALL their songs: read every listen of the listeners of this song
+    uids = set(PlaybackEvent.objects.filter(song_id__in=members, user_id__in=list(ctx.users))
+               .values_list("user_id", flat=True).distinct())
+    rows = [r for r in listening.rows(PlaybackEvent.objects.filter(user_id__in=uids), ctx.since, keys=ctx.keys)
+            if r["key"] == k]
+    per = defaultdict(lambda: {"plays": 0, "seconds": 0, "events": 0, "last": None})
+    ids = defaultdict(lambda: {"plays": 0, "events": 0})
     for r in rows:
         p = per[r["user_id"]]
-        p["plays"] += 1
-        p["seconds"] += real.get(r["id"], 0)
+        p["plays"] += 1 if r["play"] else 0
+        p["seconds"] += r["seconds"]
+        p["events"] += 1
         p["last"] = max(p["last"], r["started_at"]) if p["last"] else r["started_at"]
-    listeners = sorted(({"user": _user_brief(users[uid]), "plays": p["plays"], "minutes": p["seconds"] // 60,
-                         "seconds": p["seconds"], "lastPlayed": p["last"]} for uid, p in per.items() if uid in users),
-                       key=lambda x: (-x["plays"], -x["seconds"]))
-    recent = PlaybackEvent.objects.filter(song_id=video_id).select_related("user").order_by("-started_at", "-id")
-    if since:
-        recent = recent.filter(started_at__gte=since)
+        ids[r["song_id"]]["plays"] += 1 if r["play"] else 0
+        ids[r["song_id"]]["events"] += 1
+    listeners = sorted(({"user": ctx.user(uid), "plays": p["plays"], "minutes": p["seconds"] // 60,
+                         "seconds": p["seconds"], "skips": p["events"] - p["plays"], "lastPlayed": p["last"]}
+                        for uid, p in per.items()),
+                       key=lambda x: (-x["plays"], -x["seconds"], x["user"]["username"]))
+    titles = dict(Song.objects.filter(video_id__in=members).values_list("video_id", "title"))
+    newest = sorted(rows, key=lambda r: (r["started_at"], r["id"]), reverse=True)[:LOG_ROWS]
+    log = [{"at": r["started_at"], "user": ctx.user(r["user_id"]), "seconds": r["seconds"], "loggedSeconds": r["listened_s"],
+            "play": r["play"], "counted": r["why"], "videoId": r["song_id"], "mode": r["mode"] or None,
+            "platform": r["platform"] or None} for r in newest]
+    hourly = ctx.period == "today"
+    plays = sum(1 for r in rows if r["play"])
     return {
-        "song": _song_brief(song),
-        "period": period,
-        "totals": {"plays": len(rows), "minutes": sum(real.get(r["id"], 0) for r in rows) // 60,
-                   "listeners": len(listeners), "likes": LikedSong.objects.filter(song_id=video_id).count(),
-                   "inPlaylists": LocalPlaylistItem.objects.filter(song_id=video_id).values("playlist").distinct().count()},
+        "song": brief,
+        "period": ctx.period,
+        "totals": {"plays": plays, "minutes": sum(r["seconds"] for r in rows) // 60,
+                   "listeners": sum(1 for x in listeners if x["plays"]), "events": len(rows), "skips": len(rows) - plays,
+                   "likes": LikedSong.objects.filter(song_id__in=members, user_id__in=list(ctx.users)).count(),
+                   "inPlaylists": LocalPlaylistItem.objects.filter(song_id__in=members).values("playlist").distinct().count()},
         "listeners": listeners,
-        "recent": [{"at": e.started_at, "user": _user_brief(e.user), "seconds": real.get(e.id, 0),
-                    "loggedSeconds": e.listened_s} for e in recent[:50]],
+        "ids": [{"videoId": v, "title": titles.get(v, v), "plays": ids[v]["plays"], "events": ids[v]["events"]} for v in members],
+        "chart": {"hourly": hourly, "series": day_series(ctx, [(r["started_at"], 1) for r in rows if r["play"]], hourly)},
+        "log": log,
+        "recent": log[:50],
         "likedBy": [{"user": _user_brief(like.user), "at": like.liked_at}
-                    for like in LikedSong.objects.filter(song_id=video_id).select_related("user").order_by("-liked_at")[:50]],
+                    for like in LikedSong.objects.filter(song_id__in=members, user_id__in=list(ctx.users))
+                    .select_related("user").order_by("-liked_at")[:50]],
+        "how": HOW["plays"],
     }
 
 
-# ---------- a number's breakdown (GET admin/metric/<key>?period=) ----------
-METRICS = ("minutes", "plays", "listeners", "active", "signups", "verified", "likes", "playlists", "searches", "sessions")
+# ---------- a number's breakdown (GET admin/metric/<key>?period=&filter=) ----------
+def metric(key: str, period: str = "7d", tz_offset_min: int = 0, filt: str = "", now=None) -> dict:
+    from . import admin_metrics
 
-
-def metric(key: str, period: str = "7d", tz_offset_min: int = 0, page=1, size=50) -> dict:
-    from domain.interfaces import UpstreamError
-
-    if key not in METRICS:
-        raise UpstreamError("NOT_FOUND", "Unknown number", status=404, source="marrow")
-    tz = _clamp_tz(tz_offset_min)
-    period = period if period in PERIODS else "7d"
-    since = period_since(period, tz)
-    users = {u.id: u for u in _real_users()}
-    rows = []
-    note = HOW.get(key, "")
-    if key in ("minutes", "plays", "listeners", "sessions"):
-        per = listening.per_user(PlaybackEvent.objects.filter(user_id__in=users), since=since)
-        if key == "sessions":
-            sess = listening.sessions(listening.rows(PlaybackEvent.objects.filter(user_id__in=users), since=since))
-            cnt, secs = Counter(), Counter()
-            for s in sess:
-                cnt[s["user_id"]] += 1
-                secs[s["user_id"]] += s["seconds"]
-            rows = [{"user": _user_brief(users[uid]), "value": cnt[uid],
-                     "label": f"{cnt[uid]} sessions · avg {round(secs[uid] / cnt[uid] / 60, 1)} min"} for uid in cnt]
-        else:
-            for uid, p in per.items():
-                rows.append({"user": _user_brief(users[uid]),
-                             "value": p["seconds"] // 60 if key in ("minutes", "listeners") else p["plays"],
-                             "seconds": p["seconds"],
-                             "label": f"{p['seconds'] // 60} min · {p['plays']} plays"})
-        note = HOW["minutes"] if key in ("minutes", "listeners") else HOW.get(key, "")
-    elif key == "active":
-        act = _active_ids(since or timezone.now() - timedelta(days=365 * 50))
-        seen = _last_seen_map()
-        for uid in act:
-            if uid in users:
-                rows.append({"user": _user_brief(users[uid]), "at": seen.get(uid), "value": None, "label": ""})
-        rows.sort(key=lambda r: r["at"] or timezone.now() - timedelta(days=36500), reverse=True)
-    elif key == "signups":
-        for u in sorted(users.values(), key=lambda u: u.date_joined, reverse=True):
-            if since is None or u.date_joined >= since:
-                rows.append({"user": _user_brief(u), "at": u.date_joined, "label": show_email(u.email) or "no email"})
-    elif key == "verified":
-        for u in sorted((u for u in users.values() if u.email_verified_at), key=lambda u: u.email_verified_at, reverse=True):
-            rows.append({"user": _user_brief(u), "at": u.email_verified_at, "label": show_email(u.email)})
-    elif key == "likes":
-        qs = LikedSong.objects.filter(user_id__in=users).select_related("user", "song").order_by("-liked_at")
-        if since:
-            qs = qs.filter(liked_at__gte=since)
-        rows = [{"user": _user_brief(x.user), "at": x.liked_at, "text": x.song.title, "label": _artist_names(x.song),
-                 "videoId": x.song_id} for x in qs[:1000]]
-    elif key == "playlists":
-        qs = LocalPlaylist.objects.filter(user_id__in=users).select_related("user").annotate(n=Count("items")).order_by("-created_at")
-        if since:
-            qs = qs.filter(created_at__gte=since)
-        rows = [{"user": _user_brief(p.user), "at": p.created_at, "text": p.title,
-                 "label": f"{p.n} songs" + (" · starter" if p.starter_key else ""), "value": p.n} for p in qs[:1000]]
-    elif key == "searches":
-        qs = SearchHistory.objects.filter(user_id__in=users).select_related("user").order_by("-searched_at")
-        if since:
-            qs = qs.filter(searched_at__gte=since)
-        rows = [{"user": _user_brief(s.user), "at": s.searched_at, "text": s.query, "label": ""} for s in qs[:1000]]
-    if key in ("minutes", "plays", "listeners", "sessions"):
-        rows.sort(key=lambda r: (-(r["value"] or 0), -(r.get("seconds") or 0)))
-    total = sum(r.get("value") or 0 for r in rows) if key in ("minutes", "plays", "sessions") else len(rows)
-    return {**paginate(rows, page, size), "key": key, "period": period, "note": note, "sum": total}
+    return admin_metrics.metric(key, period, tz_offset_min, filt, now)

@@ -21,6 +21,7 @@ export class AdminStateService {
   readonly songsPeriod = signal<Period>('7d');
   readonly songsQ = signal('');
   readonly songsSort = signal('plays');
+  readonly songsDir = signal<'asc' | 'desc'>('desc');
   readonly songsPage = signal(1);
 
   readonly reportsStatus = signal('active');

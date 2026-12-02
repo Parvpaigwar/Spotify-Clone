@@ -167,8 +167,33 @@ The sender (`playback/playback-extras.service.ts`) now counts wall-clock seconds
 per listen (checkpoint with keepalive when the page is hidden, final on song change / pagehide → the server updates
 that one row), counts the paused startup song after the first Play, splits repeat-one loops, and sends
 `mediaDurationS`, `endedAt`, `mode`, `platform` (PlaybackEvent fields from migration `0012_reports_and_listen_fields`).
-Tests: backend `ytmusic/tests/test_admin.py`, `test_admin_panel.py`; `frontend/test/admin.mjs` (ADMIN_USER /
-ADMIN_PASS / API env; 54/54 desktop + 400px phone; leaves an `e2e_admin_*` user).
+**Drill-down + correct song counts (2026-12-02, developer: "every number clickable", "song plays look wrong"):**
+- EVERY tile, chart bar (a day), heatmap cell (weekday × hour), top-list row (song → song page; artist, search, genre,
+  website/app, platform, device → the matching page filtered) opens a page. Metric page id
+  `metric:<key>:<period>[:<filter>.<encoded value>]` (`admin-page.component.ts` parses it); `services/admin_metrics.py`
+  answers ONE shape for all 16 keys (totals tiles that open sibling pages, a chart, full tables), rendered by
+  `admin-metric.component.ts` + the sortable `admin-table.component.ts` (tap a header = sort, again = reverse, 50 rows
+  + Show more; phone: first column = title, others wrap as "label value"; ≥ 640 px real columns). A listener's page
+  tiles open the same pages filtered to `user.<id>`. Period chips / ✕ filter = `views.replace`; everything else
+  `views.open` (one back step). Songs tab: sort chips (plays, minutes, listeners, last played, skips, title; again =
+  reverse, server-sorted), one row per song GROUP. Song page: tiles, plays chart, tabs Listeners / Play log (what each
+  listen counted as) / Ids / Liked by.
+- What was wrong: every PlaybackEvent row was a "play" (0-2 s skips, a 2nd tab of the same song, e2e tabs) and one
+  song under several ids (`it:` website, app video id, 2 YouTube uploads) was split. Local DB: 816 rows → 317 plays
+  (450 short, 49 same-listen overlaps); "Dekha Hazaro Dafaa" 58 → 7; 14 split songs merged (production: 7). Rule in
+  `services/listening.py` (play = ≥ min(30 s, half the song) real seconds; overlapping listens of one song by one
+  listener = one play), grouping in `services/song_identity.py`. Stats page (`analytics_service.summary`) uses the same
+  play rule.
+- `python manage.py admin_audit` (`ytmusic/management/commands/admin_audit.py`): independent SQL + Python recount of
+  the overview, Songs list, every song page, Listeners list, every listener page and every metric page, compared
+  with the API views; several time zones (default Asia/Kolkata, UTC, America/New_York, Pacific/Kiritimati);
+  read-only (own `mode=ro` connection + `PRAGMA query_only`; the staff user is an unsaved object). Production:
+  `cd backend && ./fly.sh ssh console -C "python manage.py admin_audit --quick"` (full run = every song page too).
+  Local copy 2026-12-02: 0 mismatches.
+Tests: backend `ytmusic/tests/test_admin.py`, `test_admin_panel.py`, `test_admin_counting.py` (play rule, overlaps,
+ids, IST day boundary, the audit itself); `frontend/test/admin.mjs` (ADMIN_USER / ADMIN_PASS / API env; 82/82 desktop +
+400px phone: every tile → a page whose rows + number match the API, a bar → that day, filtered pages, table sorting,
+Songs list = API sorted by plays; leaves an `e2e_admin_*` user).
 
 **Bug reports / suggestions (2026-12-02):** every logged-in listener: Profile → More → "Report a bug / Suggest
 something" (`#reportProfileRow`) and "My reports" (`#myReportsProfileRow`, dot = an answer not read yet). View kind

@@ -308,12 +308,23 @@ Lists answer `{results, page, size, total, pages}` (`page`, `size` ≤ 100). `tz
 | GET | `admin/users/<id>?tz` | `profile`, `totals` {plays, minutes, loggedMinutes, plays7d, minutes7d, likes, playlists, searches, following, followers, blends, saved, reports, sessions, avgSessionMin}, `lastPlayed` {song, at, seconds}, `firstPlayedAt`, `topSongs`, `topArtists`, `taste` {artists, genres}, `hours` [24], `chart` (minutes / day, 30 days), `devices` [{name, userAgent, since, lastUsed}], `platforms`, `modes`, `history` (page 1), `searches`, `likes`, `playlistsList` (with songs), `recentItems`, `saved`, `following`, `followers`, `blends`, `reports`. 404 `NOT_FOUND` |
 | GET | `admin/users/<id>/history\|searches\|likes?page=` | one list, newest first (history rows: at, endedAt, song, seconds (real), loggedSeconds, mode, platform) |
 | GET | `admin/activity?kind=play\|like\|playlist\|starter\|signup\|search\|report\|follow\|blend&user=<id>&page=` | merged feed newest first: {kind, at, user, username, text, detail, seconds?, videoId?, reportId?, otherUserId?}; `{results, page, hasMore}` (no deeper than 2,000 items) |
-| GET | `admin/songs?period=&q=&sort=plays\|minutes\|listeners\|recent&page=` | songs played in the period: plays, minutes (real), listeners, lastPlayed |
-| GET | `admin/songs/<videoId>?period=` | `song`, `totals` {plays, minutes, listeners, likes, inPlaylists}, `listeners` [{user, plays, minutes, seconds, lastPlayed}], `recent` (50 plays), `likedBy` |
-| GET | `admin/metric/<minutes\|plays\|listeners\|sessions\|active\|signups\|verified\|likes\|playlists\|searches>?period=` | the rows behind one number (e.g. minutes: per listener, most first) + `sum`, `note` (how it is counted) |
+| GET | `admin/songs?period=&q=&sort=plays\|minutes\|listeners\|recent\|skips\|title&dir=asc\|desc&page=` | one row per song GROUP (`videoId` = the group key, `ids` = every id it was played under): plays (play rule below), minutes (real), seconds, listeners (with a play), skips, lastPlayed; + `plays`, `minutes` of the whole list. Default: plays, then seconds, then key, high → low |
+| GET | `admin/songs/<any id of the song>?period=` | `song` (group brief + `ids`), `totals` {plays, minutes, listeners, events, skips, likes, inPlaylists}, `listeners` [{user, plays, minutes, seconds, skips, lastPlayed}], `ids` [{videoId, title, plays, events}], `chart` {hourly, series}, `log` (≤ 500 listens: at, user, seconds, loggedSeconds, play, counted = play / short / overlap, videoId, mode, platform), `recent` (= log[:50]), `likedBy`, `how` |
+| GET | `admin/metric/<key>?period=&tz=&filter=<name>.<value>` | what is behind one number (`services/admin_metrics.py`): `{key, period, title, note, unit, sum, filter {name, value, label}, totals [{key, label, value, metric?, period?, filter?}], chart {title, unit, hourly, series [{date, label, count}]}, tables [{id, title, columns [{key, label, type}], rows, total, sort, dir}]}`. Keys: minutes · plays · listeners · sessions (tables: listeners, songs, artists, play log) · modes · platforms · active · activeNow · signups · verified · likes · playlists · searches · reports · devices · genres. Filters: day (local YYYY-MM-DD), slot (`<weekday 0=Mon>-<hour>`), mode, platform, artist, user, query, device, genre. 404 for an unknown key |
 | GET | `admin/badge` | `{newReports}` (reports no admin opened yet) |
 | GET | `admin/reports?status=open\|in_progress\|fixed\|wont_fix\|active&kind=bug\|suggestion\|other&user=&q=&page=` | reports + `counts` {open, in_progress, fixed, wont_fix, new, total}; each {id, kind, title, status, statusLabel, reply, repliedAt, createdAt, imageCount, preview, user {id, username, email, avatar}, adminNew} |
 | GET · PATCH | `admin/reports/<id>` · `{status?, reply?}` | full report (body, context, images [{url, storage}], repliedBy); GET marks it seen; PATCH sets status / reply (400 bad status) |
+
+**Plays** (`services/listening.py`, 2026-12-02): before, every PlaybackEvent row was a play: 0-2 s skips, the same song
+in a 2nd tab, e2e test tabs; the top song of the local DB had 58 "plays" (7 real). Now a play = real seconds ≥ min(30 s,
+half the song) (30 s for unknown lengths, e.g. `local:` songs); listens of the same song GROUP by one listener that
+overlap in time are one listen (one play, seconds added); replays / repeat-one loops don't overlap, so each is a play.
+Song groups (`services/song_identity.py`): same normalised title (feat. / From / Official / Lyrics … dropped) + a shared
+artist + lengths within 10 s; key = the smallest plain YouTube id, else `it:`, else other (`yt:` prefix ignored).
+**Audit**: `python manage.py admin_audit [--tz Asia/Kolkata,UTC,…] [--periods …] [--quick] [--now ISO]` recomputes every
+admin number from the tables with code written apart from these services and compares it with the API views (called as
+an unsaved staff user); read-only (`mode=ro` SQLite connection + `PRAGMA query_only`, Postgres read-only session).
+Production: `./fly.sh ssh console -C "python manage.py admin_audit --quick"`. Exit 1 on any mismatch.
 
 **Minutes listened** (`services/listening.py`, fixed 2026-12-02): `SUM(listened_s)` counted far too much (local DB: 2,003 logged minutes, 748 real). Now per listener: each listen capped at the song length (and 3 h), the listen covers [startedAt, startedAt + seconds], overlapping parts of ONE listener's listens count once (two tabs / devices at once, duplicate sends). The app also sends better rows (real wall-clock seconds while playing, one `clientId` per listen, the file's length). Sessions = listens with < 30 min of silence between them.
 
@@ -326,7 +337,7 @@ Lists answer `{results, page, size, total, pages}` (`page`, `size` ≤ 100). `tz
 
 Screenshots go to **Cloudinary** (`common/media_store.py`, signed upload, folder `marrow/reports/<user id>/`, stored as the full-size `f_auto,q_auto` URL) when `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` are set; otherwise (tests, a server without the keys) or when Cloudinary fails they are stored in the DB as data URLs. On Fly the developer sets them once (never committed):
 `cd backend && ./fly.sh secrets set CLOUDINARY_CLOUD_NAME=yw5hugio CLOUDINARY_API_KEY=<key> CLOUDINARY_API_SECRET=<secret>`.
-Tests: `ytmusic/tests/test_reports.py`, `test_admin_panel.py`.
+Tests: `ytmusic/tests/test_reports.py`, `test_admin_panel.py`, `test_admin_counting.py`.
 | GET | `research/traces?limit=` · `research/traces?format=csv` | latest PERF traces + per stage/provider/result summary · CSV export |
 | GET / POST / DELETE | `accounts/youtube` (`{cookie}`) | sign-in status · sign in with your own music.youtube.com cookie · sign out (per Marrow user; pipeline only) |
 | POST | `import/spotify/parse` | Spotify data export → `{playlists: [{title, items: [{title, artist, album, spotifyUri}]}], skipped, truncated, files}` (see below) |
