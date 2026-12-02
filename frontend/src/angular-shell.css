@@ -23,6 +23,7 @@
 @import "./profile.css";
 /* Log in / Sign up screen (shell/auth-screen.component.ts) */
 @import "./auth.css";
+@import "./google-signin.css";
 /* Search page: recent searches, suggestions, results (browse/search-page.component.ts) */
 @import "./search-page.css";
 @import "./touch.css";

@@ -16,7 +16,7 @@ export class AccountService {
   /** The logged-in Marrow user, or null (guest / logged out). */
   readonly user = signal<MarrowUser | null>(null);
   /** Server settings: guests allowed? server fetching music? (null until the server answered). */
-  readonly config = signal<{ youtubePipeline: boolean; allowGuest: boolean } | null>(null);
+  readonly config = signal<{ youtubePipeline: boolean; allowGuest: boolean; googleSignIn?: boolean } | null>(null);
   /** Bumped on every login / logout, so pages reload their per-user data. */
   readonly changes = signal(0);
   /** Logged out / guest: the profile picture lives in this browser only (localStorage `marrowAvatarLS`). */
@@ -64,6 +64,15 @@ export class AccountService {
     const res = await this.api.signup(username.trim(), password, email?.trim());
     this.otpPending.set(res.user.email && !res.user.emailVerified ? res.user.email : null);
     this.done(res);
+  }
+
+  /** "Continue with Google" (core/google-signin.ts gets the ID token): signs in, or creates the account. Google
+   *  verified the email, so there is no code step; new accounts get the starter playlists right away. */
+  async loginWithGoogle(idToken: string): Promise<{ created: boolean; starterPlaylists: { id: number; title: string }[] }> {
+    const res = await this.api.google(idToken);
+    this.otpPending.set(null);
+    this.done(res);
+    return { created: res.created, starterPlaylists: res.starterPlaylists || [] };
   }
 
   /** Leave the code step (verified, or "Skip for now": the app opens unverified). */

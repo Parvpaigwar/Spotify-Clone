@@ -31,6 +31,7 @@ import { PlaybackHealthComponent } from './playback-health.component';
 import { BlendPageComponent } from './blend/blend-page.component';
 import { BlendEntryService } from './blend/blend-entry.service';
 import { ShareService } from './share/share.service';
+import { GoogleButtonComponent } from '../ui/google-button.component';
 
 interface PageData {
   header?: YtHeader;
@@ -49,7 +50,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {

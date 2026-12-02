@@ -195,6 +195,11 @@ CLOUDINARY_API_SECRET = os.getenv("CLOUDINARY_API_SECRET", "")
 if len(sys.argv) > 1 and sys.argv[1] == "test":  # tests never upload for real (they mock media_store's HTTP calls)
     CLOUDINARY_CLOUD_NAME = CLOUDINARY_API_KEY = CLOUDINARY_API_SECRET = ""
 
+# "Continue with Google" (services/google_auth.py): the OAuth client ids whose Google ID tokens we accept (the `aud`
+# claim), comma-separated: the Web client id (website + the Android app, which asks for a token FOR the web client)
+# and, harmless extra, the Android client id. Empty -> POST auth/google answers 503 GOOGLE_DISABLED.
+GOOGLE_CLIENT_IDS = env_list("GOOGLE_CLIENT_IDS")
+
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "marrow"}}
 
 # Feature flags (≈ SimpMusic's Full/FOSS build variants): a disabled provider is skipped in every chain.

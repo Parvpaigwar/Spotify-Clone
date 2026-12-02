@@ -69,3 +69,18 @@ class Follow(models.Model):
 
     def __str__(self):
         return f"{self.follower} -> {self.following}"
+
+
+class GoogleAccount(models.Model):
+    """"Continue with Google" (services/google_auth.py): the Google account (`sub`, Google's stable user id) linked
+    to a Marrow user. One Google account per Marrow user and vice versa. `email` = the Google email at the last
+    sign-in (for the record; the Marrow account's own email is never changed by it)."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="google_account")
+    sub = models.CharField(max_length=255, unique=True)
+    email = models.EmailField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_login_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.user} <google {self.sub}>"

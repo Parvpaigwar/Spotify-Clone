@@ -107,6 +107,25 @@ Sign up (split skeleton art + form card; stacked on phones). `AccountService.loc
 production builds = website + app; in local dev only when the server refuses guests) and no token. PlaySongService
 refuses autoplay while locked; logging out stops playback and shows the screen again.
 
+**Continue with Google (2026-12-02, because verification emails land in spam):** a "Continue with Google" button on
+the Log in / Sign up screen (under the form, "or" line) and on the Profile page's sign-up form
+(`ui/google-button.component.ts`, `core/google-signin.ts`, `src/google-signin.css`). Website = Google Identity
+Services loaded on demand, Google's OFFICIAL button (filled_black pill; GIS only gives ID tokens through its own
+button / One Tap), a look-alike placeholder until it loads. Android app = local Capacitor plugin `MarrowGoogle`
+(`android/.../marrow/auth/MarrowGooglePlugin.java`, Credential Manager `GetSignInWithGoogleOption`, deps
+androidx.credentials 1.5.0 + googleid 1.1.1 in `app/build.gradle`) asking for a token for the WEB client id; no
+button on iOS or on old APKs without the plugin. Server `POST auth/google {idToken}` (`services/google_auth.py`,
+model `accounts.GoogleAccount` = Google `sub` ↔ user, migration `accounts/0004_google_account`): verifies with PyJWT +
+Google's JWKS (aud ∈ `GOOGLE_CLIENT_IDS`, iss, exp, email_verified), finds the user by sub → by email (an UNVERIFIED
+account with that email gets its password made unusable + tokens revoked) → else creates one (unique username, no
+password, Google picture as avatar); always email-verified + starter playlists once, no OTP step. 503
+`GOOGLE_DISABLED` without `GOOGLE_CLIENT_IDS`; `/config` has `googleSignIn`. Client id: `MARROW_GOOGLE_CLIENT_ID`
+(`scripts/env.mjs` → `environment.googleClientId`; GitHub Actions **variable** of that name for
+`android-release.yml` / `web-bundle.yml`; `.env` for `deploy-web.sh`). Google Cloud setup steps (consent screen, Web +
+Android clients, release SHA-1 from the CI log, `fly secrets set GOOGLE_CLIENT_IDS=…`): `backend/README.md`
+"Continue with Google". Tests: `ytmusic/tests/test_google_auth.py` (15). Not testable here: the real Google popup
+(needs the real client id) and the Android plugin (no SDK; CI compiles it).
+
 **Admins (user decision):** Django `is_staff` → `isAdmin` in the user JSON. Only admins see the Web | App switch on
 the live site (`core/mode.ts` `setAdmin`, localStorage `marrowAdminLS`; a change reloads the page; logout drops the
 admin's mode override). Admin account: parvpaigwar@gmail.com (username `parv`), app admin (is_staff, not superuser).

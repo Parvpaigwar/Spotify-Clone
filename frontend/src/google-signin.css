@@ -1,0 +1,37 @@
+/* "Continue with Google" (ui/google-button.component.ts). Google's own button on the website (GIS, filled_black
+   pill); on Android our button in Google's dark brand colours (fill #131314, stroke #8E918F, text #E3E3E3, the
+   standard 4-colour G, "Continue with Google"). Marrow's look only AROUND it: the "or" bone line, errors. */
+.gsi { display: block; margin: 18px 0 0; }
+.gsi.is-hidden { display: none; }
+.gsi-or {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
+  color: #8f84a3; font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+}
+.gsi-or::before, .gsi-or::after {
+  content: ""; flex: 1; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(233, 222, 255, .22), transparent);
+}
+.gsi-slot { display: flex; justify-content: center; min-height: 0; color-scheme: normal; }
+.gsi-slot:empty { display: none; }
+.gsi-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; max-width: 400px; height: 44px; margin: 0 auto; padding: 0 16px;
+  border: 1px solid #8e918f; border-radius: 999px; background: #131314; color: #e3e3e3;
+  font: 500 14px/20px Roboto, "Google Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  letter-spacing: .25px; cursor: pointer; transition: background-color .15s, border-color .15s;
+}
+.gsi-btn:hover:not(:disabled) { background: #1f1f20; border-color: #a5a8a6; }
+.gsi-btn:focus-visible { outline: 2px solid #c8b6ff; outline-offset: 2px; }
+.gsi-btn:disabled { opacity: .7; cursor: default; }
+.gsi-logo { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; }
+.gsi-busy { margin: 10px 0 0; text-align: center; color: #a99dbd; font-size: 13px; }
+.gsi-error {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 10px;
+  background: rgba(255, 90, 120, .1); border: 1px solid rgba(255, 90, 120, .25); color: #ffb3c1; font-size: 13px;
+}
+.gsi-hint { margin: 8px 0 0; text-align: center; color: #8f84a3; font-size: 12px; }
+
+/* Profile page sign-up form (local dev / logged out): left-aligned, as wide as the form */
+.gsi--page { max-width: 400px; margin: 4px 0 10px; }
+.gsi--page .gsi-slot { justify-content: flex-start; }
+.gsi--page .gsi-or { margin-bottom: 10px; }

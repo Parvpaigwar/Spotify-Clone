@@ -184,6 +184,7 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
 | POST | `auth/verify/resend` | — (token) | 200 `{sent: true, retryAfter: 60}` | 400 `NO_EMAIL`, 409 `ALREADY_VERIFIED`, 429 `RATE_LIMITED` (1 email/minute/user, cache), 502 `EMAIL_FAILED`, 401 |
 | POST | `auth/verify` | `{token}` (no login needed) | 200 `{user, starterPlaylists: [{id, title}]}` (empty when already given) | 400 `INVALID_TOKEN` (tampered / other purpose / older email) / `TOKEN_EXPIRED` |
 | POST | `auth/verify-code` | `{code}` (token; spaces ignored) | same as `auth/verify` | 400 `CODE_INVALID` (+ `attemptsLeft`) / `CODE_EXPIRED` / `NO_CODE` / `NO_EMAIL`, 429 `TOO_MANY_ATTEMPTS` (5 wrong tries kill the code; + `attemptsLeft: 0`), 409 `ALREADY_VERIFIED`, 401 |
+| POST | `auth/google` | `{idToken}`: a Google ID token (website: Google Identity Services; Android app: Credential Manager) | 200 (existing account) / 201 (new) `{token, user, created, starterPlaylists}` | 503 `GOOGLE_DISABLED` (no `GOOGLE_CLIENT_IDS`), 400 `BAD_REQUEST` / `GOOGLE_EMAIL_UNVERIFIED`, 401 `GOOGLE_TOKEN_INVALID` / `GOOGLE_TOKEN_EXPIRED`, 409 `GOOGLE_ACCOUNT_CONFLICT` (the email's account is linked to another Google account) / `GOOGLE_RETRY`, 403 `ACCOUNT_DISABLED`, 502 `GOOGLE_UNREACHABLE` (Google's keys) |
 
 `user` = `{id, username, email, emailVerified}` (`email` is `""` for the no-email placeholder).
 
@@ -206,6 +207,56 @@ is always 401 `INVALID_TOKEN` (also in guest mode).
   On Fly set `FRONTEND_URL` (the website URL) and SMTP: `EMAIL_HOST`, `EMAIL_PORT` (587), `EMAIL_HOST_USER`,
   `EMAIL_HOST_PASSWORD` (a `fly secrets set`, never in fly.toml), `EMAIL_USE_TLS` (true), `DEFAULT_FROM_EMAIL`.
   `EMAIL_BACKEND` overrides the choice.
+
+### Continue with Google (`services/google_auth.py`, `accounts.GoogleAccount`)
+Why: verification emails land in spam. Google already verified a Google account's email, so a Google sign-in skips
+the code and gets the starter playlists at once (`email_verification.mark_verified`, the same effects as the code).
+- Verify (PyJWT + Google's JWKS `https://www.googleapis.com/oauth2/v3/certs`, cached 1 h; no extra library): RS256
+  signature, `aud` ∈ `GOOGLE_CLIENT_IDS`, `iss` = `accounts.google.com` / `https://accounts.google.com`, `exp`/`iat`
+  (60 s leeway), `sub`, `email_verified` true.
+- Account: (1) the one linked to the Google `sub`; (2) else the account with the same email: linked. If that account
+  had NOT verified its email, its password is made unusable and its tokens revoked (whoever made it never proved the
+  address; otherwise someone could sign up with another person's email and share their account later); a verified
+  account keeps its password; (3) else a new account: username from the Google first name / name / email (ASCII,
+  `A-Za-z0-9._-`, reserved names skipped, made unique with 2, 3…), unusable password (log in with Google), avatar =
+  the Google picture URL, display name = the Google name. The Marrow email is never changed by a later Google login.
+- `GET config` → `googleSignIn: true|false` (the frontend hides its button when false).
+- Tests: `ytmusic/tests/test_google_auth.py` (mocked verifier + real RS256 tokens signed with a throwaway key).
+
+**Setup (done by hand once, free) in Google Cloud Console** (https://console.cloud.google.com):
+1. Create a project (top bar → project picker → New project → name "Marrow").
+2. Google Auth Platform (APIs & Services → OAuth consent screen) → Get started: app name **Marrow**, support email =
+   your Gmail, Audience **External**, contact email, agree → Create. Branding: add the logo, home page
+   `https://marrow.fly.dev`, privacy policy / terms links if you have them, authorised domain `fly.dev`
+   (or your own domain). Data access: the default scopes `openid`, `email`, `profile` are enough (non-sensitive, so
+   no Google review is needed). Audience → **Publish app** (In production); while it is "Testing", only the test
+   users you list can sign in.
+3. Clients → Create client → **Web application**, name "Marrow web". Authorised JavaScript origins:
+   `https://marrow.fly.dev` and `http://localhost:4280` (and `http://localhost` for other dev ports; add your own
+   domain if the site moves). No redirect URIs needed (popup / ID token flow). Copy the client id
+   (`…apps.googleusercontent.com`); there is no secret to keep for this flow.
+4. Clients → Create client → **Android**, name "Marrow Android": package name `com.parvpaigwar.marrow`, SHA-1 of the
+   RELEASE signing key. Get it (the SHA-1 is not secret) from either
+   - the GitHub Actions log of `android-release.yml`, step "Name and check it" (`apksigner verify --print-certs`
+     prints `Signer #1 certificate SHA-1 digest: …`; write it as `AA:BB:…` in the console), or
+   - the keystore: `keytool -list -v -keystore marrow-release.p12 -storetype pkcs12 -alias marrow` (or
+     `apksigner verify --print-certs marrow.apk` on a downloaded release APK).
+   For local Android Studio debug builds create a second Android client with the debug key's SHA-1
+   (`keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`).
+   Nothing from the Android client goes into the app: the app asks for a token for the WEB client id, Google checks
+   package + SHA-1 behind the scenes. (Wrong / missing SHA-1 → the app says Google sign-in isn't set up.)
+5. Server: `cd backend && ./fly.sh secrets set GOOGLE_CLIENT_IDS=<web client id>,<android client id>` (the web id is
+   the one that matters; the server redeploys itself). Locally: `GOOGLE_CLIENT_IDS=<web id>` in `backend/.env`.
+6. Builds (the web client id is public, it ends up in the page):
+   - GitHub → repo Settings → Secrets and variables → Actions → **Variables** → `MARROW_GOOGLE_CLIENT_ID` = the web
+     client id (read by `android-release.yml` and `web-bundle.yml`; the next APK / OTA bundle shows the button).
+   - Website: `MARROW_GOOGLE_CLIENT_ID=<web id>` in `frontend/.env` (or the repo's `.env`, or the environment), then
+     `cd frontend && ./scripts/deploy-web.sh`. Local dev: the same `.env` line, then restart `npm start`.
+   No CSP is set by `frontend/deploy-web/Caddyfile`; if one is added later it must allow `https://accounts.google.com`
+   (script-src, frame-src, connect-src, style-src for `/gsi/style`) and `https://*.googleusercontent.com` (img-src,
+   the profile pictures).
+7. The Android button needs a new APK (native plugin `MarrowGoogle`); older APKs running a newer OTA bundle simply
+   don't show it.
 
 Per user: likes (`ytmusic.LikedSong`), local playlists, playback events + analytics, search history, the YouTube cookie
 (`ProviderAccount`). Shared by everyone: the song/album catalog cache, lyrics cache and "wrong lyrics" list,
