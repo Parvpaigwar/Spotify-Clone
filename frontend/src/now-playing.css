@@ -1797,6 +1797,18 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   }
   .App__now-panel.is-expanded .App__song-menu button { min-height: 50px; font-size: 15px; }
   @keyframes marrow-menu-up { from { transform: translateY(100%); } }
+  /* drag it down / tap the dimmed page to close it (ui/sheet-drag.ts); the page behind never scrolls */
+  .App__now-panel.is-expanded .App__song-menu { overscroll-behavior: contain; will-change: transform; }
+  .App__now-panel.is-expanded .App__song-menu-grip { display: block; margin: 0 auto 8px; touch-action: none; }
+  .App__now-panel.is-expanded .App__song-menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 79;
+    background: rgba(5, 2, 9, 0.6);
+    touch-action: none;
+    animation: cp-fade 0.18s ease-out;
+  }
 
   /* the player block */
   .App__now-panel.is-expanded .App__np-player {
@@ -2316,4 +2328,11 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   .App__now-panel.is-swiping { user-select: none; -webkit-user-select: none; }
   .App__now-panel.is-swiping .App__now-stage,
   .App__now-panel.is-swiping .App__np-title { will-change: transform, opacity; }
+}
+
+/* the ⋮ menu's backdrop exists only as the phone song page's bottom sheet (rule in the phone block above) */
+.App__song-menu-backdrop { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .App__now-panel.is-expanded .App__song-menu,
+  .App__now-panel.is-expanded .App__song-menu-backdrop { animation: none; }
 }

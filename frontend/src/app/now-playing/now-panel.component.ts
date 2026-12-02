@@ -1,4 +1,5 @@
-import { Component, DestroyRef, ElementRef, Injector, NgZone, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, NgZone, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { attachSheetDrag } from '../ui/sheet-drag';
 import { UiStateService } from '../core/ui-state.service';
 import { PreferencesService } from '../core/preferences.service';
 import { PlayerService } from '../playback/player.service';
@@ -141,7 +142,9 @@ import { installSongSwipe } from './song-swipe';
     <div class="App__song-menu-wrap">
       <button type="button" class="App__song-action App__song-dots" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-label="More options" title="More options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
       @if (menuOpen()) {
-        <div class="App__song-menu" role="menu">
+        <div #songMenuBackdrop class="App__song-menu-backdrop" aria-hidden="true" (click)="menuOpen.set(false)"></div>
+        <div #songMenu class="App__song-menu" role="menu">
+          <span class="cp-grip App__song-menu-grip" aria-hidden="true"></span>
           <button type="button" role="menuitem" (click)="menuPlayNext()"><i class="fa-solid fa-list" aria-hidden="true"></i> Play next</button>
           @if (meta().artist?.view) {<button type="button" role="menuitem" (click)="openPage(meta().artist.view)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to artist</button>}
           @if (meta().albumView) {<button type="button" role="menuitem" (click)="openPage(meta().albumView)"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Go to album</button>}
@@ -385,8 +388,24 @@ export class NowPanelComponent {
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly songMenu = viewChild<ElementRef<HTMLElement>>('songMenu');
+  private readonly songMenuBackdrop = viewChild<ElementRef<HTMLElement>>('songMenuBackdrop');
 
   constructor() {
+    // Phone song page: the ⋮ menu is a bottom sheet → drag it down / tap the backdrop to close (ui/sheet-drag.ts)
+    effect((onCleanup) => {
+      const sheet = this.songMenu()?.nativeElement;
+      if (!sheet) return;
+      onCleanup(
+        attachSheetDrag(this.zone, {
+          sheet,
+          backdrop: this.songMenuBackdrop()?.nativeElement,
+          handle: '.App__song-menu-grip',
+          close: () => this.menuOpen.set(false),
+          enabled: () => window.matchMedia('(max-width: 768px)').matches && this.ui.panelExpanded(),
+        }),
+      );
+    });
     afterNextRender(() => {
       this.lyrics.attach(this.q('#lyricsBody'), this.q('#lyricsPuller'));
       this.player.onTimeUpdate(({ duration }) => this.playerDuration.set(Math.round(duration || 0)));

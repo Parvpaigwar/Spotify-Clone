@@ -25,6 +25,7 @@ const SKIP = [
   '.App__queue-grip',
   '.App__viz',
   '.App__song-menu',
+  '.App__song-menu-backdrop',
   '.App__now-menu',
 ].join(',');
 // What moves with the finger: the cover (or video) and the title row under it

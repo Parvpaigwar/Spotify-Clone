@@ -249,6 +249,22 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   resolved on `:root`, where `--mood-accent` is not set; still true for other `.ytm-pill--primary` buttons). No
   description field (the backend has none). Test: `test/create-playlist.mjs` (desktop 32/32, `MOBILE=1` 34/34),
   screenshots `test/out/create-playlist/` (before-* / after-*).
+- **Phone bottom sheets: drag to dismiss (2026-12-02, Android 1.1.0-rc1 bug: "Save to playlist" on the song page
+  could not be closed; a swipe scrolled the song page behind it; only Android back worked).** Root cause: the grip
+  was only a picture (no gesture code), the backdrop had no handler of its own, and touches on the sheet were not
+  contained, so the vertical swipe chained to the page's scroller (`#youtubeBox`). Fix = ONE helper
+  `ui/sheet-drag.ts` (`attachSheetDrag(zone, {sheet, backdrop, handle, close, enabled})`, attached by an effect on
+  a `viewChild`) used by the Save-to-playlist sheet, the New playlist sheet and the phone song page's ⋮ menu (now
+  with a grip + backdrop). Document-level touch listeners (non-passive touchmove, outside Angular): the first move
+  decides: grip / header → drag; finger down with every scroller under it at its top → drag; a scroller inside
+  the sheet that can scroll that way → native scroll (`overscroll-behavior: contain`); anything else and the
+  backdrop → preventDefault, so nothing behind ever scrolls (its scroll position is never touched). Drag = transform
+  in rAF + backdrop fade; release past 30% of the height or a fling > 0.5 px/ms (event timestamps) → slides out,
+  then the component's normal close() (same path as ✕ / Escape / backdrop / Back → the NavStack entry is dropped);
+  else springs back. Reduced motion: no slide. Phones: the Save list scrolls under a fixed grip + title. Test:
+  `test/sheets.mjs` (real touches via Input.dispatchTouchEvent with their own timestamps, 390px, App mode; 64/64).
+  The page-behind bleed itself did not reproduce in desktop headless Chrome (Android-only chaining); the test checks
+  the guarantee instead (the page's scrollTop never changes).
 - Profile pictures (2026-11-29): `accounts.User.avatar` (migration 0003), `POST auth/avatar {avatar|null}` validated
   by the same `clean_image` (guest → 403 LOGIN_REQUIRED); `avatar` in every user JSON. Frontend: `ui/avatar.component.ts`
   (`span.App__figure[app-avatar]`: picture or the initial; top bar `.App__user`, which opens the Profile page),

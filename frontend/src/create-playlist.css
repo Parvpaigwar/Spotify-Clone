@@ -319,6 +319,24 @@
   .ytm-picker .App__settings-row { padding: 8px 6px; font-size: 15px; }
   .ytm-picker .ytm-picker-cover { width: 48px; height: 48px; }
 }
+/* phones: drag to dismiss (ui/sheet-drag.ts). The sheets' own scrolling never chains to the page behind; the grip /
+   header never start a browser scroll (the drag owns them); the backdrops never scroll anything. */
+@media (max-width: 768px) {
+  .cp-sheet,
+  .ytm-picker { overscroll-behavior: contain; will-change: transform; }
+  /* Save to playlist: the grip + title stay put, only the list scrolls */
+  .ytm-picker { display: flex; flex-direction: column; overflow: hidden; }
+  .ytm-picker ul { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .cp-grip,
+  .cp-head,
+  .ytm-picker-head,
+  .cp-backdrop,
+  .ytm-picker-backdrop { touch-action: none; }
+  /* a bigger invisible target around the 40×4 grip */
+  .cp-grip,
+  .ytm-picker .cp-grip { position: relative; }
+  .cp-grip::before { content: ''; position: absolute; inset: -12px -40px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .cp-sheet, .cp-backdrop, .ytm-picker, .ytm-picker-backdrop { animation: none; }
 }

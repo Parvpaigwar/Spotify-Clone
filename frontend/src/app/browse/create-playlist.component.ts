@@ -1,4 +1,5 @@
-import { Component, ElementRef, NgZone, OnDestroy, effect, inject, signal, untracked } from '@angular/core';
+import { Component, ElementRef, NgZone, OnDestroy, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { attachSheetDrag } from '../ui/sheet-drag';
 import { NavStackService } from '../core/nav-stack.service';
 import { BlendEntryService } from './blend/blend-entry.service';
 import { CoverChooseComponent } from './cover-picker.component';
@@ -7,15 +8,16 @@ import { CreatePlaylistService } from './create-playlist.service';
 // The ONE "New playlist" sheet for every entry point (CreatePlaylistService.open): phones = a bottom sheet that
 // rides above the keyboard (visualViewport → --cp-kb), desktop = a centred dialog. Cover (optional, the shared cover
 // picker; none → a random skull) + name (autofocus, Enter = Create), Cancel / ✕ / Escape / backdrop / Back close it
-// (NavStack overlay 'dialog'). Styles: src/create-playlist.css (Marrow's purple dialog look, the vibe's accent).
+// (NavStack overlay 'dialog'); on phones also a drag down on the grip / header / the sheet at its top
+// (ui/sheet-drag.ts; the page behind never scrolls). Styles: src/create-playlist.css (Marrow's purple dialog look, the vibe's accent).
 @Component({
   selector: 'div[app-create-playlist]',
   imports: [CoverChooseComponent],
   host: { '(document:keydown.escape)': 'escape()' },
   template: `@if (svc.request(); as r) {
     <div class="cp-root" [class.is-save]="r.from === 'save'">
-      <div class="cp-backdrop" (click)="close()"></div>
-      <form class="cp-sheet" role="dialog" aria-modal="true" aria-labelledby="cpTitle" (submit)="$event.preventDefault(); submit()" (keydown.escape)="$event.stopPropagation(); close()">
+      <div #backdrop class="cp-backdrop" (click)="close()"></div>
+      <form #sheet class="cp-sheet" role="dialog" aria-modal="true" aria-labelledby="cpTitle" (submit)="$event.preventDefault(); submit()" (keydown.escape)="$event.stopPropagation(); close()">
         <span class="cp-grip" aria-hidden="true"></span>
         <header class="cp-head">
           <div>
@@ -54,10 +56,17 @@ export class CreatePlaylistComponent implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly zone = inject(NgZone);
   private kbOff: (() => void) | null = null;
+  private readonly sheet = viewChild<ElementRef<HTMLElement>>('sheet');
+  private readonly backdrop = viewChild<ElementRef<HTMLElement>>('backdrop');
 
   constructor() {
     // Back (browser / Android / swipe) closes it; the cover picker above it has its own entry
     inject(NavStackService).overlay('dialog', () => !!this.svc.request(), () => this.svc.close());
+    effect((onCleanup) => {
+      const sheet = this.sheet()?.nativeElement;
+      if (!sheet) return;
+      onCleanup(attachSheetDrag(this.zone, { sheet, backdrop: this.backdrop()?.nativeElement, handle: '.cp-grip, .cp-head', close: () => this.close() }));
+    });
     effect(() => {
       const open = !!this.svc.request();
       untracked(() => {
