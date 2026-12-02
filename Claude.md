@@ -894,3 +894,45 @@ bump target the new APK only.
   slide. The sheet is `touch-action: pan-y` (vertical scroll stays the browser's; direction locked after 10px).
   Ignored when the touch starts on a slider / input / `.App__seek` / queue grip / visualizer / menus / anything that
   scrolls sideways. The click after a swipe is swallowed. Test: `test/np-gestures.mjs` (App mode, 390px touch, 24 checks).
+
+## Jam: listen together in real time (2026-12-02, Spotify Jam / Group Session)
+Backend `services/jam_service.py` + `api/views/jam.py` (`ytmusic.Jam`, `JamMember`, migration `0012_jam_sessions`;
+endpoint table, transport choice and research notes in `backend/README.md` "Jam"). Frontend `frontend/src/app/jam/`
+(`jam.service.ts` = everything that syncs, `jam-page.component.ts` = view kind `'jam'` (id = token),
+`jam-banner.component.ts` = pill above the player bar while in a Jam, rendered once in `app.html`).
+- **Model = one shared timeline, never audio**: `{song record, positionMs at positionAt (server epoch ms), playing}` +
+  Jam queue + `version`. Each member's device plays the song itself through `PlaySongService.playSong` (app = the
+  on-device link, web = the video player) and steers its own player onto `positionMs + (serverNow − positionAt)`.
+- **Clock**: NTP-style pings to `GET jams/time` (5 at join, again every minute; smallest round trip wins).
+- **Transport = long-polling** `GET jams/<token>?since=<version>&wait=25` (Fly = one gunicorn gthread WSGI process +
+  SQLite: no Channels / Redis needed; in-process Condition wakes waiters at once, a 1 s DB re-check covers other
+  processes; ≤ 20 waiting polls, gunicorn threads 8 → 32 in `start.sh`, `fly.toml` concurrency = requests 150 / 200).
+- **Drift correction** every 250 ms outside Angular: < 40 ms nothing; ≤ 0.6 s → `PlayerService.setRate` (0.92–1.08,
+  pitch kept); more → seek (+80 ms lead, 1.5 s cooldown). Web mode's video player only seeks (> 0.8 s).
+- **Sharing local actions** (host, or everyone when the host flips "Let everyone control"): a new song from any route
+  (`ui.nowSong` effect), play / pause (`PlayerService.onPlayStateChange`), seeks (new `PlayerService.onSeek`, emitted
+  by `seek` / `seekTo`; the Jam's own seeks are not shared). Changes go out ONE request at a time, merged while one is
+  on its way (else quick seeks could land out of order). The publisher re-anchors the timeline when its song really
+  starts (link lookup delay). Others: Next / Previous refused by `NavigationService.setJamGate` (toast "<host> is at
+  the controls"); their pause / seek / own song pick is pulled back onto the Jam.
+- **Song end**: the driver (host, or the first active member when the host is away and everyone controls) takes the
+  Jam queue's first song, else its own autoplay picks and shares one; others wait (gate 'ended'). Repeat one on the
+  driver = timeline back to 0. "Play next" (`LibraryActionsService.playNext`) adds to the Jam queue while in a Jam.
+- **Ids by mode**: the record (`toJamSong`: id, name, singer, image, song, videoId, duration, artists…) is saved and
+  played with playSong, which already handles foreign ids (app matches `itunes:` cards to the catalog, web plays a
+  `yt:` record's video id); a library copy of the Jam's song counts as the same song. Mixed-mode Jams play the same
+  song but a music video's intro can offset it, so the page says "Listening in the same mode keeps it tightest".
+- Rules: login required (guest 403), ≤ 10 listeners, one Jam per account (starting / joining leaves the old one),
+  host leaving hands over to the longest-standing member, End = closed for everyone (404 `JAM_ENDED` → toast),
+  stale Jams (nobody seen for a day) deleted when a new one starts. Reload: `GET jams` finds the Jam again.
+- Entry points: Now Playing ⋯ menu "Start a Jam" (`.App__song-menu-jam`, side panel + song page + phone), Profile →
+  More → "Start a Jam" (`#jamProfileRow`), invite link `/listen/jam/<token>` (dev: `<origin>/jam/<token>`;
+  `JamService.startLinks`, opens after the login gate). Toast kinds `jam*` in `ui/toast.service.ts`.
+- Not handled yet: SponsorBlock skips on a follower look like a seek and get pulled back; a host who is away and
+  didn't allow everyone to control leaves the Jam stuck at a song's end; native-app (CapacitorHttp) long polls and
+  screen-off following are untested without a phone.
+- Tests: backend `ytmusic/tests/test_jam.py` (14, incl. a threaded long-poll wake-up); e2e `frontend/test/jam.mjs`
+  (two Chromes, two throwaway `e2e_jam_*` accounts, App mode: start from ⋯, invite link, join, follow play / pause /
+  seek / song change / Jam queue, control rules, phone page, End; measured drift 10–120 ms, pause reaches the other
+  browser in ~110 ms). Run on a COPY of the DB (Django `SQLITE_PATH=<copy> runserver 8012`, dev server
+  `MARROW_API_URL=http://localhost:8012/api/v1 npx ng serve --port 4298 --live-reload false --hmr false`).

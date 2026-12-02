@@ -1,6 +1,7 @@
 // Actions on songs used by the new pages: play a list, like / unlike (Liked Songs + the server copy for stats),
 // Play next, and the "Save to playlist" picker (local playlists live on the Django backend).
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, Injector, inject, signal } from '@angular/core';
+import { JamService } from '../jam/jam.service';
 import { SongData, SongId } from '../core/models';
 import { PlayQueueService } from '../core/play-queue.service';
 import { StorageService } from '../core/storage.service';
@@ -19,6 +20,7 @@ export interface PickerState {
 @Injectable({ providedIn: 'root' })
 export class LibraryActionsService {
   private readonly api = inject(YtMusicApi);
+  private readonly injector = inject(Injector);
   private readonly storage = inject(StorageService);
   private readonly queue = inject(PlayQueueService);
   private readonly taste = inject(TasteService);
@@ -105,6 +107,7 @@ export class LibraryActionsService {
   }
 
   playNext(song: SongData): void {
+    if (this.injector.get(JamService).offerToQueue(song)) return; // in a Jam: into the Jam's queue for everyone
     this.storage.saveSong(song);
     this.queue.playNext(song.id);
     this.toast.showToast('playNext', song.name);

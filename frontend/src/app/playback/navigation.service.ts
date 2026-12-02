@@ -27,6 +27,10 @@ export class NavigationService {
   private readonly session = inject(SessionHistoryService); // created at startup: applies the saved shuffle / repeat
 
   private initialized = false;
+  /** Jam (jam/jam.service.ts): Next / Previous / a song's end while listening together. true = the Jam handled it
+   *  (it follows the shared song, or takes the Jam queue), so nothing happens locally. */
+  private jamGate: ((action: 'next' | 'previous' | 'ended') => boolean) | null = null;
+  setJamGate = (gate: ((action: 'next' | 'previous' | 'ended') => boolean) | null) => (this.jamGate = gate);
 
   // Next song:
   //  1. "Play next" songs, then the active playlist queue (e.g. Liked Songs) — PlayQueueService
@@ -57,6 +61,7 @@ export class NavigationService {
   // one in this session (SessionHistoryService: real play order, so pressing it again keeps going back instead of
   // bouncing between two songs).
   backwardButton = () => {
+    if (this.jamGate?.('previous')) return;
     const { time } = this.player.getPlaybackTime();
     if (time > 3) {
       this.player.seekTo(0);
@@ -97,6 +102,7 @@ export class NavigationService {
 
   // Next (player bar + phone notification / headphone buttons)
   nextFromUser = () => {
+    if (this.jamGate?.('next')) return;
     // Skipped within the first 20 seconds: not their thing
     const { time, playing } = this.player.getPlaybackTime();
     if (playing && time < 20) {
@@ -126,6 +132,7 @@ export class NavigationService {
     // (also after a song that failed to load — PlayerService stops after 3 broken songs in a row)
     // Repeat one: the same song again (not after a load error: that one skips as usual).
     this.player.onEnded((info) => {
+      if (this.jamGate?.('ended')) return;
       if (!info?.error) this.taste.recordTaste(this.currentSong(), 'finish'); // listened to the end
       if (!info?.error && this.ui.repeat() === 'one') return this.player.replay();
       this.forwardButton();

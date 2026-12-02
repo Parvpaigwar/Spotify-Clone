@@ -31,6 +31,8 @@ import { PlaybackHealthComponent } from './playback-health.component';
 import { AppIconPickerComponent } from './app-icon-picker.component';
 import { BlendPageComponent } from './blend/blend-page.component';
 import { BlendEntryService } from './blend/blend-entry.service';
+import { JamPageComponent } from '../jam/jam-page.component';
+import { JamService } from '../jam/jam.service';
 import { ShareService } from './share/share.service';
 import { GoogleButtonComponent } from '../ui/google-button.component';
 
@@ -51,7 +53,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, BlendPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, BlendPageComponent, JamPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -67,6 +69,7 @@ export class YtmViewComponent {
   protected readonly importer = inject(ImportService);
   protected readonly lib = inject(LibraryItemsService);
   protected readonly blendEntry = inject(BlendEntryService);
+  protected readonly jam = inject(JamService);
   private readonly share = inject(ShareService);
 
   // Mode (core/mode.ts): the switch is a development tool
@@ -151,6 +154,7 @@ export class YtmViewComponent {
         case 'shared-playlist':
         case 'blend':
         case 'blend-invite':
+        case 'jam':
           // the playlist page (playlist-page/) and the Blend page (blend/) load their own songs
           this.data.set({});
           break;

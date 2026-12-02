@@ -310,3 +310,39 @@ class BlendMember(models.Model):
     class Meta:
         ordering = ["joined_at", "id"]
         constraints = [models.UniqueConstraint(fields=["blend", "user"], name="unique_blend_member")]
+
+
+class Jam(models.Model):
+    """"Jam" = listen together in real time (services/jam_service.py; Spotify Jam / Group Session's idea).
+    The shared playback state is ONE timeline: `song` (the playable song record; every member's device plays it
+    itself, through its own pipeline), `position_ms` at the server time `position_at` (epoch ms) and `playing`.
+    While playing, the position now = position_ms + (server now - position_at). `version` grows on every change
+    (clients long-poll on it). `queue` = songs added for the Jam (song records), taken in order when a song ends."""
+
+    MAX_MEMBERS = 10
+
+    token = models.CharField(max_length=32, unique=True)
+    host = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_jams_hosted")
+    everyone_controls = models.BooleanField(default=False)
+    song = models.JSONField(null=True, blank=True)
+    position_ms = models.BigIntegerField(default=0)
+    position_at = models.BigIntegerField(default=0)
+    playing = models.BooleanField(default=False)
+    queue = models.JSONField(default=list, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class JamMember(models.Model):
+    """One Jam per user at a time (starting / joining another leaves the old one). `last_seen` = when the member's
+    device last asked for the state (every ≤ 25 s while long-polling): members not seen for a while show as away."""
+
+    jam = models.ForeignKey(Jam, on_delete=models.CASCADE, related_name="members")
+    user = models.OneToOneField(USER, on_delete=models.CASCADE, related_name="marrow_jam_membership")
+    joined_at = models.DateTimeField(auto_now_add=True)
+    last_seen = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["joined_at", "id"]

@@ -1,0 +1,656 @@
+// Jam: listen together in real time (Spotify Jam / Group Session, Discord listen-along, Syncplay's idea).
+// Server side: backend/services/jam_service.py (model, rules, why long-polling). This service is the whole client:
+//
+//  - One shared TIMELINE, not a stream: {song, positionMs at positionAt (server ms), playing}. Every member's device
+//    plays the song itself through its own pipeline (PlaySongService: app mode = on-device link, web mode = the
+//    video player) and steers its own player onto the timeline:
+//        expected = positionMs + (serverNow − positionAt)   (while playing)
+//  - Server clock: NTP-style pings to `jams/time` (the one with the smallest round trip wins:
+//    offset = serverTime − (sent + received) / 2), at join and every minute.
+//  - Updates: a long poll (`jams/<token>?since=<version>&wait=25`) answers as soon as anything changes.
+//  - Drift correction every 250 ms, outside Angular (Smooth animations rule): < 40 ms = fine; up to SEEK_AT =
+//    playbackRate nudge on the <audio> (pitch kept, ±8 %); more = seek (the video player can only seek).
+//  - Local actions are shared by whoever may control (host, or everyone when the host allows it): a new song
+//    (any route: card, search, Next, autoplay → ui.nowSong changes), play / pause (PlayerService.onPlayStateChange),
+//    seeks (PlayerService.onSeek). Members who may not control: Next / Previous are refused (NavigationService
+//    gate) and play / pause / seek / another song are pulled back onto the Jam's timeline.
+//  - A song's end: the "driver" (the host, or when the host is away the first member who may control) takes the
+//    next song from the Jam queue, else its own autoplay picks one and shares it; everyone else waits for it.
+//    Songs only change through playSong, so autoplay, repeat and session history keep working.
+//  - Ids differ by mode (yt:<id> app, itunes:<n> web, numbers = Marrow's own songs): the song record is stored and
+//    played through playSong, which already plays foreign ids (app matches an itunes: card to the catalog, web plays
+//    a yt: record's video id). A library copy of the Jam's song counts as the same song.
+import { DOCUMENT, Injectable, Injector, NgZone, computed, effect, inject, isDevMode, signal, untracked } from '@angular/core';
+import { SongData, StoredSong } from '../core/models';
+import { StorageService } from '../core/storage.service';
+import { UiStateService } from '../core/ui-state.service';
+import { AccountService } from '../core/account.service';
+import { LibraryCopyService } from '../core/library-copy.service';
+import { YtMusicApi } from '../core/ytmusic';
+import { ToastService } from '../ui/toast.service';
+import { PlayerService } from '../playback/player.service';
+import { PlaySongService } from '../playback/play-song.service';
+import { NavigationService } from '../playback/navigation.service';
+import { ViewService } from '../browse/view.service';
+
+export interface JamPerson { id?: number; username: string; displayName: string; avatar: string | null; isHost?: boolean; active?: boolean }
+export interface JamSong extends SongData { addedBy?: number }
+export interface JamPlayback { song: JamSong | null; positionMs: number; positionAt: number; playing: boolean; updatedBy: number | null }
+export interface JamData {
+  joined: true;
+  token: string;
+  invitePath: string;
+  version: number;
+  host: number;
+  isHost: boolean;
+  everyoneControls: boolean;
+  canControl: boolean;
+  maxMembers: number;
+  members: JamPerson[];
+  state: JamPlayback;
+  queue: JamSong[];
+  serverTime: number;
+}
+export interface JamInvite {
+  joined: false;
+  token: string;
+  host: JamPerson;
+  members: JamPerson[];
+  memberCount: number;
+  maxMembers: number;
+  full: boolean;
+  song: JamSong | null;
+  playing: boolean;
+}
+
+type PublishBody = { song?: JamSong; positionMs?: number; playing?: boolean; queue?: JamSong[] };
+
+const LS = 'marrowJamLS';
+const LINK = /^(?:\/listen)?\/jam\/([A-Za-z0-9_-]{8,32})\/?$/;
+const TICK_MS = 250;
+const DEAD_ZONE = 0.04; // s: closer than this = in sync
+const SEEK_AT_AUDIO = 0.6; // s: further off than this → seek (else playbackRate)
+const SEEK_AT_VIDEO = 0.8; // s: the video player only seeks
+const SEEK_LEAD = 0.08; // s: a seek lands a little ahead (the player needs a moment to resume)
+const MAX_NUDGE = 0.08; // playbackRate 0.92 … 1.08
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** A stored song as the small playable record the Jam shares (≤ 4 KB on the server). */
+export const toJamSong = (s: StoredSong | SongData): JamSong => {
+  const x: any = s;
+  const rec: any = {
+    id: x.id,
+    name: x.songName ?? x.name,
+    singer: x.songSinger ?? x.singer ?? '',
+    image: x.songImage ?? x.image ?? '',
+    song: x.songAudio ?? x.song ?? '',
+  };
+  for (const k of ['videoId', 'duration', 'youtubeQuery', 'genre', 'mood', 'album']) if (x[k]) rec[k] = x[k];
+  if (x.artists?.length) rec.artists = x.artists.slice(0, 5);
+  if (String(rec.image).startsWith('data:')) rec.image = '';
+  return rec;
+};
+
+@Injectable({ providedIn: 'root' })
+export class JamService {
+  private readonly document = inject(DOCUMENT);
+  private readonly zone = inject(NgZone);
+  private readonly injector = inject(Injector);
+  private readonly api = inject(YtMusicApi);
+  private readonly storage = inject(StorageService);
+  private readonly ui = inject(UiStateService);
+  private readonly account = inject(AccountService);
+  private readonly library = inject(LibraryCopyService);
+  private readonly toast = inject(ToastService);
+  private readonly player = inject(PlayerService);
+  private readonly songs = inject(PlaySongService);
+  private readonly nav = inject(NavigationService);
+  private readonly views = inject(ViewService);
+
+  /** The Jam I'm in (null = none). */
+  readonly jam = signal<JamData | null>(null);
+  readonly inJam = computed(() => !!this.jam());
+  readonly busy = signal(false);
+  /** Last measured drift of this device (ms, + = ahead), for the Jam page. Updated ≤ 1×/s. */
+  readonly drift = signal<number | null>(null);
+
+  private offset = 0; // serverTime − Date.now()
+  private rtt = 0;
+  private gen = 0; // bumps on every enter / exit: an old poll loop stops
+  private abort: AbortController | null = null;
+  private pending = 0; // own state changes on their way to the server (polls don't overwrite the optimistic state)
+  private timer: any = null;
+  private clockTimer: any = null;
+  private duration = 0;
+  private selfSeeking = false;
+  private lastSeekAt = 0;
+  private lastStartAt = 0;
+  private lastSongStartAt = 0;
+  private startingSong: string | null = null;
+  private anchorSong: string | null = null; // I just shared this song: re-anchor the timeline when it really starts
+  private lastDriftShown = 0;
+  private refusedToastAt = 0;
+  private linked: string | null = null;
+  private started = false;
+
+  constructor() {
+    this.nav.setJamGate(this.gate);
+    this.player.onTimeUpdate((t) => (this.duration = t.duration || this.duration));
+    this.player.onPlayStateChange((playing) => this.onLocalPlayState(playing));
+    this.player.onSeek((s) => this.onLocalSeek(s));
+    // A new song on this device (any route): share it, or pull this device back to the Jam's song
+    effect(() => {
+      const cur = this.ui.nowSong();
+      untracked(() => this.onLocalSong(cur));
+    });
+    // Log in / out: find the Jam this account is in (reload, another tab); logged out = no Jam on this device
+    effect(() => {
+      const user = this.account.user();
+      untracked(() => {
+        if (!user) {
+          if (this.jam()) this.exit(null);
+          return;
+        }
+        if (!this.jam()) this.resume();
+      });
+    });
+    if (isDevMode()) (window as any).__marrowJam = () => this.debug();
+  }
+
+  // ---------- API ----------
+  private send = <T>(method: 'POST' | 'PATCH', path: string, body?: unknown) => this.api.send<T>(method, path, body ?? {});
+
+  async invite(token: string): Promise<JamData | JamInvite> {
+    const r = await this.api.get<JamData | JamInvite>(`jams/${encodeURIComponent(token)}`);
+    if (r.joined && this.jam()?.token !== r.token) this.enter(r as JamData);
+    return r;
+  }
+
+  /** Start a Jam with what this device is playing (or nothing yet) and open its page. */
+  async start(): Promise<void> {
+    if (this.busy()) return;
+    if (!this.account.user()) return this.toast.showToast('jamLogin');
+    if (this.jam()) return this.views.open({ kind: 'jam', id: this.jam()!.token, title: 'Jam' });
+    this.busy.set(true);
+    try {
+      const cur = this.ui.nowSong();
+      const { time, playing } = this.player.getPlaybackTime();
+      const r = await this.send<JamData>('POST', 'jams', {
+        song: cur ? toJamSong(cur) : null,
+        positionMs: Math.round(time * 1000),
+        playing: !!cur && playing,
+      });
+      this.enter(r);
+      this.views.open({ kind: 'jam', id: r.token, title: 'Jam' });
+      this.toast.showToast('jamStarted');
+    } catch (e: any) {
+      this.toast.showToast(e?.code === 'LOGIN_REQUIRED' ? 'jamLogin' : 'serverDown');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async join(token: string): Promise<boolean> {
+    if (this.busy()) return false;
+    if (!this.account.user()) {
+      this.toast.showToast('jamLogin');
+      return false;
+    }
+    this.busy.set(true);
+    try {
+      const r = await this.send<JamData>('POST', `jams/${encodeURIComponent(token)}/join`);
+      this.enter(r);
+      this.toast.showToast('jamJoined', this.hostName(r));
+      return true;
+    } catch (e: any) {
+      this.toast.showToast(e?.code === 'JAM_FULL' ? 'jamFull' : e?.code === 'JAM_ENDED' ? 'jamEnded' : e?.code === 'LOGIN_REQUIRED' ? 'jamLogin' : 'serverDown');
+      return false;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async leave(): Promise<void> {
+    const j = this.jam();
+    if (!j) return;
+    this.exit('jamLeft');
+    await this.send('POST', `jams/${j.token}/leave`).catch(() => {});
+  }
+
+  async end(): Promise<void> {
+    const j = this.jam();
+    if (!j?.isHost) return;
+    this.exit('jamEndedByMe');
+    await this.send('POST', `jams/${j.token}/end`).catch(() => {});
+  }
+
+  async setEveryoneControls(on: boolean): Promise<void> {
+    const j = this.jam();
+    if (!j?.isHost) return;
+    this.jam.set({ ...j, everyoneControls: on });
+    try {
+      this.receive(await this.send<JamData>('PATCH', `jams/${j.token}`, { everyoneControls: on }), true);
+    } catch {
+      this.toast.showToast('serverDown');
+    }
+  }
+
+  /** "Play next" while in a Jam: the song goes into the Jam's queue for everyone. false = not in a Jam. */
+  offerToQueue(song: SongData): boolean {
+    const j = this.jam();
+    if (!j || String(song.id).startsWith('pod:')) return false;
+    this.send<JamData>('POST', `jams/${j.token}/queue`, { song: toJamSong(song) }).then(
+      (r) => (this.receive(r, true), this.toast.showToast('jamQueued', song.name)),
+      () => this.toast.showToast('serverDown'),
+    );
+    return true;
+  }
+
+  // ---------- links ----------
+  url(path: string): string {
+    // same rule as ShareService.url (the native app hands out the website link)
+    const native = !!(window as any).Capacitor?.isNativePlatform?.();
+    if (native) return 'https://marrow.fly.dev/listen' + path;
+    const loc = this.document.defaultView!.location;
+    return `${loc.origin}${loc.pathname.startsWith('/listen') ? '/listen' : ''}${path}`;
+  }
+
+  /** `/listen/jam/<token>` in the address at startup: open the Jam page once the listener is in. */
+  startLinks(): void {
+    if (this.started) return;
+    this.started = true;
+    const win = this.document.defaultView;
+    const m = win ? LINK.exec(win.location.pathname) : null;
+    if (!m || !win) return;
+    const token = m[1];
+    this.linked = token;
+    const opener = effect(() => {
+      if (this.account.locked()) return;
+      untracked(() => this.views.open({ kind: 'jam', id: token, title: 'Jam' }));
+      opener.destroy();
+    }, { injector: this.injector });
+    // another page opened: the address goes back to the app's own
+    effect(() => {
+      const cur = this.views.current();
+      if (!this.linked || this.account.locked()) return;
+      if (cur?.kind === 'jam') return;
+      this.linked = null;
+      untracked(() => win.history.replaceState(win.history.state, '', (win.location.pathname.startsWith('/listen') ? '/listen/' : '/') + win.location.search));
+    }, { injector: this.injector });
+  }
+
+  // ---------- being in a Jam ----------
+  private async resume(): Promise<void> {
+    try {
+      const r = await this.api.get<{ jam: JamData | null }>('jams');
+      if (r?.jam && !this.jam()) this.enter(r.jam);
+      else if (!r?.jam) localStorage.removeItem(LS);
+    } catch {}
+  }
+
+  private enter(r: JamData): void {
+    const gen = ++this.gen;
+    this.abort?.abort();
+    this.pending = 0;
+    this.outgoing = null;
+    this.jam.set(r);
+    try {
+      localStorage.setItem(LS, r.token);
+    } catch {}
+    this.syncClock(gen).then(() => gen === this.gen && this.apply());
+    this.offsetFrom(r.serverTime);
+    this.apply();
+    this.loop(gen);
+    clearInterval(this.timer);
+    clearInterval(this.clockTimer);
+    this.zone.runOutsideAngular(() => {
+      this.timer = setInterval(() => this.tick(), TICK_MS);
+      this.clockTimer = setInterval(() => this.syncClock(gen), 60000);
+    });
+  }
+
+  /** Leave locally (the server call, if any, is the caller's). toast = the message to show. */
+  private exit(toast: string | null): void {
+    this.gen++;
+    this.abort?.abort();
+    this.abort = null;
+    clearInterval(this.timer);
+    clearInterval(this.clockTimer);
+    this.jam.set(null);
+    this.drift.set(null);
+    this.startingSong = null;
+    this.anchorSong = null;
+    this.outgoing = null;
+    this.pending = 0;
+    this.player.setRate(1);
+    try {
+      localStorage.removeItem(LS);
+    } catch {}
+    if (toast) this.toast.showToast(toast);
+  }
+
+  private async loop(gen: number): Promise<void> {
+    while (gen === this.gen) {
+      const j = this.jam();
+      if (!j) return;
+      const ctrl = new AbortController();
+      this.abort = ctrl;
+      const t0 = Date.now();
+      try {
+        const r = await this.api.get<JamData | JamInvite>(`jams/${j.token}`, { since: j.version, wait: 25 }, ctrl.signal);
+        if (gen !== this.gen) return;
+        if (!r.joined) return this.exit('jamRemoved');
+        this.receive(r as JamData);
+        if ((r as JamData).version === j.version && Date.now() - t0 < 800) await sleep(1000); // server busy: no wait slot
+      } catch (e: any) {
+        if (gen !== this.gen) return;
+        if (e?.code === 'JAM_ENDED' || e?.code === 'JAM_LEFT') return this.exit('jamEnded');
+        if (e?.name === 'AbortError') continue;
+        await sleep(2000);
+      }
+    }
+  }
+
+  /** A state from the server. Polls don't overwrite an own change that is still on its way (force = its answer). */
+  private receive(r: JamData, force = false): void {
+    const cur = this.jam();
+    if (!cur || cur.token !== r.token) return;
+    this.offsetFrom(r.serverTime);
+    if (r.version < cur.version) return; // an older answer that arrived late (a poll, or an earlier change of mine)
+    if (!force && this.pending > 0) {
+      // my own change is on its way: keep its optimistic state + queue, take the rest
+      this.jam.set({ ...cur, members: r.members, host: r.host, isHost: r.isHost, canControl: r.canControl, everyoneControls: r.everyoneControls });
+      return;
+    }
+    const changed = r.version !== cur.version || force;
+    this.zone.run(() => this.jam.set(r));
+    if (changed) this.apply();
+  }
+
+  // ---------- clock ----------
+  private offsetFrom(serverTime: number): void {
+    // only a fallback before the pings ran (an answer's serverTime is late by up to the whole round trip)
+    if (!this.rtt && serverTime) this.offset = serverTime - Date.now();
+  }
+
+  private async syncClock(gen: number): Promise<void> {
+    let best: { rtt: number; offset: number } | null = null;
+    for (let i = 0; i < 5 && gen === this.gen; i++) {
+      const sent = performance.now();
+      const wall = Date.now();
+      try {
+        const r = await this.api.get<{ serverTime: number }>('jams/time');
+        const rtt = performance.now() - sent;
+        const offset = r.serverTime - (wall + rtt / 2);
+        if (!best || rtt < best.rtt) best = { rtt, offset };
+      } catch {}
+      await sleep(80);
+    }
+    if (best && gen === this.gen) {
+      this.offset = best.offset;
+      this.rtt = best.rtt;
+    }
+  }
+
+  serverNow = () => Date.now() + this.offset;
+
+  /** Where the Jam's song is right now (seconds). */
+  expected(): number {
+    const s = this.jam()?.state;
+    if (!s) return 0;
+    const ms = s.positionMs + (s.playing ? Math.max(0, this.serverNow() - s.positionAt) : 0);
+    return ms / 1000;
+  }
+
+  // ---------- following ----------
+  /** Is this the Jam's song (same id, same video, or our library copy of it)? */
+  private isJamSong(cur: StoredSong | null | undefined, song: JamSong | null | undefined): boolean {
+    if (!cur || !song) return false;
+    if (String(cur.id) === String(song.id)) return true;
+    if (cur.videoId && song.videoId && cur.videoId === song.videoId) return true;
+    const stored = this.storage.getSongsFromLS();
+    const jamStored = stored.find((s) => String(s.id) === String(song.id));
+    const copy = jamStored && this.library.libraryCopy(jamStored, stored);
+    return !!copy && String(copy.id) === String(cur.id);
+  }
+
+  /** Bring this device onto the Jam's state (song, then play / pause + position via the tick). */
+  private apply(): void {
+    const j = this.jam();
+    const s = j?.state;
+    if (!j || !s?.song) return;
+    if (!this.isJamSong(this.ui.nowSong(), s.song)) {
+      const id = String(s.song.id);
+      if (this.startingSong === id && Date.now() - this.lastSongStartAt < 8000) return;
+      this.startingSong = id;
+      this.lastSongStartAt = Date.now();
+      this.storage.saveSong(s.song);
+      this.zone.run(() => this.songs.playSong(s.song!.id, { autoplay: s.playing }));
+      return;
+    }
+    this.startingSong = null;
+    this.tick();
+  }
+
+  private tick(): void {
+    const j = this.jam();
+    const s = j?.state;
+    if (!j || !s?.song) return;
+    const cur = this.ui.nowSong();
+    if (!this.isJamSong(cur, s.song)) {
+      if (!this.ui.isLoading() && Date.now() - this.lastSongStartAt > 8000) this.apply(); // a start that got lost
+      return;
+    }
+    if (this.ui.isLoading()) return;
+    const { time, playing } = this.player.getPlaybackTime();
+    const video = this.player.currentEngine() === 'youtube';
+    const dur = this.duration || cur?.duration || 0;
+    let want = this.expected();
+    if (dur) want = Math.min(want, dur);
+    const now = Date.now();
+    const d = time - want;
+    this.showDrift(d);
+    if (s.playing) {
+      if (dur && want >= dur - 0.4) return this.player.setRate(1); // the end: the driver moves everyone on
+      if (!playing) {
+        if (dur && time >= dur - 0.5) return; // ended here a moment early: wait for the next song
+        if (now - this.lastStartAt < 2500) return;
+        this.lastStartAt = now;
+        this.selfSeek(want + SEEK_LEAD);
+        this.zone.run(() => this.nav.pauseButton()); // Play (restarts a song the player doesn't hold)
+        return;
+      }
+      if (Math.abs(d) > (video ? SEEK_AT_VIDEO : SEEK_AT_AUDIO)) {
+        if (now - this.lastSeekAt < 1500) return;
+        this.lastSeekAt = now;
+        this.player.setRate(1);
+        this.selfSeek(want + SEEK_LEAD);
+        return;
+      }
+      if (video) return;
+      const rate = Math.abs(d) < DEAD_ZONE ? 1 : 1 - Math.max(-MAX_NUDGE, Math.min(MAX_NUDGE, d * 0.4));
+      this.player.setRate(rate);
+    } else {
+      this.player.setRate(1);
+      if (playing) {
+        this.zone.run(() => this.player.toggle());
+        return;
+      }
+      if (Math.abs(d) > 0.3 && now - this.lastSeekAt > 600) {
+        this.lastSeekAt = now;
+        this.selfSeek(want);
+      }
+    }
+  }
+
+  private selfSeek(seconds: number): void {
+    this.selfSeeking = true;
+    try {
+      this.player.seekTo(Math.max(0, seconds));
+    } finally {
+      this.selfSeeking = false;
+    }
+  }
+
+  private showDrift(d: number): void {
+    const now = Date.now();
+    if (now - this.lastDriftShown < 1000) return;
+    this.lastDriftShown = now;
+    this.drift.set(Math.round(d * 1000));
+  }
+
+  // ---------- local actions ----------
+  private canControl = () => !!this.jam()?.canControl;
+
+  private refuse(): void {
+    if (Date.now() - this.refusedToastAt < 4000) return;
+    this.refusedToastAt = Date.now();
+    this.toast.showToast('jamNotAllowed', this.hostName(this.jam()));
+  }
+
+  private onLocalSong(cur: StoredSong | null): void {
+    const j = this.jam();
+    if (!j || !cur) return;
+    if (this.isJamSong(cur, j.state.song)) return;
+    if (String(cur.id).startsWith('pod:')) return;
+    if (!this.canControl()) {
+      // not allowed to change the song: back to the Jam's (after this pick's own start settles)
+      this.refuse();
+      this.startingSong = null;
+      setTimeout(() => this.apply(), 0);
+      return;
+    }
+    this.anchorSong = String(cur.id);
+    this.publish({ song: toJamSong(cur), positionMs: 0, playing: true });
+  }
+
+  private onLocalPlayState(playing: boolean): void {
+    const j = this.jam();
+    const s = j?.state;
+    if (!j || !s?.song || !this.isJamSong(this.ui.nowSong(), s.song)) return;
+    const { time } = this.player.getPlaybackTime();
+    const dur = this.duration;
+    if (playing && s.playing && this.anchorSong && this.isJamSong(this.ui.nowSong(), s.song)) {
+      // the song I shared really started now: the timeline starts at its real position (link lookup took a while)
+      this.anchorSong = null;
+      if (this.canControl()) this.publish({ positionMs: Math.round(time * 1000), playing: true });
+      return;
+    }
+    if (playing === s.playing) return;
+    if (!playing && (this.ui.isLoading() || (dur && time >= dur - 1.5))) return; // switching songs / the end
+    if (this.canControl()) this.publish({ positionMs: Math.round(time * 1000), playing });
+    else this.refuse(); // the tick puts it back
+  }
+
+  private onLocalSeek(seconds: number): void {
+    if (this.selfSeeking) return;
+    const j = this.jam();
+    const s = j?.state;
+    if (!j || !s?.song || !this.isJamSong(this.ui.nowSong(), s.song)) return;
+    if (this.canControl()) this.publish({ positionMs: Math.round(seconds * 1000), playing: s.playing });
+    else this.refuse();
+  }
+
+  /** NavigationService gate: true = the Jam handles it (nothing happens locally). */
+  private gate = (action: 'next' | 'previous' | 'ended'): boolean => {
+    const j = this.jam();
+    if (!j) return false;
+    if (action === 'ended') {
+      if (!this.isDriver(j)) return true; // wait for the driver's next song
+      if (this.ui.repeat() === 'one') {
+        this.publish({ positionMs: 0, playing: true });
+        return false; // NavigationService replays it
+      }
+      return this.takeQueue(j);
+    }
+    if (!j.canControl) {
+      this.refuse();
+      return true;
+    }
+    if (action === 'next') return this.takeQueue(j);
+    return false;
+  };
+
+  /** Who moves the Jam on when a song ends: the host, or (host away) the first member here who may control. */
+  private isDriver(j: JamData): boolean {
+    const me = this.account.user()?.id;
+    const host = j.members.find((m) => m.isHost);
+    const driver = host?.active ? host : j.everyoneControls ? j.members.find((m) => m.active) : null;
+    return driver ? driver.id === me : j.isHost;
+  }
+
+  private takeQueue(j: JamData): boolean {
+    if (!j.queue.length) return false; // local autoplay / Next picks; the song effect shares it
+    const [next, ...rest] = j.queue;
+    this.anchorSong = String(next.id);
+    this.publish({ song: next, positionMs: 0, playing: true, queue: rest });
+    this.storage.saveSong(next);
+    this.startingSong = String(next.id);
+    this.lastSongStartAt = Date.now();
+    this.zone.run(() => this.songs.playSong(next.id));
+    return true;
+  }
+
+  /** Share a change: applied here at once (optimistic), then sent. ONE request at a time: changes made while one is
+   *  on its way are merged and sent after it (eight quick seeks = the last one wins, in order, never an older one
+   *  landing last). The position is sent as of the moment it leaves, a half round trip ahead (the server stamps it
+   *  on arrival). */
+  private outgoing: { body: PublishBody; at: number; playing: boolean } | null = null;
+  private sending = false;
+
+  private publish(body: PublishBody): void {
+    const j = this.jam();
+    if (!j) return;
+    const state: JamPlayback = {
+      ...j.state,
+      ...(body.song !== undefined ? { song: body.song } : {}),
+      ...(body.positionMs !== undefined ? { positionMs: body.positionMs } : {}),
+      ...(body.playing !== undefined ? { playing: body.playing } : {}),
+      positionAt: this.serverNow(),
+    };
+    if (body.positionMs === undefined && j.state.playing) state.positionMs = Math.round(this.expected() * 1000);
+    this.jam.set({ ...j, state, queue: body.queue ?? j.queue });
+    const merged: PublishBody = { ...(this.outgoing?.body || {}), ...body };
+    if (merged.positionMs !== undefined && body.positionMs === undefined) merged.positionMs = state.positionMs; // as of now
+    this.outgoing = { body: merged, at: performance.now(), playing: state.playing };
+    this.pending = 1;
+    this.flush(j.token);
+  }
+
+  private async flush(token: string): Promise<void> {
+    if (this.sending || !this.outgoing) return;
+    const { body, at, playing } = this.outgoing;
+    this.outgoing = null;
+    this.sending = true;
+    const sent = body.positionMs === undefined ? body : { ...body, positionMs: Math.round(body.positionMs + (playing ? performance.now() - at + this.rtt / 2 : 0)) };
+    try {
+      const r = await this.send<JamData>('POST', `jams/${token}/state`, sent);
+      this.sending = false;
+      if (!this.outgoing) {
+        this.pending = 0;
+        this.receive(r, true);
+      }
+    } catch (e: any) {
+      this.sending = false;
+      if (!this.outgoing) this.pending = 0;
+      if (e?.code === 'JAM_ENDED') return this.exit('jamEnded');
+      if (e?.code === 'NOT_ALLOWED') this.refuse();
+    }
+    if (this.outgoing && this.jam()?.token === token) this.flush(token);
+  }
+
+  hostName(j: { members: JamPerson[]; host: any } | null): string {
+    const h = j?.members.find((m) => m.isHost) || (typeof j?.host === 'object' ? j.host : null);
+    return h?.displayName || h?.username || 'the host';
+  }
+
+  private debug() {
+    const j = this.jam();
+    const { time, playing } = this.player.getPlaybackTime();
+    return {
+      token: j?.token ?? null, version: j?.version ?? null, song: j?.state.song?.id ?? null, jamPlaying: j?.state.playing ?? null,
+      expected: this.expected(), local: time, playing, drift: j ? time - this.expected() : null, offset: this.offset, rtt: this.rtt,
+      now: this.ui.nowSong()?.id ?? null, canControl: j?.canControl ?? null, rate: (this.document.getElementById('audioPlayer') as HTMLAudioElement | null)?.playbackRate,
+    };
+  }
+}
