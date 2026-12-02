@@ -1,0 +1,141 @@
+/* Toast = a compact glass pill (ui/toast.service.ts). Overrides the old big purple box of styles.css
+   (`body > .toast`, `.toast img` with the nodding 52px skeleton, the phone full-width rule): same specificity,
+   loaded later. Bottom centre above the player bar; on the phone Now Playing page (bar hidden) above the bottom
+   safe area, clear of the page's seek bar / play button. Motion = transform + opacity only:
+   .is-before (enter start) → shown → .is-leaving (fade + slide down, then the node is removed). */
+body > .toast {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: calc(var(--player-bar-height, 96px) + 14px);
+  margin: 0 auto;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 24px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px 6px 6px;
+  border-radius: 24px;
+  color: #fff;
+  background: rgba(24, 16, 34, 0.6);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  z-index: 1000;
+  animation: none;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  will-change: transform, opacity;
+}
+/* no backdrop blur (old WebViews): a more opaque glass so the text stays readable on any cover */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body > .toast { background: rgba(24, 16, 34, 0.93); }
+}
+body > .toast.is-before {
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+}
+body > .toast.is-leaving {
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  pointer-events: none;
+}
+body > .toast.is-dragging { transition: none; }
+
+/* small round skeleton: the head of the picture, ringed in the current mood colour */
+body > .toast .toast__icon {
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--mood-accent, #a45bff) 38%, #1c1128), #120b1a 80%);
+  box-shadow: 0 0 0 1.5px var(--mood-accent, #a45bff), 0 0 12px color-mix(in srgb, var(--mood-accent, #a45bff) 45%, transparent);
+}
+body > .toast .toast__icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 6%;
+  animation: none;
+}
+body > .toast .toast__copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+body > .toast .toast__copy strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 17px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body > .toast .toast__copy span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin-top: 1px;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: rgba(238, 230, 250, 0.78);
+}
+body > .toast .toast__action {
+  flex-shrink: 0;
+  margin: 0 -8px 0 2px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: color-mix(in srgb, var(--mood-accent, #b07cff) 55%, #fff);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+body > .toast .toast__action:hover,
+body > .toast .toast__action:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  outline: none;
+}
+
+@media (max-width: 768px) {
+  body > .toast {
+    bottom: calc(var(--player-bar-height, 121px) + 10px);
+  }
+  /* the full-screen Now Playing page hides the player bar: sit just above the bottom gesture area instead
+     of floating over the page's controls */
+  body:has(.App__now-panel.is-expanded:not([hidden])) > .toast {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body > .toast,
+  body > .toast.is-before,
+  body > .toast.is-leaving {
+    transform: none;
+    transition-property: opacity;
+  }
+}
