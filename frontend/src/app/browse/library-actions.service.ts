@@ -122,6 +122,7 @@ export class LibraryActionsService {
     this.likedIds.set(new Set(next.map(String)));
     const track = songToTrack(song);
     if (has) {
+      this.toast.showToast('unliked', song.name);
       this.api.unlike(backendKey(song)).catch(() => {});
     } else {
       this.toast.showToast('add', song.name);
@@ -130,7 +131,7 @@ export class LibraryActionsService {
     }
   }
 
-  /** After the player bar's heart (LikeService) adds a song. */
+  /** Re-read likedsongDataLS into the signal (after something else wrote it). */
   syncLikes(): void {
     this.likedIds.set(new Set(this.storage.getLikedsongData().map(String)));
   }

@@ -32,8 +32,9 @@ import { NavStackService } from '../core/nav-stack.service';
     <button type="button" class="boneBars App__now-menu-toggle" [class.is-open]="menuOpen()" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
       aria-label="Now Playing: lyrics, song, queue, visualizer" title="Lyrics · Song · Queue · Visualizer" (click)="toggleMenu($event)"><i></i><i></i><i></i><i></i></button>
     <div class="love">
-      <button class="likeButton" aria-label="Add to Liked Songs" title="Add to Liked Songs" (click)="like.likeButton()">
-        <i id="likeButton" class="fa-solid fa-heart"></i>
+      <!-- A toggle: filled = in Liked Songs (same state as the song page's heart and the Liked Songs list) -->
+      <button class="likeButton" [class.is-liked]="like.liked()" [attr.aria-pressed]="like.liked()" [attr.aria-label]="like.liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" [title]="like.liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" (click)="like.likeButton()">
+        <i id="likeButton" [attr.class]="like.liked() ? 'fa-solid fa-heart' : 'fa-regular fa-heart'"></i>
       </button>
     </div>
   </div>

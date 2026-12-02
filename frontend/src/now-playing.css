@@ -1449,6 +1449,10 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   .App__now-panel.is-expanded .App__song-menu i { width: 16px; color: var(--text-sub); text-align: center; }
 }
 
+/* ===== Player bar heart: a toggle (outline = not liked, green filled = in Liked Songs) ===== */
+.function .music .likeButton { color: var(--text-sub); }
+.function .music .likeButton.is-liked { color: var(--green); }
+
 /* ===== Progress bar: drag to seek (player-bar.component.ts) ===== */
 #progress-container {
   touch-action: none; /* a horizontal drag on the bar never scrolls the page */
@@ -2303,4 +2307,13 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
     height: 46px;
     font-size: 18px;
   }
+}
+
+/* Phone song page: swipe sideways = next / previous song (now-playing/song-swipe.ts). pan-y keeps the vertical
+   scroll the browser's own while a sideways drag reaches the gesture; cover + title row move by transform only. */
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded { touch-action: pan-y; }
+  .App__now-panel.is-swiping { user-select: none; -webkit-user-select: none; }
+  .App__now-panel.is-swiping .App__now-stage,
+  .App__now-panel.is-swiping .App__np-title { will-change: transform, opacity; }
 }

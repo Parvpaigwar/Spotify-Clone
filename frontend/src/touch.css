@@ -10,12 +10,17 @@ a,
 label,
 summary,
 [role="button"],
-[role="slider"],
 [role="tab"],
 [role="menuitem"],
 [role="menuitemradio"],
 [data-song-id] {
   touch-action: manipulation;
+}
+/* Sliders (seek bars) are dragged sideways by the finger: the browser must never take the touch for a scroll.
+   With `manipulation` here (this file loads after now-playing.css, same specificity) the phone song page's seek
+   bar lost its `touch-action: none`: a drag became a pan → pointercancel → the seek was dropped. */
+[role="slider"] {
+  touch-action: none;
 }
 :focus:not(:focus-visible) {
   outline: none;

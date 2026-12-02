@@ -1,4 +1,4 @@
-import { Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, NgZone, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
 import { UiStateService } from '../core/ui-state.service';
 import { PreferencesService } from '../core/preferences.service';
 import { PlayerService } from '../playback/player.service';
@@ -23,6 +23,7 @@ import { PlaybackModeService } from '../playback/playback-mode.service';
 import { SeekBarComponent } from './seek-bar.component';
 import { coverColor } from '../core/cover-color';
 import { NavStackService } from '../core/nav-stack.service';
+import { installSongSwipe } from './song-swipe';
 
 // Now Playing panel: the video (web mode) or cover + spinning record, song info (artist / album link to their pages), where it plays from,
 // the ride pill, Up next (radio / album / playlist queue) and the lyrics.
@@ -372,11 +373,21 @@ export class NowPanelComponent {
     this.songs.playSong(id);
   }
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private readonly zone = inject(NgZone);
+  private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     afterNextRender(() => {
       this.lyrics.attach(this.q('#lyricsBody'), this.q('#lyricsPuller'));
       this.player.onTimeUpdate(({ duration }) => this.playerDuration.set(Math.round(duration || 0)));
+      // Phone song page: swipe left = next song, right = previous (song-swipe.ts)
+      const phone = window.matchMedia('(max-width: 768px)');
+      const stop = installSongSwipe(this.host, this.zone, {
+        active: () => phone.matches && this.ui.panelExpanded() && !this.ui.panelHidden(),
+        next: () => this.navigation.nextFromUser(),
+        previous: () => this.navigation.backwardButton(),
+      });
+      this.destroyRef.onDestroy(stop);
     });
     // Phone page background: the cover's own colour (core/cover-color.ts), cross-faded in CSS (@property --np-color)
     // Only while the phone page is open (nothing else uses the colour): no extra cover requests otherwise.
