@@ -14,7 +14,18 @@ The rule now, per listener (one account = one person, who can only hear one thin
 1. each event's seconds are capped at the song's length (when known) and at MAX_EVENT_S;
 2. the event covers [started_at, started_at + seconds] (a lower bound of when it was really heard: pauses only
    push the end later, so back-to-back songs never overlap);
-3. overlapping parts of one listener's events count once (union of the intervals).
+3. overlapping parts of one listener's events count once (union of the intervals): the listen that started first
+   keeps the shared time (on production and locally the overlaps are whole parallel autoplay chains in 2-3 tabs, so
+   the first chain is the one counted, the others get only what sticks out past it).
+
+What counts as a PLAY (2026-12-02; before, every row was a play, also 0-2 s skips and the same song in a 2nd tab):
+4. a listen counts as a play when its real seconds reach min(30 s, half the song) (30 s when the length is unknown,
+   e.g. Marrow's own "local:" songs); shorter = a skip (still counted in the minutes);
+5. listens of the same song (same group of ids, services/song_identity.py) by one listener whose time overlaps form
+   one listen: at most ONE play (the first of them), their real seconds added up for the rule above. Repeat-one
+   loops and replays after the end don't overlap, so each loop is its own play.
+Every row from rows() carries "seconds", "key" (the song group), "play" (True / False) and "why" ("play", "short",
+"overlap" = merged into an earlier listen of the same song).
 The app (playback/playback-extras.service.ts) also sends better rows since 2026-12-02: real (wall-clock) seconds
 while playing, one `clientId` per listen (re-sends update the same row), the played file's length, mode + platform.
 """
@@ -28,7 +39,15 @@ MAX_EVENT_S = 3 * 3600  # one listen never counts for more than 3 hours (live st
 LOOKBACK = timedelta(seconds=MAX_EVENT_S)  # earlier events that may overlap the first ones of a period
 SESSION_GAP = timedelta(minutes=30)  # a listening session ends after 30 minutes without music
 
-FIELDS = ("id", "user_id", "song_id", "started_at", "listened_s", "song__duration_s")
+FIELDS = ("id", "user_id", "song_id", "started_at", "listened_s", "song__duration_s", "mode", "platform")
+MIN_PLAY_S = 30  # a play = at least 30 s heard ...
+MIN_PLAY_SHARE = 0.5  # ... or half of a song shorter than a minute
+
+
+def play_threshold(duration_s) -> int:
+    if duration_s and duration_s > 0:
+        return min(MIN_PLAY_S, -(-int(duration_s) // 2))
+    return MIN_PLAY_S
 
 
 def capped(listened_s: int, duration_s: int | None) -> int:
@@ -58,9 +77,39 @@ def effective(rows) -> dict:
     return out
 
 
-def rows(qs=None, since=None, until=None):
-    """Events (as dicts with an added "seconds" = real seconds) started in [since, until), overlap handled with the
-    events just before `since` too."""
+def qualify(data, keys: dict) -> None:
+    """Adds "key", "play" and "why" to rows that already have "seconds" (rules 4 + 5 above). Rows of any users."""
+    by_user = defaultdict(list)
+    for r in data:
+        r["key"] = keys.get(r["song_id"], r["song_id"])
+        by_user[r["user_id"]].append(r)
+    for events in by_user.values():
+        events.sort(key=lambda r: (r["started_at"], r["id"]))
+        open_ = {}  # song key -> the listen (cluster) still running: {"end", "first", "sum"}
+        clusters = []
+        for r in events:
+            end = r["started_at"] + timedelta(seconds=capped(r["listened_s"], r.get("song__duration_s")))
+            c = open_.get(r["key"])
+            if c is not None and r["started_at"] < c["end"]:
+                c["sum"] += r["seconds"]
+                c["end"] = max(c["end"], end)
+                r["play"], r["why"] = False, "overlap"
+            else:
+                c = open_[r["key"]] = {"end": end, "first": r, "sum": r["seconds"]}
+                clusters.append(c)
+        for c in clusters:
+            first = c["first"]
+            ok = c["sum"] >= play_threshold(first.get("song__duration_s"))
+            first["play"], first["why"] = ok, ("play" if ok else "short")
+
+
+def rows(qs=None, since=None, until=None, keys=None):
+    """Events (dicts with FIELDS + "seconds" = real seconds, "key", "play", "why") started in [since, until).
+    Overlaps and merged listens are worked out with the events of the LOOKBACK before `since` too, so a period's
+    numbers are exactly the all-time numbers filtered by start time. `qs` must hold whole listeners (every event of
+    the users it covers), never a single song: overlap is across all of a listener's songs."""
+    from .song_identity import keys_for_events
+
     qs = PlaybackEvent.objects.all() if qs is None else qs
     scan = qs
     if since is not None:
@@ -69,13 +118,10 @@ def rows(qs=None, since=None, until=None):
         scan = scan.filter(started_at__lt=until)
     data = list(scan.values(*FIELDS))
     eff = effective(data)
-    out = []
     for r in data:
-        if since is not None and r["started_at"] < since:
-            continue
         r["seconds"] = eff[r["id"]]
-        out.append(r)
-    return out
+    qualify(data, keys if keys is not None else keys_for_events())
+    return [r for r in data if since is None or r["started_at"] >= since]
 
 
 def total_seconds(qs=None, since=None, until=None) -> int:
@@ -83,11 +129,12 @@ def total_seconds(qs=None, since=None, until=None) -> int:
 
 
 def per_user(qs=None, since=None, until=None) -> dict:
-    """{user id: {"seconds", "plays"}}."""
-    acc = defaultdict(lambda: {"seconds": 0, "plays": 0})
+    """{user id: {"seconds", "plays", "events"}} (plays = rule 4 + 5, events = rows)."""
+    acc = defaultdict(lambda: {"seconds": 0, "plays": 0, "events": 0})
     for r in rows(qs, since, until):
         acc[r["user_id"]]["seconds"] += r["seconds"]
-        acc[r["user_id"]]["plays"] += 1
+        acc[r["user_id"]]["plays"] += 1 if r["play"] else 0
+        acc[r["user_id"]]["events"] += 1
     return dict(acc)
 
 
@@ -106,8 +153,9 @@ def sessions(event_rows) -> list[dict]:
             if cur and r["started_at"] - cur["end"] <= SESSION_GAP:
                 cur["end"] = max(cur["end"], end)
                 cur["seconds"] += r["seconds"]
-                cur["plays"] += 1
+                cur["plays"] += 1 if r.get("play", True) else 0
             else:
-                cur = {"user_id": uid, "start": r["started_at"], "end": end, "seconds": r["seconds"], "plays": 1}
+                cur = {"user_id": uid, "start": r["started_at"], "end": end, "seconds": r["seconds"],
+                       "plays": 1 if r.get("play", True) else 0}
                 out.append(cur)
     return out

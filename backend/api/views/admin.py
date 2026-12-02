@@ -78,7 +78,8 @@ def activity(request):
 def songs(request):
     g = request.GET
     return _get_only(request) or JsonResponse(admin_service.songs_list(
-        g.get("period", "7d"), _tz(request), g.get("q", "").strip(), g.get("sort", "plays"), g.get("page", 1), g.get("size", 30)))
+        g.get("period", "7d"), _tz(request), g.get("q", "").strip(), g.get("sort", "plays"), g.get("page", 1), g.get("size", 30),
+        g.get("dir", "")))
 
 
 @handle_errors
@@ -92,7 +93,7 @@ def song_detail(request, video_id: str):
 def metric(request, key: str):
     g = request.GET
     return _get_only(request) or JsonResponse(admin_service.metric(
-        key, g.get("period", "7d"), _tz(request), g.get("page", 1), g.get("size", 50)))
+        key, g.get("period", "7d"), _tz(request), g.get("filter", "")))
 
 
 @handle_errors

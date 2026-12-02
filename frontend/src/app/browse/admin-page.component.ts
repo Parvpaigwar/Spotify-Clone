@@ -16,7 +16,7 @@ import { AdminMetricComponent } from './admin/admin-metric.component';
 // One view kind 'admin'; its id says what is on screen:
 //   undefined | 'tab:<overview|listeners|activity|songs|reports>'  the five sections (switching tabs REPLACES the
 //                                                                    page: no back-stack step per tab)
-//   'user:<id>' · 'song:<videoId>' · 'report:<id>' · 'metric:<key>:<period>'   detail pages, opened with
+//   'user:<id>' · 'song:<videoId>' · 'report:<id>' · 'metric:<key>:<period>[:<filter>.<value>]'   detail pages, opened with
 //                                                                    ViewService.open → one back-stack entry each
 // Every number / row opens its detail. Same page in Web and App mode (it only reads Marrow's own server).
 // Phone first; CSS in src/admin.css (container queries: the main view's width depends on the side panels).
@@ -66,7 +66,7 @@ import { AdminMetricComponent } from './admin/admin-metric.component';
           @case ('user') { <div app-adm-user [userId]="r.arg"></div> }
           @case ('song') { <div app-adm-song [videoId]="r.arg"></div> }
           @case ('report') { <div app-adm-report [reportId]="r.arg"></div> }
-          @case ('metric') { <div app-adm-metric [metricKey]="r.arg" [period]="r.extra"></div> }
+          @case ('metric') { <div app-adm-metric [metricKey]="r.arg" [period]="r.extra" [filter]="r.filter"></div> }
         }
       }
     }
@@ -85,10 +85,24 @@ export class AdminPageComponent {
     if (['user', 'song', 'report', 'metric'].includes(kind) && arg) {
       // a video id may contain ':' (never in practice, but keep the rest together)
       const rest = id.slice(kind.length + 1);
-      return kind === 'metric' ? { kind, tab: null, arg, extra: extra || '7d' } : { kind, tab: null, arg: rest, extra: '' };
+      if (kind === 'metric') {
+        // metric:<key>:<period>[:<name>.<encoded value>]
+        const f = id.split(':').slice(3).join(':');
+        const dot = f.indexOf('.');
+        let filter = '';
+        if (dot > 0) {
+          try {
+            filter = `${f.slice(0, dot)}.${decodeURIComponent(f.slice(dot + 1))}`;
+          } catch {
+            filter = '';
+          }
+        }
+        return { kind, tab: null, arg, extra: extra || '7d', filter };
+      }
+      return { kind, tab: null, arg: rest, extra: '', filter: '' };
     }
     const tab = (kind === 'tab' && TABS.some((t) => t.id === arg) ? arg : 'overview') as AdminTab;
-    return { kind: 'tab', tab, arg: '', extra: '' };
+    return { kind: 'tab', tab, arg: '', extra: '', filter: '' };
   });
 
   constructor() {

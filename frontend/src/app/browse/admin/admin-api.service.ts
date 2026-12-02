@@ -18,7 +18,21 @@ export const TABS: { id: AdminTab; label: string; icon: string }[] = [
 ];
 
 export interface Page<T> { results: T[]; page: number; size: number; total: number; pages: number; [k: string]: any }
-export interface DayCount { date: string; count: number }
+export interface DayCount { date: string; count: number; label?: string }
+export interface Col { key: string; label: string; type: 'user' | 'song' | 'num' | 'min' | 'sec' | 'date' | 'text' | 'filter' | 'report' }
+export interface Table { id: string; title: string; columns: Col[]; rows: any[]; total: number; sort: string; dir: 'asc' | 'desc' }
+export interface MetricPage {
+  key: string; period: Period; title: string; note: string; unit: string; sum: number;
+  filter: { name: string; value: string; label: string } | null;
+  totals: { key: string; label: string; value: number; metric?: string; period?: Period; filter?: { name: string; value: string } }[];
+  chart: { title: string; unit: string; hourly: boolean; series: DayCount[] } | null;
+  tables: Table[];
+}
+
+/** The page id of a metric: `metric:<key>:<period>[:<filter name>.<encoded value>]` (one back-stack entry each). */
+export function metricId(key: string, period: string, filter?: { name: string; value: string } | null): string {
+  return `metric:${key}:${period}` + (filter?.name ? `:${filter.name}.${encodeURIComponent(filter.value)}` : '');
+}
 
 const tz = () => new Date().getTimezoneOffset();
 
@@ -37,10 +51,12 @@ export class AdminApiService {
     this.api.get<Page<any>>(`admin/users/${id}/${section}`, { page, size });
   activity = (p: { kind?: string; user?: number | string; page?: number; size?: number }) =>
     this.api.get<{ results: any[]; page: number; hasMore: boolean }>('admin/activity', p);
-  songs = (p: { period?: Period; q?: string; sort?: string; page?: number; size?: number }) =>
+  songs = (p: { period?: Period; q?: string; sort?: string; dir?: string; page?: number; size?: number }) =>
     this.api.get<Page<any>>('admin/songs', { tz: tz(), ...p });
   song = (videoId: string, period: Period = 'all') => this.api.get<any>(`admin/songs/${encodeURIComponent(videoId)}`, { tz: tz(), period });
-  metric = (key: string, period: Period, page = 1) => this.api.get<Page<any>>(`admin/metric/${key}`, { tz: tz(), period, page });
+  /** What is behind one number (services/admin_metrics.py): totals, a chart, full tables. `filter` = "name.value". */
+  metric = (key: string, period: Period, filter = '') =>
+    this.api.get<MetricPage>(`admin/metric/${key}`, filter ? { tz: tz(), period, filter } : { tz: tz(), period });
   reports = (p: { status?: string; kind?: string; user?: number | string; q?: string; page?: number }) =>
     this.api.get<Page<any>>('admin/reports', p);
   report = (id: number | string) => this.api.get<any>(`admin/reports/${id}`);
@@ -91,14 +107,15 @@ export function bars(series: DayCount[]) {
   return {
     max: Math.max(0, ...series.map((p) => p.count)),
     total: series.reduce((s, p) => s + p.count, 0),
-    first: series.length ? dayLabel(series[0].date) : '',
+    first: series.length ? (series[0].date.startsWith('h') ? '0:00' : dayLabel(series[0].date)) : '',
+    last: series.length ? (series[series.length - 1].date.startsWith('h') ? '23:00' : dayLabel(series[series.length - 1].date)) : '',
     bars: series.map((p, i) => {
       const h = p.count ? Math.max(3, (p.count / max) * 90) : 0;
       const x = i * step + 1;
       const r = Math.min(2, w / 2, h);
       const y = 96 - h;
       const d = `M${x},96 V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V96 Z`;
-      return { date: p.date, count: p.count, x, w, h, d, label: dayLabel(p.date) };
+      return { date: p.date, count: p.count, x, w, h, d, label: p.date.startsWith('h') ? p.label || p.date : dayLabel(p.date) };
     }),
   };
 }

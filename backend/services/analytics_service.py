@@ -45,14 +45,16 @@ def record(user, track: dict, started_at, listened_s: int, device: str = "", *, 
 def summary(user, days: int = 7, tz_offset_min: int = 0) -> dict:
     since = timezone.now() - timedelta(days=days)
     events = PlaybackEvent.objects.filter(user=user, started_at__gte=since).select_related("song", "song__album")
-    real = {r["id"]: r["seconds"] for r in listening.rows(PlaybackEvent.objects.filter(user=user), since)}
-    song_secs = defaultdict(int)
+    real_rows = {r["id"]: r for r in listening.rows(PlaybackEvent.objects.filter(user=user), since)}
+    real = {i: r["seconds"] for i, r in real_rows.items()}
+    counted = {i for i, r in real_rows.items() if r["play"]}  # the play rule: >= 30 s (or half a short song), once per listen
+    song_secs, song_plays = defaultdict(int), Counter()
     for e in events:
         song_secs[e.song_id] += real.get(e.id, 0)
-    top = list(events.values("song").annotate(plays=Count("id")).order_by("-plays")[:30])
-    for t in top:
-        t["seconds"] = song_secs[t["song"]]
-    top = sorted(top, key=lambda t: (-t["plays"], -t["seconds"]))[:10]
+        if e.id in counted:
+            song_plays[e.song_id] += 1
+    top = [{"song": sid, "plays": n, "seconds": song_secs[sid]} for sid, n in song_plays.items()]
+    top = sorted(top, key=lambda t: (-t["plays"], -t["seconds"], t["song"]))[:10]
     songs = {s.video_id: s for s in Song.objects.filter(video_id__in=[t["song"] for t in top]).select_related("album")}
     artists = Counter()
     artist_seconds = defaultdict(int)
@@ -63,7 +65,7 @@ def summary(user, days: int = 7, tz_offset_min: int = 0) -> dict:
         secs = real.get(e.id, 0)  # real seconds: capped at the song length, overlaps counted once
         total += secs
         for a in (e.song.artists or [])[:1]:
-            artists[a.get("name")] += 1
+            artists[a.get("name")] += 1 if e.id in counted else 0
             artist_seconds[a.get("name")] += secs
         # tz_offset_min = the browser's getTimezoneOffset() (minutes, UTC - local): hour histogram in local time
         local = e.started_at - timedelta(minutes=tz_offset_min)
@@ -73,9 +75,9 @@ def summary(user, days: int = 7, tz_offset_min: int = 0) -> dict:
     return {
         "days": days,
         "minutes": total // 60,
-        "plays": events.count(),
+        "plays": len(counted),
         "topTracks": [{**song_json(songs[t["song"]], liked=t["song"] in mine), "plays": t["plays"], "minutes": (t["seconds"] or 0) // 60} for t in top if t["song"] in songs],
-        "topArtists": [{"name": n, "plays": c, "minutes": artist_seconds[n] // 60} for n, c in artists.most_common(10)],
+        "topArtists": [{"name": n, "plays": c, "minutes": artist_seconds[n] // 60} for n, c in artists.most_common(10) if c],
         "hourHistogram": hours,
         "dayHistogram": dict(sorted(days_hist.items())),
     }

@@ -96,7 +96,8 @@ class AdminPanelTests(TestCase):
         self.assertEqual(d["users"]["total"], 3)
         self.assertGreaterEqual(d["users"]["activeNow"], 1)
         week = d["listening"]["7d"]
-        self.assertEqual(week["plays"], 4)
+        self.assertEqual(week["plays"], 3)  # bob's 2nd tab of the same song at once = the same play
+        self.assertEqual(week["skips"], 1)
         # logged: 160 + 160 + 500 + 60 = 880 s = 14 min; real: 160 + 60 (overlap) + 100 (cap) + 60 = 380 s = 6 min
         self.assertEqual(week["loggedMinutes"], 14)
         self.assertEqual(week["minutes"], 6)
@@ -128,7 +129,8 @@ class AdminPanelTests(TestCase):
         bob = get_user_model().objects.get(username="bob")
         d = get(self.client, f"{API}/admin/users/{bob.id}?tz=0", self.boss).json()
         self.assertEqual(d["profile"]["email"], "bob@example.com")
-        self.assertEqual(d["totals"]["plays"], 3)
+        self.assertEqual(d["totals"]["plays"], 2)  # the 2nd tab of the same song is not a 2nd play
+        self.assertEqual(d["totals"]["events"], 3)
         self.assertEqual(d["totals"]["minutes"], 5)  # 320 s
         self.assertEqual(d["totals"]["loggedMinutes"], 13)
         self.assertEqual(d["lastPlayed"]["song"]["videoId"], TRACK2["videoId"])
@@ -158,17 +160,25 @@ class AdminPanelTests(TestCase):
     def test_songs_and_metric(self):
         d = get(self.client, f"{API}/admin/songs?period=7d", self.boss).json()
         self.assertEqual(d["results"][0]["videoId"], TRACK["videoId"])
-        self.assertEqual((d["results"][0]["plays"], d["results"][0]["listeners"]), (3, 2))
+        self.assertEqual((d["results"][0]["plays"], d["results"][0]["listeners"]), (2, 2))
         s = get(self.client, f"{API}/admin/songs/{TRACK['videoId']}", self.boss).json()
-        self.assertEqual(s["totals"]["plays"], 3)
+        self.assertEqual(s["totals"]["plays"], 2)
+        self.assertEqual(s["totals"]["events"], 3)
+        self.assertEqual([x["counted"] for x in s["log"]].count("overlap"), 1)
         self.assertEqual(s["totals"]["likes"], 1)
         self.assertEqual({x["user"]["username"] for x in s["listeners"]}, {"bob", "carol"})
         self.assertEqual(get(self.client, f"{API}/admin/songs/nope", self.boss).status_code, 404)
         m = get(self.client, f"{API}/admin/metric/minutes?period=7d", self.boss).json()
-        self.assertEqual([(r["user"]["username"], r["value"]) for r in m["results"]], [("bob", 5), ("carol", 1)])
+        users = next(t for t in m["tables"] if t["id"] == "users")
+        self.assertEqual([(r["user"]["username"], r["minutes"]) for r in users["rows"]], [("bob", 5), ("carol", 1)])
+        self.assertEqual(m["sum"], 6)
         self.assertTrue(m["note"])
-        for key in ("plays", "active", "signups", "verified", "likes", "playlists", "searches", "sessions", "listeners"):
-            self.assertEqual(get(self.client, f"{API}/admin/metric/{key}?period=all", self.boss).status_code, 200, key)
+        from services.admin_metrics import METRICS
+        for key in METRICS:
+            for period in ("today", "7d", "30d", "all"):
+                r = get(self.client, f"{API}/admin/metric/{key}?period={period}&tz=-330", self.boss)
+                self.assertEqual(r.status_code, 200, (key, period))
+                self.assertTrue(r.json()["tables"], key)
         self.assertEqual(get(self.client, f"{API}/admin/metric/bogus", self.boss).status_code, 404)
 
     def test_stats_page_uses_real_minutes(self):

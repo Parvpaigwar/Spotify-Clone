@@ -2,7 +2,7 @@ import { Component, effect, inject, input, signal, untracked } from '@angular/co
 import { DecimalPipe } from '@angular/common';
 import { FALLBACK_IMAGE } from '../../core/media';
 import { ViewService } from '../view.service';
-import { AdminApiService, ago, errorText, mins, secs, when } from './admin-api.service';
+import { AdminApiService, ago, errorText, metricId, mins, secs, when } from './admin-api.service';
 import { AdminChartComponent } from './admin-chart.component';
 import { AdminActivityComponent } from './admin-activity.component';
 import { REPORT_KINDS } from './admin-reports.component';
@@ -36,10 +36,10 @@ import { REPORT_KINDS } from './admin-reports.component';
       </dl>
 
       <div class="adm-tiles">
-        <div class="adm-tile adm-tile--hero"><b>{{ t.minutes | number }}</b><span>minutes listened</span><small>{{ hours(t.minutes) }} · {{ t.minutes7d }} min this week</small></div>
-        <div class="adm-tile"><b>{{ t.plays | number }}</b><span>plays</span><small>{{ t.plays7d }} this week · {{ t.sessions }} sessions, avg {{ t.avgSessionMin }} min</small></div>
-        <div class="adm-tile"><b>{{ t.likes | number }}</b><span>likes</span><small>{{ t.playlists }} playlists · {{ t.saved }} saved</small></div>
-        <div class="adm-tile"><b>{{ t.searches | number }}</b><span>searches</span><small>{{ t.following }} following · {{ t.followers }} followers · {{ t.blends }} blends · {{ t.reports }} reports</small></div>
+        <button type="button" class="adm-tile adm-tile--hero" data-total="minutes" (click)="mine('minutes')"><b>{{ t.minutes | number }}</b><span>minutes listened</span><small>{{ hours(t.minutes) }} · {{ t.minutes7d }} min this week</small></button>
+        <button type="button" class="adm-tile" data-total="plays" (click)="mine('plays')"><b>{{ t.plays | number }}</b><span>plays</span><small>{{ t.plays7d }} this week · {{ t.skips }} skips · {{ t.sessions }} sessions, avg {{ t.avgSessionMin }} min</small></button>
+        <button type="button" class="adm-tile" data-total="likes" (click)="mine('likes')"><b>{{ t.likes | number }}</b><span>likes</span><small>{{ t.playlists }} playlists · {{ t.saved }} saved</small></button>
+        <button type="button" class="adm-tile" data-total="searches" (click)="mine('searches')"><b>{{ t.searches | number }}</b><span>searches</span><small>{{ t.following }} following · {{ t.followers }} followers · {{ t.blends }} blends · {{ t.reports }} reports</small></button>
       </div>
 
       @if (d.lastPlayed; as lp) {
@@ -50,7 +50,7 @@ import { REPORT_KINDS } from './admin-reports.component';
       }
 
       <div class="adm-charts">
-        <section app-adm-chart key="user-minutes" title="Minutes per day" unit=" min" [series]="d.chart" (open)="0"></section>
+        <section app-adm-chart key="user-minutes" title="Minutes per day" unit=" min" [series]="d.chart" (open)="mine('minutes')" (pick)="mine('minutes')"></section>
         <section class="adm-card">
           <div class="adm-card-head"><h2>Hours of the day</h2><span class="App__search-note">minutes, all time</span></div>
           <div class="adm-hours">@for (m of d.hours; track $index; let h = $index) {<i [style.height.%]="hourPct(d.hours, m)" [attr.title]="h + ':00 · ' + m + ' min'"></i>}</div>
@@ -71,27 +71,27 @@ import { REPORT_KINDS } from './admin-reports.component';
           <div class="adm-card-head"><h2>Top artists</h2></div>
           <ol class="adm-list adm-list--bars">
             @for (a of d.topArtists; track a.name; let i = $index) {
-              <li><span class="adm-rank">{{ i + 1 }}</span><span class="adm-main"><b>{{ a.name }}</b><i class="adm-meter"><i [style.width.%]="(a.plays / d.topArtists[0].plays) * 100"></i></i></span><span class="adm-num">{{ a.plays }}<small> · {{ a.minutes }} min</small></span></li>
+              <li><button type="button" class="adm-row" (click)="metric('plays', 'artist', a.name)"><span class="adm-rank">{{ i + 1 }}</span><span class="adm-main"><b>{{ a.name }}</b><i class="adm-meter"><i [style.width.%]="(a.plays / (d.topArtists[0].plays || 1)) * 100"></i></i></span><span class="adm-num">{{ a.plays }}<small> plays · {{ a.minutes }} min</small></span></button></li>
             } @empty {<li><span class="adm-main"><small>No artists yet.</small></span></li>}
           </ol>
         </section>
         <section class="adm-card">
           <div class="adm-card-head"><h2>Taste</h2><span class="App__search-note">what Home is built from</span></div>
           @if (d.taste.artists.length || d.taste.genres.length) {
-            <ul class="adm-chips">@for (x of d.taste.genres; track x.name) {<li><span>{{ x.name }}</span><b>{{ x.score }}</b></li>}</ul>
-            <ul class="adm-chips adm-chips--sub">@for (x of d.taste.artists; track x.name) {<li><span>{{ x.name }}</span><b>{{ x.score }}</b></li>}</ul>
+            <ul class="adm-chips">@for (x of d.taste.genres; track x.name) {<li><button type="button" class="adm-chipbtn" (click)="metric('genres', 'genre', x.name)"><span>{{ x.name }}</span><b>{{ x.score }}</b></button></li>}</ul>
+            <ul class="adm-chips adm-chips--sub">@for (x of d.taste.artists; track x.name) {<li><button type="button" class="adm-chipbtn" (click)="metric('plays', 'artist', x.name)"><span>{{ x.name }}</span><b>{{ x.score }}</b></button></li>}</ul>
           } @else {<p class="App__search-status is-empty">No taste profile yet.</p>}
         </section>
       </div>
 
       <section class="adm-card" id="admHistory">
-        <div class="adm-card-head"><h2>Listening history</h2><span class="App__search-note">{{ history().total | number }} plays · newest first</span></div>
+        <div class="adm-card-head"><button type="button" class="adm-link" (click)="mine('minutes')"><h2>Listening history</h2></button><span class="App__search-note">{{ history().total | number }} listens · newest first</span></div>
         <ul class="adm-list adm-history">
           @for (h of history().results; track h.id) {
             <li><button type="button" class="adm-row" (click)="song(h.song.videoId)">
               <img [src]="h.song.thumbnail || fallback" alt="" loading="lazy" (error)="$any($event.target).src = fallback" />
               <span class="adm-main"><b>{{ h.song.title }}</b><small>{{ h.song.artists }} · {{ when(h.at) }}@if (h.platform) { · {{ h.platform }}}@if (h.mode) { · {{ h.mode === 'app' ? 'app' : 'website' }}}</small></span>
-              <span class="adm-num">{{ secs(h.seconds) }}@if (h.loggedSeconds > h.seconds) {<small><br />logged {{ secs(h.loggedSeconds) }}</small>}</span>
+              <span class="adm-num">{{ secs(h.seconds) }}<small><br />{{ h.play ? 'play' : h.counted === 'overlap' ? 'same listen' : 'skip' }}@if (h.loggedSeconds > h.seconds) { · logged {{ secs(h.loggedSeconds) }}}</small></span>
             </button></li>
           } @empty {<li><span class="adm-main"><small>No plays yet.</small></span></li>}
         </ul>
@@ -100,16 +100,16 @@ import { REPORT_KINDS } from './admin-reports.component';
 
       <div class="adm-cols">
         <section class="adm-card">
-          <div class="adm-card-head"><h2>Searches</h2><span class="App__search-note">{{ t.searches }}</span></div>
-          <ul class="adm-list">@for (s of d.searches; track $index) {<li><span class="adm-main"><b>{{ s.query }}</b></span><time class="App__search-note">{{ ago(s.at) }}</time></li>} @empty {<li><span class="adm-main"><small>No searches.</small></span></li>}</ul>
+          <div class="adm-card-head"><button type="button" class="adm-link" (click)="mine('searches')"><h2>Searches</h2></button><span class="App__search-note">{{ t.searches }}</span></div>
+          <ul class="adm-list">@for (s of d.searches; track $index) {<li><button type="button" class="adm-row" (click)="metric('searches', 'query', s.query)"><span class="adm-main"><b>{{ s.query }}</b></span><time class="App__search-note">{{ ago(s.at) }}</time></button></li>} @empty {<li><span class="adm-main"><small>No searches.</small></span></li>}</ul>
         </section>
         <section class="adm-card">
-          <div class="adm-card-head"><h2>Likes</h2><span class="App__search-note">{{ t.likes }}</span></div>
+          <div class="adm-card-head"><button type="button" class="adm-link" (click)="mine('likes')"><h2>Likes</h2></button><span class="App__search-note">{{ t.likes }}</span></div>
           <ul class="adm-list">@for (l of d.likes; track $index) {<li><button type="button" class="adm-row" (click)="song(l.song.videoId)"><img [src]="l.song.thumbnail || fallback" alt="" loading="lazy" (error)="$any($event.target).src = fallback" /><span class="adm-main"><b>{{ l.song.title }}</b><small>{{ l.song.artists }}</small></span><time class="App__search-note">{{ ago(l.at) }}</time></button></li>} @empty {<li><span class="adm-main"><small>No likes.</small></span></li>}</ul>
         </section>
         <section class="adm-card">
           <div class="adm-card-head"><h2>Devices</h2><span class="App__search-note">logins</span></div>
-          <ul class="adm-list">@for (x of d.devices; track $index) {<li><span class="adm-main"><b>{{ x.name }}</b><small [attr.title]="x.userAgent">since {{ when(x.since) }} · used {{ ago(x.lastUsed) }}</small></span></li>} @empty {<li><span class="adm-main"><small>No logins.</small></span></li>}</ul>
+          <ul class="adm-list">@for (x of d.devices; track $index) {<li><button type="button" class="adm-row" (click)="metric('devices', 'device', x.name)"><span class="adm-main"><b>{{ x.name }}</b><small [attr.title]="x.userAgent">since {{ when(x.since) }} · used {{ ago(x.lastUsed) }}</small></span></button></li>} @empty {<li><span class="adm-main"><small>No logins.</small></span></li>}</ul>
         </section>
       </div>
 
@@ -207,6 +207,13 @@ export class AdminUserComponent {
   }
   protected user(id: number): void {
     this.views.open({ kind: 'admin', id: `user:${id}` });
+  }
+  /** This listener's numbers on a metric page (all time, filtered to them). */
+  protected mine(key: string): void {
+    this.views.open({ kind: 'admin', id: metricId(key, 'all', { name: 'user', value: String(this.userId()) }) });
+  }
+  protected metric(key: string, name: string, value: string): void {
+    this.views.open({ kind: 'admin', id: metricId(key, 'all', { name, value }) });
   }
   protected report(id: number): void {
     this.views.open({ kind: 'admin', id: `report:${id}` });
