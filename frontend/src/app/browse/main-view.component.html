@@ -64,7 +64,7 @@
       @if (format === 'list') {
         <button class="seeall" (click)="row.expanded.set(!row.expanded())">{{ row.expanded() ? 'Show less' : 'Show all' }}</button>
       } @else {
-        <button class="seeall hv-playall" (click)="playRow(row.songs(), row.title)"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
+        <button class="seeall hv-playall" (click)="playRow(row.songs(), row.title)" [disabled]="actions.isStarting(row.title)" [class.is-busy]="actions.isStarting(row.title)" [attr.aria-busy]="actions.isStarting(row.title)"><i [class]="actions.isStarting(row.title) ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i> Play all</button>
       }
     </div>
     <!-- the first song row: cover flow; the 4th: bone chart (home-viz/, which row gets which: home-viz.service.ts) -->
@@ -122,7 +122,7 @@
     <section class="App__section App__your-shows mw-local-row hv-row hv-cloud-row" [hidden]="chip() === 'podcasts'">
       <div class="App__section-header">
         <div class="App__section-title"><h2><img class="App__section-skull" src="/theme/pins/vinyl-hands.webp" alt="" aria-hidden="true" /><span>Your top bones</span></h2><span class="App__search-note">Bigger = more yours</span></div>
-        <button class="seeall hv-playall" (click)="playCloud(songCloud)"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
+        <button class="seeall hv-playall" (click)="playCloud(songCloud)" [disabled]="actions.isStarting('Your top bones')" [class.is-busy]="actions.isStarting('Your top bones')" [attr.aria-busy]="actions.isStarting('Your top bones')"><i [class]="actions.isStarting('Your top bones') ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i> Play all</button>
       </div>
       <div app-song-cloud #songCloud id="songCloud" [songs]="cloud" (menu)="songMenu.open($event)"></div>
     </section>

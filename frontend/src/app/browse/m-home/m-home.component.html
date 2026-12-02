@@ -64,7 +64,7 @@
         <h2>{{ row.title }}</h2>
       </div>
       @if (listSongs(row.songs()).length > 1) {
-        <button class="m-playall" (click)="playAll(row.songs(), row.title, $event)"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
+        <button class="m-playall" (click)="playAll(row.songs(), row.title, $event)" [disabled]="actions.isStarting(row.title)" [class.is-busy]="actions.isStarting(row.title)" [attr.aria-busy]="actions.isStarting(row.title)"><i [class]="actions.isStarting(row.title) ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i> Play all</button>
       } @else if (row.collections().length + episodes(row.songs()).length > 2) {
         <button class="m-row-more" [attr.aria-label]="row.expanded() ? 'Show less' : 'Show all'" [attr.aria-expanded]="row.expanded()" (click)="row.expanded.set(!row.expanded())"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
       }
@@ -175,7 +175,7 @@
       <div class="App__section-header m-head">
         <img class="m-head-avatar" src="/theme/pins/vinyl-hands.webp" alt="" aria-hidden="true" />
         <div class="m-head-titles"><span class="m-overline">Bigger = more yours</span><h2>Your top bones</h2></div>
-        <button class="m-playall" (click)="h.playCloud(songCloud); $event.stopPropagation()"><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
+        <button class="m-playall" (click)="h.playCloud(songCloud); $event.stopPropagation()" [disabled]="actions.isStarting('Your top bones')" [class.is-busy]="actions.isStarting('Your top bones')" [attr.aria-busy]="actions.isStarting('Your top bones')"><i [class]="actions.isStarting('Your top bones') ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i> Play all</button>
       </div>
       <div app-song-cloud #songCloud id="songCloud" [songs]="cloud" (menu)="songMenu.open($event)"></div>
     </section>

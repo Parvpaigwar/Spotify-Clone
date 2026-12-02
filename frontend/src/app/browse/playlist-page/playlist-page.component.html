@@ -30,8 +30,8 @@
 </header>
 
 <div class="pl-actions">
-  <button class="ytm-play" (click)="playFrom(0)" [disabled]="!songs().length" [attr.aria-label]="'Play ' + title()"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
-  <button class="ytm-icon pl-action" (click)="playFrom(0, true)" [disabled]="!songs().length" [attr.aria-label]="'Shuffle ' + title()" title="Shuffle play"><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
+  <button class="ytm-play" (click)="playFrom(0)" [disabled]="!songs().length || busy()" [class.is-busy]="busy()" [attr.aria-busy]="busy()" [attr.aria-label]="'Play ' + title()"><i [class]="busy() ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
+  <button class="ytm-icon pl-action" (click)="playFrom(0, true)" [disabled]="!songs().length || busy(true)" [class.is-busy]="busy(true)" [attr.aria-busy]="busy(true)" [attr.aria-label]="'Shuffle ' + title()" title="Shuffle play"><i [class]="busy(true) ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-shuffle'" aria-hidden="true"></i></button>
   @if (shared() && !shared()!.isOwner) {
     <button class="ytm-pill pl-save-shared" (click)="saveShared()" [disabled]="saving()"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> Save to your library</button>
   }

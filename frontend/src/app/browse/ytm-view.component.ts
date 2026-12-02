@@ -208,10 +208,19 @@ export class YtmViewComponent {
 
   // ---------- playing ----------
   protected playFrom(songs: SongData[], index: number, shuffle = false): void {
+    this.actions.playAll(songs, index, this.playLabel(), shuffle);
+  }
+
+  private playLabel(): string {
     const v = this.view();
     const label = v?.kind === 'album' ? 'Album' : v?.kind === 'artist' ? 'Artist' : v?.kind === 'library' ? 'Recently played' : 'Playlist';
     const title = this.data()?.header?.title || this.data()?.local?.title || v?.title || '';
-    this.actions.playAll(songs, index, title ? `${label} · ${title}` : label, shuffle);
+    return title ? `${label} · ${title}` : label;
+  }
+
+  /** Play (or Shuffle) tapped and its first song still loading: spinner, disabled. */
+  protected busy(shuffle = false): boolean {
+    return this.actions.isStarting(this.playLabel(), shuffle);
   }
 
   protected async artistRadio(): Promise<void> {

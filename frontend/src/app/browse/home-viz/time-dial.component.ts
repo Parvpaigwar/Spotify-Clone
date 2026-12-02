@@ -51,7 +51,7 @@ interface Dot {
       <button type="button" class="hv-time-step" aria-label="Newer decade" [disabled]="index() === 0" (click)="go(index() - 1)"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
       <span class="hv-caption-text"><span class="hv-caption-title">The {{ label() }}</span><span class="hv-caption-sub">{{ songs().length ? songs().length + ' songs' : '…' }}</span></span>
       <button type="button" class="hv-time-step" aria-label="Older decade" [disabled]="index() === decades.length - 1" (click)="go(index() + 1)"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-      <button type="button" class="m-playall hv-time-play" [disabled]="!songs().length" (click)="playDecade()"><i class="fa-solid fa-play" aria-hidden="true"></i> Play this decade</button>
+      <button type="button" class="m-playall hv-time-play" [disabled]="!songs().length || actions.isStarting('The ' + label())" [class.is-busy]="actions.isStarting('The ' + label())" [attr.aria-busy]="actions.isStarting('The ' + label())" (click)="playDecade()"><i [class]="actions.isStarting('The ' + label()) ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i> Play this decade</button>
     </div>
     <!-- the orbiting songs for keyboards / screen readers (and tests): the canvas is decorative -->
     <ul class="hv-time-list">
@@ -61,7 +61,7 @@ interface Dot {
 })
 export class TimeDialComponent extends VizBase {
   private readonly online = inject(OnlineSongsService);
-  private readonly actions = inject(LibraryActionsService);
+  protected readonly actions = inject(LibraryActionsService);
   private readonly zone = inject(NgZone);
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly stageRef = viewChild.required<ElementRef<HTMLElement>>('stage');

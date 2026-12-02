@@ -353,9 +353,9 @@
 .App__queue-row:hover {
   background: rgba(255, 255, 255, 0.05);
 }
+/* "Now playing": the same columns as the rows below (bars in the grip slot, then the cover + text), so its cover
+   lines up with theirs and the accent stripe stays left of the bars */
 .App__queue-row.is-now {
-  gap: 10px;
-  padding: 6px 10px;
   background: linear-gradient(90deg, rgba(164, 91, 255, 0.2), rgba(164, 91, 255, 0.04));
   box-shadow: inset 3px 0 0 var(--mood-accent, #c6ff3d);
 }
@@ -452,9 +452,20 @@
   color: var(--text);
   background: rgba(255, 255, 255, 0.08);
 }
-.App__queue-bars {
-  width: 22px;
+/* always shown (boneBars hides itself while paused, which used to shift the row's columns); still when paused */
+.App__queue-bars,
+.is-playing .App__queue-bars {
+  display: flex;
+  width: 26px;
   justify-content: center;
+  gap: 2px;
+}
+.App__queue-bars i {
+  width: 3px;
+}
+body:not(.is-playing) .App__queue-bars i {
+  animation-play-state: paused;
+  opacity: 0.6;
 }
 .App__queue-more {
   margin: 6px 8px 0;
@@ -1069,7 +1080,9 @@
   gap: 12px;
 }
 .App__song-row-head .App__song-more-btn {
+  flex-shrink: 0;
   margin-top: 0;
+  white-space: nowrap;
 }
 .App__song-cards {
   display: grid;
@@ -2125,8 +2138,10 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
     column-gap: 10px;
     padding: 6px 0;
   }
+  /* highlight reaches 10px into the gutter so the accent stripe never touches the bars; covers stay in line */
   .App__now-panel.is-expanded .App__queue-row.is-now {
-    grid-template-columns: 18px 44px minmax(0, 1fr);
+    margin: 0 -10px;
+    padding: 6px 10px;
   }
   .App__now-panel.is-expanded .App__queue-bars,
   .App__now-panel.is-expanded .App__queue-grip {
@@ -2316,4 +2331,37 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   .App__now-panel.is-swiping { user-select: none; -webkit-user-select: none; }
   .App__now-panel.is-swiping .App__now-stage,
   .App__now-panel.is-swiping .App__np-title { will-change: transform, opacity; }
+}
+
+/* Phone page: the see-through sticky header gets a soft cover-coloured, blurred backdrop once the hero (cover) has
+   scrolled under it (NowPanelComponent.watchHeader → .is-head-solid), so section headings scroll UNDER
+   "Playing from …" instead of colliding with it. At the top it stays fully transparent. Opacity only. */
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__now-panel-header::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -26px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(180deg,
+      color-mix(in srgb, var(--np-color) 55%, #0b090e) 0%,
+      color-mix(in srgb, var(--np-color) 38%, #0b090e) 62%,
+      color-mix(in srgb, var(--np-color) 20%, transparent) 82%,
+      transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent);
+    mask-image: linear-gradient(180deg, #000 70%, transparent);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  /* the blur only while shown: an invisible backdrop-filter still costs every frame (song swipe, scrolling) */
+  .App__now-panel.is-expanded.is-head-solid .App__now-panel-header::before {
+    opacity: 1;
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  /* "Up next" never breaks into two lines on 360px phones; the long radio name next to it takes the ellipsis */
+  .App__now-panel.is-expanded .ytm-upnext-head > span {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
 }
