@@ -7,7 +7,8 @@
 //   home           { ... }                                      — home page options
 //   whatsNewSeenAt number (ms)                                  — last time the bell's page was opened
 //   nowPlayingSize 'half' | 'full'
-//   appIcon        string                                      — chosen app / tab icon id (core/app-icons.ts)
+//   appIcon        string                                      — chosen app / tab icon id (core/app-icons.ts; 'custom' = appIconCustom)
+//   appIconCustom  string (server-only, POST me/app-icon)      — the listener's own icon picture URL (never PATCHed)
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { AccountService } from './account.service';
 import { YtMusicApi } from './ytmusic';
@@ -88,11 +89,21 @@ export class PreferencesService {
     this.timer = setTimeout(() => this.flush(), SAVE_DELAY);
   }
 
+  /** A key only the server writes (appIconCustom): taken into the copy here, never sent back with PATCH. */
+  adopt(key: string, v: unknown): void {
+    const next = { ...this.value() };
+    if (v === null || v === undefined) delete next[key];
+    else next[key] = v;
+    this.value.set(next);
+    this.saveLocal(next);
+  }
+
   private async load(): Promise<void> {
     try {
       const { preferences } = await this.api.preferences();
       // Keys changed locally but not yet sent win over the server's copy
       const merged = withoutRemoved({ ...readLocal(), ...preferences, ...this.pending });
+      if (!('appIconCustom' in preferences)) delete merged['appIconCustom']; // server-only: the server's copy decides
       this.value.set(merged);
       this.saveLocal(merged);
       if (Object.keys(this.pending).length) this.flush(); // changes from before the reload: send them now

@@ -237,6 +237,10 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
             ["Sent to the crypt", "We'll dig into it. Check My reports for an answer."],
         ],
     },
+    iconSet: {
+        art: [pin("vinyl-skull"), theme("pinkskull")],
+        lines: [["New icon set", "Marrow wears its new face on your home screen."]],
+    },
     adminSaved: {
         art: [pin("vinyl-skull")],
         lines: [["Saved", "{name}"]],

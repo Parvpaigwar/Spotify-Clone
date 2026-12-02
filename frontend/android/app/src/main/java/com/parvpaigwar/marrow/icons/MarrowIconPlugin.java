@@ -1,9 +1,12 @@
 package com.parvpaigwar.marrow.icons;
 
+import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,6 +27,8 @@ import java.util.List;
  *   listIcons() → {icons: [{name, alias, isDefault}]}
  *   getIcon()   → {name, pending}        name = the icon the launcher shows now, pending = chosen, not applied yet
  *   setIcon({name, now?}) → {name, pending, applied}
+ *   pinShortcut({url | data, label?}) → {supported, requested, updated}   "Your picture" (CustomIconShortcut)
+ *   disableShortcut() → {disabled}
  *
  * How: every icon is an {@code <activity-alias>} of MarrowActivity with the LAUNCHER intent filter
  * (AndroidManifest.xml); exactly one is enabled. Switching = enable the new alias FIRST, then disable the others
@@ -33,7 +38,9 @@ import java.util.List;
  * (DONT_KILL_APP keeps the process, not the task), which would stop the music in the WebView. So setIcon() only
  * remembers the choice; it is applied when Marrow is in the background with nothing in the player (no lock-screen
  * player shown by MarrowMedia), checked when the activity stops and every 30 s while it stays in the background.
- * {@code now: true} applies at once (the app may close). The launcher itself can take a few seconds to redraw.
+ * {@code now: true} (the picker's Save, after the listener confirmed "Marrow will close for a moment") switches at
+ * once and RESTARTS Marrow from the new alias (switchNowAndRestart): JS saved the position and paused first.
+ * The launcher itself can take a few seconds to redraw.
  */
 @CapacitorPlugin(name = "MarrowIcon")
 public class MarrowIconPlugin extends Plugin {
@@ -119,7 +126,10 @@ public class MarrowIconPlugin extends Plugin {
             savePending(name);
             boolean applied = false;
             if (now) {
-                applied = apply(name);
+                // Answer JS first, then switch + restart on the next main-loop turn (the old task goes away)
+                call.resolve(status(false));
+                main.post(() -> switchNowAndRestart(name));
+                return;
             } else {
                 // Enabling the new alias early is harmless, but it shows two icons until the old one goes:
                 // so nothing changes on the launcher before the switch is safe.
@@ -129,6 +139,86 @@ public class MarrowIconPlugin extends Plugin {
         } catch (Exception e) {
             Log.w(TAG, "setIcon failed", e);
             call.reject("Could not change the icon", "FAILED", e);
+        }
+    }
+
+    // ---------- "Your picture": a pinned home-screen shortcut (CustomIconShortcut) ----------
+
+    @PluginMethod
+    public void pinShortcut(PluginCall call) {
+        final String url = call.getString("url");
+        final String data = call.getString("data");
+        String l = call.getString("label", "Marrow");
+        final String label = l == null || l.trim().isEmpty() ? "Marrow" : l.trim();
+        new Thread(() -> {
+            final Bitmap icon;
+            try {
+                icon = CustomIconShortcut.adaptiveBitmap(CustomIconShortcut.load(url, data));
+            } catch (Exception e) {
+                Log.w(TAG, "custom icon picture failed", e);
+                call.reject("The picture couldn't be loaded", "PICTURE_FAILED", e);
+                return;
+            }
+            main.post(() -> {
+                try {
+                    CustomIconShortcut.Result r = CustomIconShortcut.publish(getContext(), icon, label);
+                    JSObject o = new JSObject();
+                    o.put("supported", r.supported);
+                    o.put("requested", r.requested);
+                    o.put("updated", r.updated);
+                    call.resolve(o);
+                } catch (Exception e) {
+                    Log.w(TAG, "pinShortcut failed", e);
+                    call.reject("Could not add the shortcut", "FAILED", e);
+                }
+            });
+        }, "MarrowIconShortcut").start();
+    }
+
+    @PluginMethod
+    public void disableShortcut(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("disabled", CustomIconShortcut.disable(getContext()));
+        call.resolve(o);
+    }
+
+    // ---------- switch right now (Save in the picker), then restart Marrow from the new icon ----------
+
+    /**
+     * 1. enable the new alias (never zero launcher entries); 2. close this task and start a new one through the new
+     * alias. The order matters: MarrowActivity is singleTask, so while the old instance is alive a start would just
+     * reuse it inside the old task, which Android removes once its alias is disabled. finishAndRemoveTask() first
+     * (the activity is still on screen, so the start is allowed as a foreground start); 3. disable the other aliases
+     * (apply(), which also clears the pending choice). Any failure → the switch still happens and the listener opens
+     * Marrow again from the new icon.
+     */
+    private void switchNowAndRestart(String name) {
+        String alias = aliasOf(name);
+        if (alias == null) return;
+        try {
+            getContext().getPackageManager().setComponentEnabledSetting(component(alias), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+        } catch (Exception e) {
+            Log.w(TAG, "enabling the new icon failed", e);
+            return; // nothing changed: the old icon stays, the app stays open
+        }
+        Activity activity = getActivity();
+        if (activity != null && !activity.isFinishing()) {
+            Intent launch = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(component(alias))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                activity.finishAndRemoveTask();
+                activity.startActivity(launch);
+                activity.overridePendingTransition(0, 0);
+            } catch (Exception e) {
+                Log.w(TAG, "restart after the icon switch failed (the listener opens Marrow again)", e);
+            }
+        }
+        try {
+            apply(name);
+        } catch (Exception e) {
+            Log.w(TAG, "disabling the old icons failed", e);
         }
     }
 

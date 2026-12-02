@@ -407,6 +407,9 @@ export class YtMusicApi {
   logout = () => this.send('POST', 'auth/logout');
   me = () => this.get<{ user: MarrowUser }>('auth/me');
   setAvatar = (avatar: string | null) => this.send<{ user: MarrowUser }>('POST', 'auth/avatar', { avatar });
+  /** The listener's own app icon picture (core/app-icons.ts): a 512×512 data URL, or null to remove it */
+  setAppIcon = (image: string | null) =>
+    this.send<{ appIconCustom: string | null; preferences: Record<string, unknown> }>('POST', 'me/app-icon', { image });
   // Email verification: the email carries a 6-digit code (shell/otp-code.component.ts) and a fallback link that
   // opens /?verify=<token> (core/verify-email.service.ts)
   setEmail = (email: string) => this.send<{ user: MarrowUser }>('POST', 'auth/email', { email });

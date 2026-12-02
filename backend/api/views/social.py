@@ -27,6 +27,21 @@ def preferences(request):
 @csrf_exempt
 @handle_errors
 @with_user
+def app_icon(request):
+    """POST {image: data URL | null}: the listener's own app icon picture (preferences_service.set_custom_icon)
+    → {appIconCustom, preferences}. Guest → 403 LOGIN_REQUIRED."""
+    if request.method != "POST":
+        return error("METHOD_NOT_ALLOWED", request.method, 405)
+    body = json_object(request)
+    if body is None or "image" not in body:
+        return error("BAD_REQUEST", "Send {image: <data URL | null>}", 400)
+    prefs = preferences_service.set_custom_icon(request.marrow_user, body["image"])
+    return JsonResponse({"appIconCustom": prefs.get("appIconCustom"), "preferences": prefs})
+
+
+@csrf_exempt
+@handle_errors
+@with_user
 def taste(request):
     """GET: {taste, seeds} for the personal home page · POST {artists, genres}: add score deltas → {taste}."""
     if request.method == "POST":
