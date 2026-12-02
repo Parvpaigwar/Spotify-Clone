@@ -1,5 +1,6 @@
 <ion-app>
-  <div class="App">
+  <!-- behind the Log in screen nothing of the app is laid out / painted (auth.css .App.is-behind-auth) -->
+  <div class="App" [class.is-behind-auth]="account.locked()">
     <!-- ===== Top bar: logo + history arrows | home + search | user ===== -->
     <header app-top-bar></header>
 

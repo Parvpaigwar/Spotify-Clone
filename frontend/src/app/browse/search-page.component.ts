@@ -178,10 +178,14 @@ export class SearchPageComponent {
         queueMicrotask(() => this.box().nativeElement.focus({ preventScroll: true }));
       }
     });
-    // a new phase starts at the top
+    // a new phase starts at the top (not on the first run: a new page is at the top already, and writing
+    // scrollTop during the app's first render forced a layout of the whole page, 2026-12-02 startup perf)
+    let firstPhase = true;
     effect(() => {
       this.search.phase();
-      this.body().nativeElement.scrollTop = 0;
+      if (firstPhase) return void (firstPhase = false);
+      const body = this.body().nativeElement;
+      if (body.scrollTop) body.scrollTop = 0;
     });
     inject(DestroyRef).onDestroy(() => {
       this.recognition?.abort?.();

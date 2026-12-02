@@ -23,6 +23,14 @@ export const songUrl = (path: string): string => cloudinaryUrl(path, 'video');
 // Covers: auto format (WebP/AVIF), auto quality and resized to 400px wide, so they load faster
 export const imageUrl = (path: string): string => cloudinaryUrl(path, 'image', 'f_auto,q_auto,w_400/');
 
+/** A cover for a SMALL slot (list rows, chart caps, cloud orbs): catalog covers (googleusercontent "=wN-hN") are
+ *  asked for at `px` instead of the 544 px every parser asks for, so a phone home decodes small bitmaps right after
+ *  launch (2026-12-02 startup perf). Other URLs are unchanged (imageUrl). */
+export const coverAt = (path: string, px: number): string => {
+  const url = imageUrl(path);
+  return url.includes('googleusercontent.com') ? url.replace(/=w\d+-h\d+/, `=w${px}-h${px}`) : url;
+};
+
 // Used when a result has no cover art
 export const FALLBACK_IMAGE =
   'data:image/svg+xml,' +

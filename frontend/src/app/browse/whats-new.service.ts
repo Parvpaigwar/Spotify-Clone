@@ -5,13 +5,14 @@
 //  - web: iTunes albums by that artist, newest first (real release dates).
 // The bell shows a dot when something is newer than PreferencesService `whatsNewSeenAt` (set when the page opens).
 // Loaded once a few seconds after startup and again when the page opens (if older than an hour).
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, NgZone, computed, inject, signal } from '@angular/core';
 import { isWeb } from '../core/mode';
 import { TasteService } from '../core/taste.service';
 import { StorageService } from '../core/storage.service';
 import { PreferencesService } from '../core/preferences.service';
 import { YtCollection, YtMusicApi } from '../core/ytmusic';
 import { recentReleases } from '../core/itunes';
+import { afterStartup } from '../core/idle';
 
 export interface Release {
   id: string;
@@ -46,6 +47,7 @@ export class WhatsNewService {
   private readonly storage = inject(StorageService);
   private readonly prefs = inject(PreferencesService);
   private readonly api = inject(YtMusicApi);
+  private readonly zone = inject(NgZone);
 
   readonly releases = signal<Release[]>([]);
   readonly artists = signal<string[]>([]);
@@ -59,7 +61,7 @@ export class WhatsNewService {
   readonly hasNew = computed(() => this.releases().some((r) => r.at > this.seenAt()));
 
   constructor() {
-    setTimeout(() => this.refresh(), START_DELAY);
+    afterStartup(() => this.zone.run(() => this.refresh()), START_DELAY); // after the first screen, when nobody scrolls
   }
 
   /** The page opened: everything on it is now seen. */

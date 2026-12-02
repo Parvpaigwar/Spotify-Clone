@@ -12,6 +12,11 @@
   overflow: auto;
 }
 
+/* While the screen shows, the app behind it is not rendered at all (app.html .App.is-behind-auth): no style /
+   layout / paint of the home under the form, so typing and the phone keyboard opening (a viewport resize) only
+   lay out this screen (2026-12-02 perf). */
+.App.is-behind-auth { display: none !important; }
+
 /* left: the art */
 .auth-art {
   position: relative;

@@ -587,6 +587,56 @@ Anything that moves continuously (ride lane, lyrics, visualizers) runs in reques
 transform / opacity / clip-path. The player's timeupdate / video poll also run outside Angular (their listeners
 touch the DOM or signals directly), so they don't trigger app-wide change detection 4×/s.
 
+## Startup / scroll performance rules (2026-12-02, "the home lags right after launch")
+Phone report (1.1.0-rc1): the home stuttered for the first seconds after opening. Measured in headless Chrome, phone
+393×852, CPU 4×, cold cache: `frontend/test/startup-perf.mjs` (see its header; `node test/serve-dist.mjs 4361` serves
+the PRODUCTION build with the /__yt proxy). Scenarios: `fresh` (first launch), `returning` (1500 saved songs, 300
+plays), `like` (heart click + unlike on the loaded home; SIZE=1440x900 for desktop), `auth` (Log in screen: typing,
+tab switches, keyboard). Trust its `cpu*` fields (main-thread THREAD time from a trace) when the Mac is busy; frame
+times / long tasks are wall clock. Root causes found and the rules that came out of them:
+- **songsLS is cached in memory** (`StorageService`): parsed once, `saveSong` updates an id → index map, ONE write per
+  burst (0.4 s timer outside the zone; at once on pagehide / hidden; a songsLS written by someone else meanwhile is merged, not overwritten). Home rows used to parse + stringify the whole key
+  (≈1–2 MB after a while) for every one of their ~300 songs = seconds of main thread. Never mutate the returned array;
+  use `saveSongs(list)` for batches.
+- **Row answers are applied in bursts** (`OnlineRowsService.arrive`): answers that come in together render together
+  (≈ 1 change detection per burst), and not in the middle of a scroll gesture (≤ 0.8 s later).
+- **No forced synchronous layout during a render**: sizes come from a ResizeObserver's first report (song cloud, cover
+  flow, graveyard, visualizer, ride lane), not `clientWidth` / `offsetWidth` in `afterNextRender` / `ngOnChanges`. The
+  marquee measures all its elements once per animation frame (reads, then writes). The search page doesn't write
+  `scrollTop` on its first run.
+- **Below-the-fold visuals are prepared in the background** (`core/idle.ts` `stage(order, fn)`): after the first
+  paint, one per idle moment, in page order, never while a finger scrolls (≤ 1.5 s wait). Song cloud layout (+ a
+  precomputed spiral table, squared distances, memoized per songs + box), graveyard stones, the time dial's grooves +
+  first decade's songs. Until then their songs are hidden autoplay markers and the sections keep their fixed height.
+  Data and images are ready before the listener scrolls there; nothing waits for the scroll: `warmImages()` (after
+  row bursts and staged jobs) switches the home's remaining `loading="lazy"` covers to eager in idle moments, 4 at a
+  time, `fetchpriority=low`, paused while scrolling.
+- **Non-urgent work waits** (`afterStartup(fn, delay)`: after the first paint + delay, idle, not mid-scroll, outside
+  the zone): update check (5 s), live-update bundle check (8 s), what's new (6 s), the native icon state (2 s). The
+  remote recipe fetch runs outside Angular's zone. Waiting loops / timers use `later()` (root zone): a zone timer
+  every 50 ms (TasteService.ready) ran app-wide change detection 20×/s at launch.
+- **Covers**: list rows / chart caps / cloud orbs / stones ask for small catalog sizes (`coverAt(url, px)` in
+  `core/media.ts`), every card `<img>` has `loading="lazy" decoding="async"`.
+- **The song cloud doesn't follow likes live** (ranked from the song list only, likes / taste read untracked): a heart
+  re-ran the whole spiral layout in the click's task (~1 s freeze on desktop).
+- **Nothing renders behind the Log in screen**: `.App.is-behind-auth` = `display: none` while `account.locked()`, and
+  the home rows start only after unlocking (a guest home was built, then thrown away at login). Typing / the phone
+  keyboard used to re-layout the whole home under the form.
+- **Speed dial swipes** use a passive listener outside the zone (a template `(scroll)` ran app-wide change detection
+  per scroll event). General rule: no `(scroll)` / `(pointermove)` template bindings on things that scroll.
+- The Font Awesome stylesheet from the CDN is loaded without blocking (preload → stylesheet): a blocking stylesheet
+  also held back the app's module scripts until the CDN answered.
+- `window.__marrowPerf = {cd: 0, cdMs: 0}` set before the app starts makes `app.ts` count change-detection passes.
+- Android native side checked: hardware acceleration is on (default), plugin `load()`s are light (MarrowMedia posts its
+  setup, MarrowUpdater cleans up on a worker thread, MarrowIcon does a few PackageManager reads); nothing changed there.
+Measured 2026-12-02 (production build, CPU 4×; the Mac was badly overloaded, so CPU-time numbers are the reliable ones):
+like on the loaded home, desktop: main-thread CPU 2742 → 1434 ms, longest CPU task 969 → 94 ms, layout 562 → 43 ms,
+change-detection time 2402 → 131 ms, frames during the window 4 → 56; phone: CPU 1904 → 650 ms, CD 3677 → 381 ms.
+Log in screen (type + switch tabs + keyboard): main-thread CPU 10.1 s → 1.7 s, DOM nodes 5062 → 1228, layout 1424 →
+530 ms. songsLS 300 saves: 1563 → 4.7 ms (86 KB key), 5595 → 18 ms (434 KB). Song cloud layout, 28 orbs on a phone:
+131 → 17 ms. Full home startup A/B (fresh / returning) was not reproducible on the overloaded machine: re-run
+`startup-perf.mjs` on a quiet Mac. Tests that wait for the cloud's orbs must allow ~1–2 s (staged, not first render).
+
 ## Android lock screen / notification / headset buttons (2026-11-30)
 The Android WebView ignores `navigator.mediaSession` and Android may freeze a backgrounded app, so on the phone
 there was no lock-screen player, no notification, AirPods buttons did nothing and the next song often never loaded

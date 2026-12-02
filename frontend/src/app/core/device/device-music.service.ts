@@ -1,7 +1,7 @@
 // YouTube Music from the device itself (the user's own IP), SimpMusic style: the same catalog answers as
 // YtMusicApi (Marrow's /api/v1), plus audio URLs and YouTube lyrics, without Marrow's backend.
 // Transport: CapacitorHttp in the native app, the dev server's /__yt proxy in the browser (see http.ts).
-import { Injectable } from '@angular/core';
+import { Injectable, NgZone, inject } from '@angular/core';
 import { ApiError, LyricsData, Quality, YtCollection, YtHeader, YtShelf, YtTrack } from '../ytmusic';
 import { Catalog } from './catalog';
 import { DeviceError, getTransport, mediaUrl } from './http';
@@ -38,7 +38,8 @@ export class DeviceMusic {
 
   constructor() {
     setAppVersion(environment.appVersion);
-    this.remote.start().catch(() => {}); // never throws; errors are in the device's diagnostics
+    // outside Angular's zone: its fetch + 6-hourly timer need no rendering (listeners like the update popup set signals)
+    inject(NgZone).runOutsideAngular(() => this.remote.start().catch(() => {})); // never throws; errors are in the device's diagnostics
   }
 
   /** 'native' | 'browser' | 'node' */

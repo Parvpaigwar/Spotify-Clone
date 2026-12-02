@@ -16,7 +16,7 @@
       <h2>Speed dial</h2>
     </div>
   </div>
-  <div class="m-dial-pages" #dialEl (scroll)="onDialScroll(dialEl)">
+  <div class="m-dial-pages" #dialEl>
     @for (page of dialPages(); track $index) {
       <div class="m-dial-page">
         @for (t of page; track t.key) {

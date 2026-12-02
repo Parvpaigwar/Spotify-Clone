@@ -8,6 +8,7 @@ import { MODE_SWITCH, isApp } from '../core/mode';
 import { DeviceMusic } from '../core/device/device-music.service';
 import { CHECK_EVERY_MS, ReleaseInfo, UpdatePopup, apkOf, checkForUpdate, popupState, snoozeUpdate } from '../core/update-check';
 import { MarrowUpdater, MarrowUpdaterPlugin, UpdateProgress, canSelfUpdate, updateErrorText } from '../core/updater';
+import { afterStartup } from '../core/idle';
 
 const RELEASES_PAGE = 'https://github.com/Parvpaigwar/Spotify-Clone/releases/latest';
 
@@ -397,7 +398,9 @@ export class UpdatePopupComponent {
     const remote = this.device?.remote;
     if (remote) destroy.onDestroy(remote.onChange(() => this.show()));
     const resume = App.addListener('resume', () => this.zone.run(() => this.onResume()));
-    this.check();
+    // the first check waits until the home is on screen and nobody scrolls (core/idle.ts): it is a GitHub API call
+    // + a render, nobody waits for it in the first seconds (2026-12-02 startup perf)
+    afterStartup(() => this.zone.run(() => this.check()), 5000);
     const timer = setInterval(() => this.check(), CHECK_EVERY_MS);
     destroy.onDestroy(() => (clearInterval(timer), resume.then((h) => h.remove())));
   }

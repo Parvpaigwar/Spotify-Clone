@@ -4,6 +4,7 @@ import { imageUrl } from '../../core/media';
 import { OnlineSongsService } from '../../core/online-songs.service';
 import { LibraryActionsService } from '../library-actions.service';
 import { VizBase } from './viz-base';
+import { stage as stageWork } from '../../core/idle';
 
 const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950];
 /** One decade per third of a turn. */
@@ -86,6 +87,8 @@ export class TimeDialComponent extends VizBase {
   private h = 0;
   private dpr = 1;
   private grooves: HTMLCanvasElement | null = null;
+  /** The staged background preparation ran (before it, sizes are not measured and nothing is drawn). */
+  private prepared = false;
   private jag: number[] = [];
   private dots: Dot[] = [];
   private reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -106,7 +109,19 @@ export class TimeDialComponent extends VizBase {
       const canvas = this.canvasRef().nativeElement;
       const stage = this.stageRef().nativeElement;
       this.zone.runOutsideAngular(() => {
-        const ro = new ResizeObserver(() => this.resize());
+        // Startup (2026-12-02): the grooves are pre-rendered and the first decade searched in the BACKGROUND after
+        // the first screen (core/idle.ts stage: an idle moment, never mid-scroll), not during the first render and
+        // not only when the dial scrolls near: by the time the listener gets here it is drawn and filled.
+        stageWork(20, () => {
+          this.prepared = true;
+          this.resize();
+          this.draw(true);
+          if (!this.started) {
+            this.started = true;
+            this.zone.run(() => this.load(0));
+          }
+        });
+        const ro = new ResizeObserver(() => this.prepared && this.resize());
         ro.observe(stage);
         const io = new IntersectionObserver(
           ([e]) => {
@@ -116,8 +131,13 @@ export class TimeDialComponent extends VizBase {
             this.started = true;
             this.zone.run(() => this.load(0));
           }
-          if (this.visible) this.draw();
-          else this.stop();
+          if (this.visible) {
+            if (!this.prepared) {
+              this.prepared = true; // scrolled here before the background got to it: prepare now
+              this.resize();
+            }
+            this.draw();
+          } else this.stop();
           },
           { rootMargin: '400px 0px' },
         );
@@ -340,8 +360,8 @@ export class TimeDialComponent extends VizBase {
     return c;
   }
 
-  private draw(): void {
-    if (!this.w || !this.grooves || !this.visible) return;
+  private draw(force = false): void {
+    if (!this.w || !this.grooves || (!this.visible && !force)) return;
     const g = this.canvasRef().nativeElement.getContext('2d')!;
     const { w, h } = this;
     const cx = w / 2;

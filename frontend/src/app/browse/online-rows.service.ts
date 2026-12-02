@@ -6,6 +6,7 @@ import { TasteService } from '../core/taste.service';
 import { YtCollection, YtMusicApi, YtTrack, trackToSong } from '../core/ytmusic';
 import { isWeb } from '../core/mode';
 import { searchAlbums, searchPodcastEpisodes } from '../core/itunes';
+import { later, warmImages, whenQuiet } from '../core/idle';
 
 // Port of onlineRows.js.
 // Extra home-page rows (same sections in both modes, see loadOnlineRows), ABOVE the local songs
@@ -151,24 +152,43 @@ export class OnlineRowsService {
         if (gen !== null && gen !== this.generation) return; // the home was rebuilt for another listener meanwhile
         const songs = Array.isArray(result) ? result : result.songs;
         const collections = Array.isArray(result) ? [] : result.collections;
-        if (!Array.isArray(result) && result.podcast) section.kind.set('podcast');
         const fresh = songs
           .filter((song) => !seenIds.has(String(song.id)))
           .map((song) => (mood || (genre && !song.genre) ? { ...song, ...(mood ? { mood } : {}), ...(genre && !song.genre ? { genre } : {}) } : song));
-        fresh.forEach((song) => {
-          seenIds.add(String(song.id));
-          this.storage.saveSong(song);
+        fresh.forEach((song) => seenIds.add(String(song.id)));
+        // shown together with the other rows that answered meanwhile (one render, see arrive)
+        this.arrive(() => {
+          if (gen !== null && gen !== this.generation) return;
+          this.storage.saveSongs(fresh);
+          if (!Array.isArray(result) && result.podcast) section.kind.set('podcast');
+          section.songs.set(fresh);
+          section.collections.set(collections);
+          if (fresh.length || collections.length) section.hidden.set(false);
+          else remove();
         });
-        section.songs.set(fresh);
-        section.collections.set(collections);
-        if (fresh.length || collections.length) section.hidden.set(false);
-        else remove();
       })
       .catch((error) => {
         if (gen !== null && gen !== this.generation) return;
         console.warn(`Couldn't load "${title}":`, error.message);
-        remove();
+        this.arrive(remove);
       });
+  }
+
+  // Rows answer one by one over several seconds right after launch; each answer used to re-render the home on its
+  // own while the listener scrolled (2026-12-02 startup perf). Now answers that come in together are applied
+  // together (≈ 1 render per burst), and not in the middle of a scroll gesture (at the latest 0.8 s later).
+  private arrivals: (() => void)[] = [];
+  private arriveScheduled = false;
+  private arrive(apply: () => void): void {
+    this.arrivals.push(apply);
+    if (this.arriveScheduled) return;
+    this.arriveScheduled = true;
+    later(() => whenQuiet(() => {
+      this.arriveScheduled = false;
+      const batch = this.arrivals.splice(0);
+      for (const fn of batch) fn();
+      warmImages(); // their covers further down: fetched in the background before the listener scrolls there
+    }, 800), 60);
   }
 
   // `seenIds`: IDs already on the page. A song shows only once, so "next song" (page order) never loops.

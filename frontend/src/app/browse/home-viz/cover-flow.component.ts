@@ -47,12 +47,18 @@ export class CoverFlowComponent extends VizBase {
     afterNextRender(() => {
       const el = this.track().nativeElement;
       const measure = () => (this.step = (el.querySelector<HTMLElement>('.hv-flow-item')?.offsetWidth || 1));
-      measure();
-      // start with a couple of covers on the left too, so the row reads as a shelf from the first look
-      const start = Math.min(2, this.songs().length - 1);
-      el.scrollLeft = start * this.step;
-      this.focus.set(start);
-      const ro = new ResizeObserver(measure);
+      // measured in the ResizeObserver's first report (right after the next layout, the page is laid out already)
+      // instead of here: reading offsetWidth in the middle of a render forced a layout of the whole home
+      let first = true;
+      const ro = new ResizeObserver(() => {
+        measure();
+        if (!first) return;
+        first = false;
+        // start with a couple of covers on the left too, so the row reads as a shelf from the first look
+        const start = Math.min(2, this.songs().length - 1);
+        el.scrollLeft = start * this.step;
+        this.focus.set(start);
+      });
       ro.observe(el);
       // outside Angular's zone: a scroll event must not run change detection for the whole app
       const onScroll = () => this.onScroll();
