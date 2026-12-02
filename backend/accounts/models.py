@@ -35,7 +35,8 @@ class User(AbstractUser):
     email_verified_at = models.DateTimeField(null=True, blank=True)
     starter_playlists_at = models.DateTimeField(null=True, blank=True)
     # Profile picture (services/auth_service.set_avatar): "" = none (the frontend shows the initial), a skull path
-    # from common/skulls.py, or an uploaded JPEG/PNG/WebP data URL <= 400 KB. Validated like playlist covers.
+    # from common/skulls.py, a Cloudinary URL of the uploaded picture (marrow/avatars/<id>, common.media_store) or, when
+    # Cloudinary is not configured, the uploaded JPEG/PNG/WebP data URL <= 400 KB. Validated like playlist covers.
     avatar = models.TextField(blank=True, default="")
 
     USERNAME_FIELD = "email"

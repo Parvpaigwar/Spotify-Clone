@@ -189,6 +189,19 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   `browse/profile-picture.component.ts` (Settings → Your Marrow account: "Change picture" opens the cover picker in
   `mode="avatar"`: round preview, Remove), `AccountService.avatar/setAvatar`. Logged out / guest → localStorage
   `marrowAvatarLS` only ("Log in to keep it on every device"). CSS at the end of `src/covers.css`. Test: `test/avatar.mjs`.
+- **Pictures on Cloudinary (2026-12-02, developer: "the DB must not fill up"):** uploaded avatars + playlist covers
+  are no longer base64 in SQLite. The browser still sends a data URL; the server validates it (`clean_image`),
+  uploads it (`common/media_store.py`: signed REST with httpx, `upload_image / delete_image / is_configured`) to
+  `marrow/avatars/<user id>` / `marrow/covers/<user id>/<playlist id>` (overwrite + invalidate) and stores only the
+  URL (`res.cloudinary.com/yw5hugio/image/upload/f_auto,q_auto,c_fill,w_400,h_400/v…/…`). Replaced by a skull /
+  removed / playlist deleted → old upload deleted (only the owner's own ids). Accepted stored values: skull path,
+  data URL, or our own `marrow/…` Cloudinary URL (another listener's is copied into your folder; other hosts → 400).
+  Without `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET` (tests, local dev) → data URLs as before; upload failure → 502
+  `IMAGE_STORE_FAILED`. Existing rows: `manage.py move_images_to_cloudinary [--dry-run]` (idempotent, run on Fly
+  after the deploy; steps + the `fly secrets import` line in `backend/README.md`). Cloudinary sends
+  `Access-Control-Allow-Origin: *` (verified), so the blend cover / story canvases (crossOrigin='anonymous') and
+  `cover-color.ts` can read them; `core/image-fallback.ts` retries a failing Cloudinary picture once without its
+  transformation, then the skeleton. Tests: `ytmusic/tests/test_media_store.py` (HTTP mocked).
 - Now Playing (`now-playing/now-view.service.ts`, `song-details.*`, `queue.component.ts`, `device-picker.component.ts`,
   `playback/playback-mode.service.ts`, `src/now-playing.css`): two sizes (header icons, preference `nowPlayingSize`):
   side panel (Lyrics | Queue switch, ">" chevron hides it; the player bar's button brings it back) and the big

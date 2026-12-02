@@ -77,7 +77,7 @@ def _my_playlist(request, pk) -> LocalPlaylist:
 def playlist_detail(request, pk):
     p = _my_playlist(request, pk)
     if request.method == "DELETE":
-        p.delete()
+        library_service.delete_playlist(p)
         return HttpResponse(status=204)
     if request.method in ("PATCH", "PUT"):
         # {title} and/or {image}; image null/"" -> a new random skull (library_service.clean_image)
@@ -92,9 +92,9 @@ def playlist_detail(request, pk):
             p.title = title.strip()[:255]
             fields.append("title")
         if "image" in body:
-            p.image = library_service.clean_image(body["image"])
-            fields.append("image")
-        p.save(update_fields=fields)
+            library_service.set_cover(p, body["image"])  # saves itself, then deletes the old upload
+        if fields:
+            p.save(update_fields=fields)
     return JsonResponse(library_service.playlist_json(p))
 
 

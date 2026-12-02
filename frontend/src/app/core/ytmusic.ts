@@ -110,10 +110,12 @@ export interface YtHeader {
 export interface LyricsLine { startMs: number; endMs: number | null; text: string; words: { startMs: number; text: string }[] }
 export interface LyricsData { provider: string; syncType: 'RICH_SYNCED' | 'LINE_SYNCED' | 'UNSYNCED'; providerId?: string; lines: LyricsLine[] }
 export interface LyricsResponse { lyrics: LyricsData | null; trace: { provider: string; result: string; ms?: number; sync?: string }[] }
-/** `image` = the cover: a skull path ("/theme/...", core/skulls.ts) or an uploaded data:image URL (≤ 400 KB). */
+/** `image` = the cover: a skull path ("/theme/...", core/skulls.ts) or an uploaded picture: sent as a data:image URL
+ *  (≤ 400 KB), stored and returned as a https://res.cloudinary.com/… URL (data URL only when the server has no Cloudinary). */
 export interface LocalPlaylist { id: number; title: string; count: number; thumbnail: string; image?: string; tracks?: YtTrack[]; createdAt?: string; starter?: string | null }
 
-/** `avatar` = profile picture: a skull path ("/theme/...", core/skulls.ts), an uploaded data:image URL (≤ 400 KB) or
+/** `avatar` = profile picture: a skull path ("/theme/...", core/skulls.ts), an uploaded picture (sent as a data:image
+ *  URL ≤ 400 KB, returned as a res.cloudinary.com URL; a data URL when the server has no Cloudinary) or
  *  null (the top bar shows the initial). Set with `setAvatar` (POST auth/avatar). */
 /** Taste scores per artist / genre (core/taste.service.ts). */
 export interface TasteScores { artists: Record<string, number>; genres: Record<string, number>; updatedAt?: string | null }
