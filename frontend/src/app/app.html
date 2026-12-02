@@ -21,6 +21,8 @@
   @if (account.locked()) {<section app-auth-screen></section>}
   <!-- "Save to playlist" pop-over (library-actions.service.ts) -->
   <div app-playlist-picker></div>
+  <!-- "New playlist" sheet, one for every entry point (browse/create-playlist.*) -->
+  <div app-create-playlist></div>
   <!-- Native app: "A new Marrow is out" / "Please update" popup (core/update-check.ts, marrow-recipe.json minAppVersion) -->
   <div app-update-popup></div>
 </ion-app>

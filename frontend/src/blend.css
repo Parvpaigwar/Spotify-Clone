@@ -250,28 +250,6 @@
   gap: 10px;
 }
 
-/* ---------- library: "start a Bone Blend" under the create form ---------- */
-.lib-create {
-  flex-wrap: wrap;
-}
-.lib-create-blend {
-  flex-basis: 100%;
-  padding: 6px 2px 0;
-  border: 0;
-  background: none;
-  color: var(--text-sub);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-.lib-create-blend:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-.lib-create-blend i {
-  margin-right: 4px;
-}
 
 /* ---------- phones: rows on the page gutter, no number column, 28px between sections ---------- */
 @media (max-width: 768px) {

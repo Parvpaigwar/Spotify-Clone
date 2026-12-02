@@ -76,13 +76,8 @@
           </div>
           <input class="ytm-input lib-page-search" type="search" [value]="lib.query()" (input)="lib.query.set($any($event.target).value)" placeholder="Search in Your Library" aria-label="Search in Your Library" />
           <button class="ytm-pill" (click)="lib.nextSort()" title="Change the order"><i class="fa-solid fa-list-ul" aria-hidden="true"></i> {{ lib.sortLabel() }}</button>
+          <button class="ytm-pill ytm-pill--primary lib-page-new" type="button" (click)="createPlaylist()" aria-haspopup="dialog"><i class="fa-solid fa-plus" aria-hidden="true"></i> New playlist</button>
         </div>
-
-        <form class="ytm-inline-form lib-page-create" (submit)="$event.preventDefault(); createPlaylist()">
-          <button app-cover-choose [(image)]="newImage"></button>
-          <input [value]="newTitle()" (input)="newTitle.set($any($event.target).value)" placeholder="Name a new playlist" aria-label="New playlist name" />
-          <button class="ytm-pill" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Create</button>
-        </form>
 
         <div class="App__section-grid-container songRow ytm-row ytm-row--wrap lib-grid">
           @for (item of lib.shown(); track item.key) {

@@ -277,14 +277,12 @@
 }
 
 /* ---------- forms ---------- */
-.ytm-inline-form,
-.ytm-picker-new {
+.ytm-inline-form {
   display: flex;
   gap: 8px;
   margin: 12px 0 4px;
 }
 .ytm-inline-form input,
-.ytm-picker-new input,
 .ytm-field select,
 .ytm-cookie {
   min-width: 0;
@@ -552,12 +550,6 @@
 }
 .ytm-picker .App__settings-row small {
   color: var(--text-sub);
-}
-.ytm-picker-new {
-  margin-top: 8px;
-}
-.ytm-picker-new .ytm-pill {
-  height: 36px;
 }
 
 /* ---------- phones ---------- */

@@ -23,6 +23,7 @@ import { OnlineRowsService } from './browse/online-rows.service';
 import { NowPanelComponent } from './now-playing/now-panel.component';
 import { PlayerBarComponent } from './now-playing/player-bar.component';
 import { PlaylistPickerComponent } from './browse/playlist-picker.component';
+import { CreatePlaylistComponent } from './browse/create-playlist.component';
 import { VerifyEmailService } from './core/verify-email.service';
 import { UpdatePopupComponent } from './ui/update-popup.component';
 
@@ -38,7 +39,7 @@ import { NowViewService } from './now-playing/now-view.service';
 import { LibraryActionsService } from './browse/library-actions.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, UpdatePopupComponent, SearchPageComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent],
   templateUrl: './app.html',
 })
 export class App {

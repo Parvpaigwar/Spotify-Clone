@@ -25,7 +25,7 @@ import { AdminPageComponent } from './admin-page.component';
 import { BrowsePageComponent } from './browse-page.component';
 import { BoneBeatsComponent } from '../games/bone-beats/bone-beats.component';
 import { StylePickerComponent } from '../now-playing/style-picker.component';
-import { CoverChooseComponent } from './cover-picker.component';
+import { CreatePlaylistService } from './create-playlist.service';
 import { ProfilePictureComponent } from './profile-picture.component';
 import { WhatsNewService } from './whats-new.service';
 import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
@@ -51,7 +51,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -102,8 +102,7 @@ export class YtmViewComponent {
 
   // library page
   protected readonly recent = signal<SongData[]>([]);
-  protected readonly newTitle = signal('');
-  protected readonly newImage = signal<string | null>(null); // optional cover for a new playlist; none → random skull
+  private readonly createSheet = inject(CreatePlaylistService);
 
   // stats / profile pages
   protected readonly stats = signal<any>(null);
@@ -228,13 +227,9 @@ export class YtmViewComponent {
   }
 
   // ---------- local playlists ----------
-  protected async createPlaylist(): Promise<void> {
-    const pl = await this.api.createPlaylist(this.newTitle().trim(), this.newImage()).catch(() => null);
-    if (!pl) return this.toast.showToast('serverDown');
-    this.newTitle.set('');
-    this.newImage.set(null);
-    this.actions.refreshPlaylists();
-    this.views.open({ kind: 'local-playlist', id: pl.id, title: pl.title });
+  /** Your Library page "New playlist": the shared create sheet (opens the new playlist's page). */
+  protected createPlaylist(): void {
+    this.createSheet.open({ from: 'library-page' });
   }
 
   // ---------- save / follow (artist, album, catalog playlist → Your Library) ----------

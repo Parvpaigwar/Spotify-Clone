@@ -3,20 +3,18 @@ import { UiStateService } from '../core/ui-state.service';
 import { ViewKind, ViewService } from '../browse/view.service';
 import { LibraryActionsService } from '../browse/library-actions.service';
 import { LibraryFilter, LibraryItemsService } from '../browse/library-items.service';
-import { CoverChooseComponent } from '../browse/cover-picker.component';
-import { BlendEntryService } from '../browse/blend/blend-entry.service';
+import { CreatePlaylistService } from '../browse/create-playlist.service';
 import { ShareService } from '../browse/share/share.service';
 
 // Left: Your Library (old index.html lines 69-169). Host = <nav class="App__nav-bar" aria-label="Your Library">.
 // Chips filter the list (Playlists / Artists / Albums / Podcasts), the magnifier filters it by text, the sort
-// button cycles Recents / Alphabetical / Creator, "+" names a new playlist inline, "→" opens the full library page.
+// button cycles Recents / Alphabetical / Creator, "+" opens the shared "New playlist" sheet (CreatePlaylistService), "→" opens the full library page.
 // Every playlist opens its own page (browse/playlist-page).
 // Phones (≤768px): hidden by default; the → button in the top bar slides it in as a drawer (`.is-drawer-open`),
 // closed by the backdrop, its close button, Escape, or opening anything from it.
 @Component({
   selector: 'nav[app-library]',
   host: { class: 'App__nav-bar', 'aria-label': 'Your Library', '[class.is-drawer-open]': 'ui.libraryDrawerOpen()', '(document:keydown.escape)': 'ui.libraryDrawerOpen.set(false)' },
-  imports: [CoverChooseComponent],
   templateUrl: './library.component.html',
 })
 export class LibraryComponent {
@@ -25,7 +23,7 @@ export class LibraryComponent {
   protected readonly lib = inject(LibraryItemsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly ui = inject(UiStateService);
-  protected readonly blendEntry = inject(BlendEntryService);
+  protected readonly create = inject(CreatePlaylistService);
 
   constructor() {
     // A share link (/p/<token>) or a Bone Blend invite (/blend/<token>) in the address: open it (once logged in)
@@ -41,7 +39,8 @@ export class LibraryComponent {
       (e) => {
         if (!this.ui.libraryDrawerOpen()) return;
         const t = e.target as Node;
-        if (this.host.nativeElement.contains(t) || (t as Element).closest?.('.m-lib-open')) return;
+        // (dialogs opened from the drawer live on <body>: the create sheet, the cover picker)
+        if (this.host.nativeElement.contains(t) || (t as Element).closest?.('.m-lib-open, .cp-root, .cover-picker')) return;
         e.preventDefault();
         e.stopPropagation();
         this.ui.libraryDrawerOpen.set(false);
@@ -57,10 +56,6 @@ export class LibraryComponent {
     { id: 'podcasts', label: 'Podcasts' },
   ];
   protected readonly searching = signal(false);
-  protected readonly creating = signal(false);
-  protected readonly newTitle = signal('');
-  protected readonly newImage = signal<string | null>(null); // optional cover (cover picker); none → random skull
-  protected readonly busy = signal(false);
 
   open(kind: ViewKind): void {
     this.views.open({ kind });
@@ -75,30 +70,5 @@ export class LibraryComponent {
     this.searching.set(on);
     if (on) setTimeout(() => this.host.nativeElement.querySelector<HTMLInputElement>('.lib-search input')?.focus());
     else this.lib.query.set('');
-  }
-
-  protected toggleCreate(): void {
-    this.creating.update((c) => !c);
-    this.newTitle.set('');
-    this.newImage.set(null);
-    if (this.creating()) setTimeout(() => this.host.nativeElement.querySelector<HTMLInputElement>('.lib-create input')?.focus());
-  }
-
-  protected startBlend(): void {
-    this.creating.set(false);
-    this.blendEntry.create();
-  }
-
-  protected async create(): Promise<void> {
-    const title = this.newTitle().trim() || `My playlist #${this.actions.playlists().length + 1}`;
-    if (this.busy()) return;
-    this.busy.set(true);
-    const pl = await this.actions.createPlaylist(title, this.newImage());
-    this.busy.set(false);
-    if (!pl) return;
-    this.creating.set(false);
-    this.newTitle.set('');
-    this.newImage.set(null);
-    this.views.open({ kind: 'local-playlist', id: pl.id, title: pl.title });
   }
 }

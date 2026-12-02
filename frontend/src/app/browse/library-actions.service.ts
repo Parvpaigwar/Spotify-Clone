@@ -148,7 +148,10 @@ export class LibraryActionsService {
     event.stopPropagation();
     const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
     this.refreshPlaylists();
-    this.picker.set({ x: Math.min(r.left, window.innerWidth - 260), y: Math.min(r.bottom + 6, window.innerHeight - 320), songs });
+    // desktop pop-over (280 × ≤ 360 px) kept inside the window; phones show it as a bottom sheet (CSS ignores x / y)
+    const x = Math.max(8, Math.min(r.left, window.innerWidth - 288));
+    const y = Math.max(8, r.bottom + 366 > window.innerHeight ? r.top - 366 : r.bottom + 6);
+    this.picker.set({ x, y, songs });
   }
 
   addCurrentToPlaylist(event: Event): void {

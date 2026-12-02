@@ -16,6 +16,7 @@ import { AccountService } from '../core/account.service';
 import { playlistCover } from '../core/skulls';
 import { YtMusicApi } from '../core/ytmusic';
 import { LibraryActionsService } from './library-actions.service';
+import { CreatePlaylistService } from './create-playlist.service';
 import { MHomeComponent } from './m-home/m-home.component';
 import { isApp } from '../core/mode';
 import { DeviceMusic } from '../core/device/device-music.service';
@@ -78,6 +79,7 @@ export class MainViewComponent {
   private readonly likedSongs = inject(LikedSongsService);
   private readonly mixes = inject(MixesService);
   private readonly actions = inject(LibraryActionsService);
+  private readonly createSheet = inject(CreatePlaylistService);
   private readonly account = inject(AccountService);
   private readonly api = inject(YtMusicApi);
   readonly home = inject(HomeSongsService);
@@ -189,9 +191,9 @@ export class MainViewComponent {
     this.views.open({ kind: 'settings' }); // "verify your email": the account section is on the Settings page
   }
 
-  private async makePlaylist(): Promise<void> {
-    const pl = await this.actions.createPlaylist('');
-    if (pl) this.views.open({ kind: 'local-playlist', id: pl.id });
+  /** "Make a playlist" tile: the shared create sheet (opens the new playlist's page). */
+  private makePlaylist(): void {
+    this.createSheet.open({ from: 'home' });
   }
 
   // The small play button plays it from the first song; an empty one opens its page, which says why it's empty.
