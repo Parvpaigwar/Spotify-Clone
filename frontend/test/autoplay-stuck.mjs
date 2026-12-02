@@ -27,7 +27,7 @@ check("first song plays", !!first, JSON.stringify(first));
 // Hang every NEW audio request (the playing song is already buffered)
 // (requests of the song already playing go through, so seeking it to its end works)
 const firstSrc = await page.evaluate(`document.getElementById('audioPlayer').getAttribute('src')`);
-const key = (u) => { try { return new URL(u, "http://x").searchParams.get("id"); } catch { return null; } };
+const key = (u) => { try { const x = new URL(u, "http://x"); return x.searchParams.get("id") || (x.pathname.match(/stream\/([^/?]+)/) || [])[1] || null; } catch { return null; } };
 const firstKey = key(firstSrc);
 const held = [];
 let holding = true;
@@ -36,7 +36,7 @@ page.on((m) => {
   if (!holding || key(m.params.request.url) === firstKey) page.send("Fetch.continueRequest", { requestId: m.params.requestId }).catch(() => {});
   else held.push(m.params.requestId);
 });
-await page.send("Fetch.enable", { patterns: [{ urlPattern: "*/__yt/gv/*" }] });
+await page.send("Fetch.enable", { patterns: [{ urlPattern: "*/__yt/gv/*" }, { urlPattern: "*/api/v1/stream/*" }] });
 await page.evaluate(`(() => { const a = document.getElementById('audioPlayer'); a.currentTime = a.duration - 2; })()`);
 const switched = await waitFor(`(() => { const s = ${STATE}; return s.id !== ${JSON.stringify(first.id)} && s; })()`, 30000);
 if (!switched) { console.log("no switch", JSON.stringify(await page.evaluate(STATE))); process.exit(1); }

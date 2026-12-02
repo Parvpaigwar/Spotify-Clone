@@ -5,7 +5,6 @@ import { StorageService } from '../core/storage.service';
 import { UiStateService } from '../core/ui-state.service';
 import { PlayQueueService } from '../core/play-queue.service';
 import { UpNextService } from '../core/up-next.service';
-import { LibraryCopyService } from '../core/library-copy.service';
 import { TasteService } from '../core/taste.service';
 import { PlayerService } from './player.service';
 import { PlaySongService } from './play-song.service';
@@ -20,7 +19,6 @@ export class NavigationService {
   private readonly ui = inject(UiStateService);
   private readonly queue = inject(PlayQueueService);
   private readonly upNext = inject(UpNextService);
-  private readonly library = inject(LibraryCopyService);
   private readonly taste = inject(TasteService);
   private readonly player = inject(PlayerService);
   private readonly songs = inject(PlaySongService);
@@ -34,40 +32,37 @@ export class NavigationService {
   //  1. "Play next" songs, then the active playlist queue (e.g. Liked Songs) — PlayQueueService
   //  2. otherwise the up-next picker (UpNextService): session-aware, artist-diverse, learns from skips
   // Shuffle reorders the context queue itself (PlayQueueService.setShuffle); repeat all loops it.
-  // Page hidden (phone locked, other tab): YouTube songs can't start, so only <audio> songs are picked;
-  // queued YouTube songs stay in the queue for when the page is visible again. Nothing left → just stop.
+  // Page hidden (other tab / window in front, phone locked): the same songs. Both engines start in a background
+  // tab (until 2026-12-02 only <audio> songs were picked there in web mode, so a website playlist of video songs
+  // simply stopped when the listener switched tabs).
   forwardButton = () => {
-    const hidden = document.visibilityState === 'hidden';
-    const songs = hidden ? this.storage.getSongsFromLS() : null;
     // After going back with Previous: first the songs we had already played after this one (SessionHistoryService)
-    const ahead = this.session.forward(hidden ? (id) => this.library.playsInBackground(id, songs) : undefined);
+    const ahead = this.session.forward();
     if (ahead !== undefined) {
       this.songs.playSong(ahead, { fromHistory: true });
       return;
     }
-    const queued = this.queue.nextInQueue(hidden ? (id) => this.library.playsInBackground(id, songs) : undefined, {
+    const queued = this.queue.nextInQueue(undefined, {
       loop: this.ui.repeat() === 'all', // repeat all: the context queue starts again (PlayQueueService)
     });
     if (queued !== undefined) {
       this.songs.playSong(queued);
       return;
     }
-    const next = this.upNext.pickNext({ backgroundOnly: hidden });
+    const next = this.upNext.pickNext();
     if (next !== undefined) this.songs.playSong(next);
   };
 
   // Previous (Spotify-style): more than 3 s into the song → back to its start; otherwise the song played before this
   // one in this session (SessionHistoryService: real play order, so pressing it again keeps going back instead of
-  // bouncing between two songs). Page hidden (web mode): songs that can't start hidden are stepped over.
+  // bouncing between two songs).
   backwardButton = () => {
     const { time } = this.player.getPlaybackTime();
     if (time > 3) {
       this.player.seekTo(0);
       return;
     }
-    const hidden = document.visibilityState === 'hidden';
-    const songs = hidden ? this.storage.getSongsFromLS() : null;
-    const previous = this.session.back(hidden ? (id) => this.library.playsInBackground(id, songs) : undefined);
+    const previous = this.session.back();
     if (previous !== undefined) this.songs.playSong(previous, { fromHistory: true });
     else if (time > 0) this.player.seekTo(0); // the first song of the session: just restart it
   };

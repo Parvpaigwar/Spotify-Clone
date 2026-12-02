@@ -3,12 +3,12 @@
 //               in app / server mode (core/mode.ts): a googlevideo URL resolved on the device, or Django's
 //               /api/v1/stream proxy. Keeps playing with the screen off.
 //  - "youtube": the IFrame player in the Now Playing panel (#ytPlayer), web mode only: the website plays full
-//               songs found with the YouTube Data API. Its rules: visible (≥200×200) while it plays, never hidden.
+//               songs found with the YouTube Data API. Its rules: shown in the page (≥200×200) while it plays, never
+//               hidden by us. It keeps playing (and autoplay goes on) in a background browser tab.
 // Controls (play/pause, progress, seek, volume, "ended") go through here, so they work for both. The <audio>
 // element is rendered by the player bar (inside #player) and looked up lazily by id; #ytPlayer by the Now Playing
 // panel. Panel state (hidden / data-mode / is-expanded) is written to UiStateService instead of the element.
 import { DOCUMENT, Injectable, Injector, afterNextRender, inject, NgZone } from '@angular/core';
-import { StorageService } from '../core/storage.service';
 import { UiStateService } from '../core/ui-state.service';
 import { ToastService } from '../ui/toast.service';
 import { audioRoute, prepareCrossOrigin } from '../core/audio-route';
@@ -17,7 +17,6 @@ import { smoothly } from '../core/view-transition';
 type Listener = (value?: any) => void;
 
 const MAX_ERRORS = 3;
-const RESUME_KEY = 'resumeLS';
 // Autoplay watchdog: a song that was told to play but hasn't started after this long counts as failed (fresh link
 // once, then the next song). Seen on phones: the link request or the stream hangs and the bar sits at 0:00 forever.
 const START_TIMEOUT = 15_000;
@@ -36,6 +35,11 @@ export const linkExpiry = (url: string): number | null => {
   const m = /[?&]expire=(\d+)/.exec(url || '');
   return m ? Number(m[1]) * 1000 : null;
 };
+// A watchdog timer that fires much later than asked (background tab: Chrome throttles timers to once a second, or
+// once a minute after 5 min hidden and silent; a frozen page fires them all at once when it thaws) hasn't measured
+// a real stall: the media had no chance to run either. Then it looks again after this many awake seconds.
+const LATE_BY = 5_000;
+const LATE_GRACE = 4_000;
 
 @Injectable({ providedIn: 'root' })
 export class PlayerService {
@@ -43,7 +47,6 @@ export class PlayerService {
   private readonly injector = inject(Injector);
   private readonly zone = inject(NgZone);
   private readonly ui = inject(UiStateService);
-  private readonly storage = inject(StorageService);
   private readonly toast = inject(ToastService);
 
   private panelClosedByUser = false; // closed with ✕ → stays closed for non-YouTube songs until reopened
@@ -185,13 +188,28 @@ export class PlayerService {
   private armStartWatchdog() {
     clearTimeout(this.startTimer);
     const token = this.playToken;
-    this.startTimer = setTimeout(() => {
+    this.startTimer = this.watchdog(START_TIMEOUT, () => {
       const audio = this.audio;
-      if (token !== this.playToken || this.engine !== 'audio' || this.audioStarted || audio.paused) return;
-      if (audio.readyState >= 3) return;
-      console.warn('Song did not start in time:', audio.currentSrc || audio.src);
+      if (token !== this.playToken || this.engine !== 'audio' || this.audioStarted || audio.paused) return false;
+      return audio.readyState < 3;
+    }, () => {
+      console.warn('Song did not start in time:', this.audio.currentSrc || this.audio.src);
       this.audioFailed('timeout');
-    }, START_TIMEOUT);
+    });
+  }
+
+  // One watchdog timer measured in real elapsed time (performance.now). stuck() → true = still not started. A timer
+  // that came LATE_BY too late (throttled / frozen page) checks again after LATE_GRACE before calling it a stall.
+  private watchdog(ms: number, stuck: () => boolean, fail: () => void): any {
+    const armed = performance.now();
+    return setTimeout(() => {
+      if (!stuck()) return;
+      if (performance.now() - armed > ms + LATE_BY) {
+        this.startTimer = setTimeout(() => stuck() && fail(), LATE_GRACE);
+        return;
+      }
+      fail();
+    }, ms);
   }
 
   /** PlaySongService: how to start the current song again (used when Play is pressed on a song that never loaded,
@@ -291,7 +309,6 @@ export class PlayerService {
     this.cancelResume();
     this.lastTime = 0;
     this.ytWanted = false;
-    this.pendingYouTube = null;
     this.stopYouTube();
     this.engine = 'audio';
     this.setPanelMode('audio');
@@ -368,7 +385,6 @@ export class PlayerService {
               onStateChange: (e: any) => {
                 if (this.engine !== 'youtube') return;
                 if (e.data === YT.PlayerState.PLAYING) {
-                  if (this.document.visibilityState === 'hidden') return this.pauseHiddenYouTube(); // never plays hidden
                   this.emit('loading', false);
                   this.emit('state', true);
                 }
@@ -405,77 +421,15 @@ export class PlayerService {
     this.ui.panelMode.set(mode);
   };
 
-  // ---------- leaving the page while a YouTube song plays ----------
-  // YouTube may only play while visible. When the page is hidden we pause it, remember where it was
-  // (localStorage resumeLS = { id, time }) and offer to pick it up again when the listener is back.
-  private ytWanted = false; // a YouTube song is meant to be playing (not paused by the listener)
-  private pendingYouTube: { videoId: string; fallback: any; start: number } | null = null; // picked while the page was hidden, not loaded yet
-
-  private currentSongId = () => {
-    const history = this.storage.getPlaysongData();
-    return history[history.length - 1];
-  };
-  private readResume = () => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(RESUME_KEY));
-      return saved && String(saved.id) === String(this.currentSongId()) ? saved : null;
-    } catch {
-      return null;
-    }
-  };
-  private clearResume = () => localStorage.removeItem(RESUME_KEY);
-
-  private pauseHiddenYouTube = () => {
-    this.ytPlayer?.pauseVideo?.();
-    this.emit('state', false);
-  };
-
-  private onPageHidden = () => {
-    if (this.engine !== 'youtube' || !this.ytWanted) return;
-    const time = this.pendingYouTube ? this.pendingYouTube.start : this.ytPlayer?.getCurrentTime?.() || 0;
-    localStorage.setItem(RESUME_KEY, JSON.stringify({ id: this.currentSongId(), time }));
-    this.ytWanted = false;
-    this.pauseHiddenYouTube();
-  };
-
-  // A YouTube song picked (or finished loading) while the page is hidden: don't load it now;
-  // it waits for the listener to come back and tap the toast or Play.
-  private deferYouTube = (videoId: string, fallback: any, start: number) => {
-    this.pendingYouTube = { videoId, fallback, start };
-    this.ytWanted = true;
-    this.onPageHidden();
-  };
-
-  private formatTime = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-  private onPageVisible = () => {
-    const saved = this.readResume();
-    if (!saved) return;
-    const song = this.storage.getSongsFromLS().find((s) => String(s.id) === String(saved.id));
-    this.toast.showToast('resume', song?.songName, { time: this.formatTime(saved.time), onClick: this.resumeYouTube });
-  };
-
-  // Click on the "resume" toast or Play: continue the YouTube song where it stopped (the page is visible now)
-  private resumeYouTube = () => {
-    const saved = this.readResume();
-    this.clearResume();
-    this.document.querySelector('.toast.is-action')?.remove();
-    if (this.engine !== 'youtube' || this.document.visibilityState === 'hidden') return;
-    if (this.pendingYouTube) {
-      const { videoId, fallback } = this.pendingYouTube;
-      this.playYouTube(videoId, { fallback, start: saved?.time || 0 });
-      return;
-    }
-    if (!this.ytPlayer) return;
-    this.ytWanted = true;
-    this.ui.panelHidden.set(false); // the video must be visible while it plays
-    if (saved) this.ytPlayer.seekTo(saved.time, true);
-    this.ytPlayer.playVideo();
-  };
+  // ---------- the page in the background (another tab / window in front) ----------
+  // Both engines keep playing in a background tab, and autoplay goes on to the next song there (video songs too:
+  // Chrome lets a tab that has had a user gesture start new media while hidden). Until 2026-12-02 a video song was
+  // paused as soon as the tab was hidden (rule from 2026-11-26), which stopped the website's music whenever the
+  // listener switched tabs. The video stays where it is in the page (never moved off screen or hidden by us).
+  private ytWanted = false; // a video song is meant to be playing (not paused by the listener)
 
   constructor() {
-    const onVisibilityChange = () => (this.document.visibilityState === 'hidden' ? this.onPageHidden() : this.onPageVisible());
-    this.document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('pagehide', this.onPageHidden);
+    localStorage.removeItem('resumeLS'); // left over from the old pause-when-hidden + "resume" toast
   }
 
   // ---------- public API ----------
@@ -495,8 +449,6 @@ export class PlayerService {
     this.audioFallback = fallback;
     this.audioAutoplay = autoplay;
     this.ytWanted = false;
-    this.pendingYouTube = null;
-    this.clearResume();
     this.stopYouTube();
     this.engine = 'audio';
     this.setPanelMode('audio');
@@ -550,27 +502,27 @@ export class PlayerService {
     this.panelClosedByUser = false;
     this.ui.panelHidden.set(false); // YouTube's rule: the video must be visible while it plays
     this.emit('time', { current: 0, duration: 0 });
-    this.clearResume();
-    if (this.document.visibilityState === 'hidden') return this.deferYouTube(videoId, fallback, start); // e.g. lookup finished after the phone was locked
-    this.pendingYouTube = null;
     this.ytWanted = true;
     try {
       const yt = await this.getYouTubePlayer();
       if (token !== this.playToken) return; // another song was picked meanwhile
-      if ((this.document.visibilityState as DocumentVisibilityState) === 'hidden') return this.deferYouTube(videoId, fallback, start);
       yt.setVolume(this.volume * 100);
       yt.loadVideoById({ videoId, startSeconds: start });
-      // Watchdog: the video never started (still unstarted / cued, e.g. a phone that refused to start it) → the
-      // song's fallback (preview) instead of a bar stuck at 0:00. Buffering (3) and paused (2) are left alone.
-      this.startTimer = setTimeout(() => {
-        if (token !== this.playToken || this.engine !== 'youtube' || !this.ytWanted) return;
-        if (this.document.visibilityState === 'hidden') return;
+      // Watchdog: the video never started (still unstarted / cued: a phone, or a browser that refuses to start a new
+      // video in a background tab) → ask it to play once more, then the song's fallback (preview, through <audio>,
+      // which a background tab may start) instead of a bar stuck at 0:00. Buffering (3) and paused (2) are left alone.
+      const notStarted = () => {
+        if (token !== this.playToken || this.engine !== 'youtube' || !this.ytWanted) return false;
         const state = yt.getPlayerState?.();
-        if ((state === -1 || state === 5) && !(yt.getCurrentTime?.() > 0)) {
+        return (state === -1 || state === 5) && !(yt.getCurrentTime?.() > 0);
+      };
+      this.startTimer = this.watchdog(START_TIMEOUT, notStarted, () => {
+        yt.playVideo?.();
+        this.startTimer = this.watchdog(LATE_GRACE, notStarted, () => {
           console.warn('Video did not start in time:', videoId);
           fallback?.();
-        }
-      }, START_TIMEOUT);
+        });
+      });
       clearInterval(this.pollTimer);
       this.pollTimer = this.zone.runOutsideAngular(() => setInterval(() => {
         if (this.engine === 'youtube') {
@@ -591,7 +543,6 @@ export class PlayerService {
     this.cancelResume();
     this.wantPlay = false;
     this.ytWanted = false;
-    this.pendingYouTube = null;
     this.audio.pause();
     this.stopYouTube();
     this.emit('state', false);
@@ -600,10 +551,6 @@ export class PlayerService {
 
   toggle = () => {
     const audio = this.audio;
-    if (this.engine === 'youtube' && (this.pendingYouTube || this.readResume())) {
-      this.resumeYouTube(); // back from a hidden page: pick up where it stopped
-      return;
-    }
     if (this.engine === 'youtube' && !this.ytPlayer && this.reloadCurrent) {
       this.reloadCurrent({ broken: false }); // the video player never loaded: look the song up again
       return;
@@ -613,7 +560,6 @@ export class PlayerService {
         this.ytWanted = false;
         this.ytPlayer.pauseVideo();
       } else {
-        if (this.document.visibilityState === 'hidden') return; // YouTube only plays while visible
         this.ytWanted = true;
         this.ui.panelHidden.set(false); // the video must be visible while it plays
         this.ytPlayer.playVideo();
@@ -665,7 +611,7 @@ export class PlayerService {
   /** Repeat one: start the current song again (audio or video), e.g. when it ended. */
   replay = () => {
     if (this.engine === 'youtube') {
-      if (!this.ytPlayer || this.document.visibilityState === 'hidden') return; // video only plays while visible
+      if (!this.ytPlayer) return;
       this.ytWanted = true;
       this.ui.panelHidden.set(false); // the video must be visible while it plays
       this.ytPlayer.seekTo(0, true);

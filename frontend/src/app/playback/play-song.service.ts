@@ -119,12 +119,6 @@ export class PlaySongService {
       return this.playSong(copy.id, { autoplay, fromHistory, resumeAt });
     }
 
-    // Web mode: YouTube may only play while visible, so never start it from a hidden page
-    if (isWeb && this.needsYouTube(existingsong, autoplay) && document.visibilityState === 'hidden') {
-      console.warn(`Not starting ${id} while the page is hidden.`);
-      return;
-    }
-
     const myRequest = ++this.request;
     this.held = null;
     this.player.markLoading(autoplay); // instant feedback on the play button while the link / video is found
