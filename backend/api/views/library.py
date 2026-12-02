@@ -161,7 +161,10 @@ def playback_event(request):
     track = body.get("track") or {"videoId": body.get("videoId")}
     if not track.get("videoId"):
         return error("BAD_REQUEST", "videoId is required", 400)
-    analytics_service.record(request.marrow_user, track, parse_datetime(body.get("startedAt") or ""), body.get("listenedS", 0), body.get("device", "web"))
+    analytics_service.record(request.marrow_user, track, parse_datetime(body.get("startedAt") or ""), body.get("listenedS", 0),
+                             body.get("device", "web"), client_id=str(body.get("clientId") or ""),
+                             media_s=body.get("mediaDurationS"), ended_at=parse_datetime(body.get("endedAt") or ""),
+                             mode=str(body.get("mode") or ""), platform=str(body.get("platform") or ""))
     return HttpResponse(status=201)
 
 

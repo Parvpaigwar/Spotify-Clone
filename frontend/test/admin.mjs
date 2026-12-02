@@ -1,13 +1,16 @@
-// Admin overview page (browse/admin-page.component.ts + GET admin/stats) end to end in Chrome, desktop (1440×900)
-// and phone (400×860), Web mode (nothing is played):
-// an admin (Django is_staff) sees "Admin" in the Profile page's More list → the page shows KPI tiles, the two
-// 30-day charts, top lists, all listeners (full details) and the activity feed; Refresh reloads it.
-// A normal account sees no Admin row and the server answers 403.
-// Screenshots into test/out/admin/ (top / middle / bottom of the page).
+// Admin panel (browse/admin-page.component.ts + browse/admin/*, GET admin/...) end to end in Chrome, desktop
+// (1440×900) and phone (400×860), Web mode (nothing is played):
+// - server: every admin/* endpoint is 403 for a normal user, 200 for the admin; real minutes ≤ logged minutes;
+// - an admin sees "Admin" in the Profile page's More list → tabs Overview · Listeners · Activity · Songs · Reports;
+// - Overview: 12 clickable KPI tiles, four 30-day charts, the hour heatmap, "How is this counted?";
+//   the "minutes listened" tile opens its breakdown (who listened how long), Back returns to the overview;
+// - Listeners: search box filters, a row opens the listener's page (history, devices…), Back returns;
+// - Activity: the feed with kind chips; Songs: a row opens the song's page; Reports: the list.
+// A normal account sees no Admin row. Screenshots into test/out/admin/.
 // Needs: the dev server (APP), Django (API) and a staff user: ADMIN_USER / ADMIN_PASS env.
-// Run: APP=http://localhost:4291/ API=http://localhost:8010/api/v1 ADMIN_USER=admtest ADMIN_PASS=... \
+// Run: APP=http://localhost:4299/ API=http://localhost:8023/api/v1 ADMIN_USER=admtest ADMIN_PASS=... \
 //      node --experimental-websocket test/admin.mjs
-// Leaves a normal user "e2e_admin_<time>"; remove it with manage.py shell
+// Leaves a normal user "e2e_admin_<time>" (with one play); remove it with manage.py shell
 //   "from accounts.models import User; User.objects.filter(username__startswith='e2e_admin_').delete()"
 import { mkdirSync, writeFileSync } from "node:fs";
 import { launch, openPage, sleep } from "./cdp.mjs";
@@ -45,17 +48,31 @@ const api = async (path, body, token) => {
 
 const admin = await api("auth/login", { username: ADMIN_USER, password: ADMIN_PASS });
 check("admin can log in", admin.status === 200 && admin.data.user.isAdmin, `status ${admin.status}`);
+const A = admin.data.token;
 const normalName = `e2e_admin_${Date.now().toString(36)}`;
 const normal = await api("auth/signup", { username: normalName, password: "bones-and-vinyl-42" });
 check("normal user signed up", normal.status === 201 || normal.status === 200, `status ${normal.status}`);
-const forbidden = await api("admin/stats", null, normal.data?.token);
-check("server: admin/stats is 403 for a normal user", forbidden.status === 403 && forbidden.data?.error?.code === "FORBIDDEN");
-const stats = await api("admin/stats", null, admin.data.token);
-check("server: admin/stats is 200 for the admin", stats.status === 200 && typeof stats.data?.users?.total === "number",
-  `users ${stats.data?.users?.total}, plays ${stats.data?.plays?.total}`);
-check("server: listeners carry full details", (stats.data?.latestUsers || []).every((u) => "likes" in u && "playlists" in u && "searches" in u));
+const N = normal.data?.token;
+// one listen for the normal user, sent twice with the same clientId (checkpoint + final): one row
+const track = { videoId: "e2eAdmSong1", title: "Skeleton Waltz", artists: [{ name: "Bone Band" }], durationS: 120 };
+const started = new Date(Date.now() - 5 * 60000).toISOString();
+await api("events/playback", { track, startedAt: started, listenedS: 40, clientId: `c-${normalName}`, mode: "web", platform: "web" }, N);
+await api("events/playback", { track, startedAt: started, listenedS: 300, clientId: `c-${normalName}`, mode: "web", platform: "web" }, N);
 
-// page.goto waits for the load event; never hang the run on it
+for (const p of ["admin/stats", "admin/overview", "admin/users", "admin/activity", "admin/songs", "admin/metric/minutes", "admin/reports", "admin/badge"]) {
+  const r = await api(p, null, N);
+  if (r.status !== 403) check(`server: ${p} is 403 for a normal user`, false, `status ${r.status}`);
+}
+check("server: every admin endpoint is 403 for a normal user", true);
+const ov = await api("admin/overview?period=all", null, A);
+check("server: overview for the admin", ov.status === 200 && typeof ov.data?.users?.total === "number",
+  `users ${ov.data?.users?.total}, minutes ${ov.data?.listening?.all?.minutes} real / ${ov.data?.listening?.all?.loggedMinutes} logged`);
+check("server: real minutes never exceed the logged ones", ov.data.listening.all.minutes <= ov.data.listening.all.loggedMinutes);
+const me = (await api(`admin/users?q=${normalName}`, null, A)).data?.results?.[0];
+const detail = (await api(`admin/users/${me?.id}`, null, A)).data;
+check("server: a re-sent listen is one row, capped at the song length",
+  detail?.totals?.plays === 1 && detail?.history?.results?.[0]?.seconds === 120, JSON.stringify(detail?.history?.results?.[0]?.seconds));
+
 const go = (page, url) => Promise.race([page.goto(url), sleep(20000)]);
 async function login(page, token) {
   await go(page, APP);
@@ -66,66 +83,103 @@ async function login(page, token) {
   await sleep(1500);
 }
 const openProfile = (p) => p.evaluate(`document.querySelector('.App__user').click()`).then(() => waitFor(p, `document.querySelector('#profileMore')`));
+const adminView = (p) => p.evaluate(`document.querySelector('[data-admin]')?.getAttribute('data-admin')`);
+const click = (p, sel) => p.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e?.click(); return !!e; })()`);
+const back = (p) => p.evaluate(`document.querySelector('.ytm-back').click()`);
+const overflow = (p) => p.evaluate(`document.documentElement.scrollWidth > window.innerWidth + 1 ||
+  [...document.querySelectorAll('.adm .adm-card, .adm .adm-tile, .adm .adm-tabs')].some((e) => e.getBoundingClientRect().right > window.innerWidth + 1)`);
 
 async function run(mobile, port) {
   const tag = mobile ? "phone" : "desktop";
   console.log(`\n== ${tag} ==`);
   const browser = await launch(port);
-  // nothing should play: block media hosts outright
   const page = await openPage(browser.port, {
     ...(mobile ? { width: 400, height: 860, mobile: true } : { width: 1440, height: 900 }),
     block: ["*googlevideo.com*", "*youtube.com/iframe_api*", "*.mp3*", "*.m4a*"],
   });
   try {
-    // ---- normal user: no Admin row ----
-    await login(page, normal.data.token);
+    await login(page, N);
     await openProfile(page);
     check(`${tag}: normal user has no Admin row`, !(await page.evaluate(`!!document.querySelector('#adminProfileRow')`)));
 
-    // ---- admin ----
-    await login(page, admin.data.token);
+    await login(page, A);
     await openProfile(page);
     check(`${tag}: admin sees the Admin row`, !!(await waitFor(page, `!!document.querySelector('#adminProfileRow')`, 5000)));
-    await page.evaluate(`document.querySelector('#adminProfileRow').click()`);
-    const loaded = await waitFor(page, `document.querySelectorAll('.adm-tile').length`);
-    check(`${tag}: KPI tiles shown`, loaded === 8, `${loaded} tiles`);
+    await click(page, "#adminProfileRow");
+    const tiles = await waitFor(page, `document.querySelectorAll('.adm-overview .adm-tile').length`);
+    check(`${tag}: overview KPI tiles`, tiles === 12, `${tiles} tiles`);
     const info = await page.evaluate(`(() => ({
+      tabs: [...document.querySelectorAll('.adm-tab')].map((t) => t.dataset.tab).join(','),
       total: document.querySelector('.adm-tile--hero b')?.textContent.trim(),
-      charts: document.querySelectorAll('.adm-chart').length,
-      bars: [...document.querySelectorAll('.adm-chart')].map((c) => c.querySelectorAll('.adm-bar-g').length),
-      users: document.querySelectorAll('.adm-users li').length,
-      feed: document.querySelectorAll('.adm-feed li').length,
+      charts: [...document.querySelectorAll('.adm-chart')].map((c) => c.querySelectorAll('.adm-bar-g').length),
+      heat: document.querySelectorAll('.adm-heat-cell').length,
+      how: !!document.querySelector('#admHow'),
       text: document.querySelector('.ytm-view').innerText,
-      overflow: document.documentElement.scrollWidth > window.innerWidth + 1 ||
-        [...document.querySelectorAll('.adm .adm-card, .adm .adm-tile')].some((e) => e.getBoundingClientRect().right > window.innerWidth + 1),
     }))()`);
-    check(`${tag}: total users matches the server`, Number(info.total.replace(/\D/g, "")) === stats.data.users.total, info.total);
-    check(`${tag}: two 30-day charts`, info.charts === 2 && info.bars.every((n) => n === 30), JSON.stringify(info.bars));
-    check(`${tag}: latest listeners listed`, info.users === stats.data.latestUsers.length, `${info.users}`);
-    check(`${tag}: activity feed listed`, info.feed === stats.data.activity.length, `${info.feed}`);
+    check(`${tag}: five tabs`, info.tabs === "overview,listeners,activity,songs,reports", info.tabs);
+    check(`${tag}: total listeners matches the server`, Number(info.total.replace(/\D/g, "")) === ov.data.users.total, info.total);
+    check(`${tag}: four 30-day charts`, info.charts.length === 4 && info.charts.every((n) => n === 30), JSON.stringify(info.charts));
+    check(`${tag}: hour heatmap 7×24`, info.heat === 168, `${info.heat}`);
+    check(`${tag}: "How is this counted?" note`, info.how);
     check(`${tag}: no streaming-service names / research wording`, !/youtube|spotify|research/i.test(info.text));
-    check(`${tag}: nothing wider than the screen`, !info.overflow);
+    check(`${tag}: nothing wider than the screen (overview)`, !(await overflow(page)));
+    await page.evaluate(`document.querySelector('.App__main-view').scrollTo(0, 0)`);
+    await sleep(300);
+    await shot(page, `${tag}-overview.png`);
 
-    const before = await page.evaluate(`document.querySelector('.adm-bar .App__search-note').textContent`);
-    await page.evaluate(`document.querySelector('.adm-refresh').click()`);
-    const spun = await waitFor(page, `document.querySelector('.adm-refresh[disabled]') || document.querySelector('.adm-tile')`, 3000);
-    await waitFor(page, `!document.querySelector('.adm-refresh[disabled]')`);
-    check(`${tag}: Refresh reloads`, !!spun && !!(await page.evaluate(`document.querySelector('.adm-tile--hero b')`)), before);
+    // a number → its breakdown → Back
+    await click(page, '.adm-tile[data-metric="minutes"]');
+    const rows = await waitFor(page, `document.querySelector('[data-admin="metric"]') && document.querySelector('#admMetricSum') && document.querySelectorAll('.adm-metric-rows li').length`);
+    check(`${tag}: minutes tile opens who listened`, !!rows, `${rows} rows`);
+    await shot(page, `${tag}-metric.png`);
+    await back(page);
+    check(`${tag}: Back returns to the overview`, !!(await waitFor(page, `!!document.querySelector('[data-admin="tab"] .adm-overview .adm-tile')`, 5000)));
 
-    // screenshots: the main view scrolls by itself
-    const scroller = `document.querySelector('.App__main-view')`;
-    await page.evaluate(`${scroller}.scrollTo(0, 0)`);
-    await sleep(400);
-    await shot(page, `${tag}-top.png`);
-    await page.evaluate(`${scroller}.scrollTo(0, ${scroller}.scrollHeight / 2 - ${scroller}.clientHeight / 2)`);
-    await sleep(400);
-    await shot(page, `${tag}-middle.png`);
-    await page.evaluate(`${scroller}.scrollTo(0, ${scroller}.scrollHeight)`);
-    await sleep(400);
-    await shot(page, `${tag}-bottom.png`);
+    // Listeners: search → the listener's page
+    await click(page, '.adm-tab[data-tab="listeners"]');
+    await waitFor(page, `document.querySelector('#admUserSearch')`);
+    await page.evaluate(`(() => { const i = document.querySelector('#admUserSearch'); i.value = ${JSON.stringify(normalName)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const found = await waitFor(page, `(() => { const l = [...document.querySelectorAll('.adm-users li')]; return l.length === 1 && l[0].dataset.user === ${JSON.stringify(normalName)}; })()`);
+    check(`${tag}: listener search finds the account`, !!found);
+    await shot(page, `${tag}-listeners.png`);
+    await click(page, `.adm-users li[data-user="${normalName}"] .adm-row`);
+    const userPage = await waitFor(page, `document.querySelector('[data-admin="user"] .adm-history li .adm-row') && document.querySelector('.adm-title')?.textContent`);
+    check(`${tag}: a row opens the listener's page with history`, userPage === normalName, `${userPage}`);
+    const heard = await page.evaluate(`document.querySelector('.adm-history li .adm-num')?.textContent.trim()`);
+    check(`${tag}: history shows real seconds heard`, /2 min/.test(heard || ""), heard);
+    check(`${tag}: nothing wider than the screen (listener)`, !(await overflow(page)));
+    await shot(page, `${tag}-user.png`);
+    // the song → its page
+    await click(page, ".adm-history li .adm-row");
+    check(`${tag}: a played song opens who played it`, !!(await waitFor(page, `document.querySelector('[data-admin="song"]') && [...document.querySelectorAll('.adm-users li')].some((l) => l.textContent.includes(${JSON.stringify(normalName)}))`)));
+    await back(page);
+    await waitFor(page, `document.querySelector('[data-admin="user"]')`, 5000);
+    await back(page);
+    check(`${tag}: Back walks to the Listeners tab`, !!(await waitFor(page, `!!document.querySelector('.adm-tab[data-tab="listeners"].is-active')`, 5000)));
+
+    // Activity
+    await click(page, '.adm-tab[data-tab="activity"]');
+    const feed = await waitFor(page, `document.querySelectorAll('.adm-activity .adm-feed li[data-kind]').length`);
+    check(`${tag}: activity feed`, feed > 0, `${feed} items`);
+    await page.evaluate(`[...document.querySelectorAll('.adm-activity .adm-chip')].find((c) => c.textContent.trim() === 'Plays')?.click()`);
+    const onlyPlays = await waitFor(page, `(() => { const l = [...document.querySelectorAll('.adm-activity .adm-feed li[data-kind]')]; return l.length && l.every((x) => x.dataset.kind === 'play'); })()`);
+    check(`${tag}: activity kind filter`, !!onlyPlays);
+    await page.evaluate(`[...document.querySelectorAll('.adm-activity .adm-chip')].find((c) => c.textContent.trim() === 'Everything')?.click()`);
+
+    // Songs
+    await click(page, '.adm-tab[data-tab="songs"]');
+    const songs = await waitFor(page, `document.querySelectorAll('.adm-songs .adm-list li .adm-row').length`);
+    check(`${tag}: songs list`, songs > 0, `${songs}`);
+    await shot(page, `${tag}-songs.png`);
+
+    // Reports
+    await click(page, '.adm-tab[data-tab="reports"]');
+    check(`${tag}: reports tab`, !!(await waitFor(page, `!!document.querySelector('.adm-reports .adm-reports-list')`)));
+    await shot(page, `${tag}-reports.png`);
+
     const playing = await page.evaluate(`[...document.querySelectorAll('audio')].some((a) => !a.paused)`);
     check(`${tag}: nothing playing`, !playing);
-    const errs = page.logs.filter((l) => l.startsWith("EXC") || /admin\/stats/.test(l));
+    const errs = page.logs.filter((l) => l.startsWith("EXC") || /admin\//.test(l));
     check(`${tag}: no page errors`, !errs.length, errs.slice(0, 3).join(" | "));
   } finally {
     page.close();

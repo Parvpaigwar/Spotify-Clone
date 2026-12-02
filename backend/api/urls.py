@@ -81,3 +81,22 @@ urlpatterns += [
     path("blends/invite/<str:token>", share.blend_invite),
     path("blends/invite/<str:token>/join", share.blend_join),
 ]
+
+# admin panel (staff only) + bug reports / suggestions (api/views/admin.py, api/views/reports.py)
+from .views import reports  # noqa: E402
+
+urlpatterns += [
+    path("admin/overview", admin.overview),
+    path("admin/badge", admin.badge),
+    path("admin/users", admin.users),
+    path("admin/users/<int:pk>", admin.user_detail),
+    path("admin/users/<int:pk>/<str:section>", admin.user_section),
+    path("admin/activity", admin.activity),
+    path("admin/songs", admin.songs),
+    path("admin/songs/<str:video_id>", admin.song_detail),
+    path("admin/metric/<str:key>", admin.metric),
+    path("admin/reports", admin.reports),
+    path("admin/reports/<int:pk>", admin.report_detail),
+    path("reports", reports.reports),
+    path("reports/<int:pk>", reports.report_detail),
+]

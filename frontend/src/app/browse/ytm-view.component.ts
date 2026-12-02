@@ -33,6 +33,9 @@ import { PlaybackHealthComponent } from './playback-health.component';
 import { BlendPageComponent } from './blend/blend-page.component';
 import { BlendEntryService } from './blend/blend-entry.service';
 import { ShareService } from './share/share.service';
+import { ReportsService } from './reports/reports.service';
+import { ReportPageComponent } from './reports/report-page.component';
+import { AdminApiService } from './admin/admin-api.service';
 
 interface PageData {
   header?: YtHeader;
@@ -51,7 +54,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, ReportPageComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -68,6 +71,8 @@ export class YtmViewComponent {
   protected readonly lib = inject(LibraryItemsService);
   protected readonly blendEntry = inject(BlendEntryService);
   private readonly share = inject(ShareService);
+  protected readonly reports = inject(ReportsService);
+  protected readonly adminApi = inject(AdminApiService);
 
   // Mode (core/mode.ts): the switch is a development tool
   protected readonly mode = MODE;
@@ -174,6 +179,8 @@ export class YtmViewComponent {
         case 'settings':
           this.data.set({});
           this.api.config().then((c) => this.account$.config.set(c)).catch(() => {});
+          if (this.account$.user()) this.reports.refreshUnread(); // dot on My reports
+          if (this.account$.user()?.isAdmin) this.adminApi.refreshBadge(); // new reports on the Admin row
           break;
         case 'import':
         case 'whats-new':
@@ -181,6 +188,7 @@ export class YtmViewComponent {
         case 'browse':
         case 'bone-beats':
         case 'admin':
+        case 'reports':
           this.data.set({});
           break;
       }
