@@ -9,20 +9,106 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- The real screen. It has no launcher entry of its own: the launcher icon is one of the activity-aliases
+             below (alternate app icons, icons/MarrowIconPlugin.java). MarrowActivity = MainActivity (all plugin
+             registration stays in MainActivity.java); the class was renamed only so that the DEFAULT icon's alias
+             can keep the old component name ".MainActivity": phones updating from an APK without aliases keep their
+             launcher entry and home-screen icon. -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation"
-            android:name=".MainActivity"
+            android:name=".MarrowActivity"
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
-            android:exported="true">
+            android:exported="true" />
 
+        <!-- App icons: exactly ONE alias is enabled at a time (MarrowIconPlugin switches them). Never delete or rename
+             an alias once released (a phone that picked it would lose its launcher entry on update); retire it by
+             leaving it disabled. ".MainActivity" = the default icon and must stay enabled in the manifest. -->
+        <!-- Default icon: purple skull with earphones -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".MarrowActivity"
+            android:label="@string/title_activity_main"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:enabled="true"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-        </activity>
+        </activity-alias>
+        <!-- Pink skull -->
+        <activity-alias
+            android:name=".IconPink"
+            android:targetActivity=".MarrowActivity"
+            android:label="@string/title_activity_main"
+            android:icon="@mipmap/ic_launcher_pink"
+            android:roundIcon="@mipmap/ic_launcher_pink_round"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Shades -->
+        <activity-alias
+            android:name=".IconShades"
+            android:targetActivity=".MarrowActivity"
+            android:label="@string/title_activity_main"
+            android:icon="@mipmap/ic_launcher_shades"
+            android:roundIcon="@mipmap/ic_launcher_shades_round"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Boombox -->
+        <activity-alias
+            android:name=".IconBoombox"
+            android:targetActivity=".MarrowActivity"
+            android:label="@string/title_activity_main"
+            android:icon="@mipmap/ic_launcher_boombox"
+            android:roundIcon="@mipmap/ic_launcher_boombox_round"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Vinyl -->
+        <activity-alias
+            android:name=".IconVinyl"
+            android:targetActivity=".MarrowActivity"
+            android:label="@string/title_activity_main"
+            android:icon="@mipmap/ic_launcher_vinyl"
+            android:roundIcon="@mipmap/ic_launcher_vinyl_round"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Walkman -->
+        <activity-alias
+            android:name=".IconWalkman"
+            android:targetActivity=".MarrowActivity"
+            android:label="@string/title_activity_main"
+            android:icon="@mipmap/ic_launcher_walkman"
+            android:roundIcon="@mipmap/ic_launcher_walkman_round"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"

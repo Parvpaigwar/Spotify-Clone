@@ -12,6 +12,7 @@ import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import androidx.core.app.NotificationCompat;
+import com.parvpaigwar.marrow.MarrowActivity;
 import com.parvpaigwar.marrow.R;
 
 /**
@@ -37,6 +38,11 @@ final class NowPlaying {
     static NowPlaying get(Context context) {
         if (instance == null) instance = new NowPlaying(context.getApplicationContext());
         return instance;
+    }
+
+    /** True while the lock-screen / notification player shows a song (playing or paused). Never creates the session. */
+    static boolean isShown() {
+        return instance != null && instance.isActive();
     }
 
     private static final long ACTIONS =
@@ -269,8 +275,9 @@ final class NowPlaying {
     }
 
     private PendingIntent openAppIntent() {
-        Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
-        if (launch == null) return null;
+        // Explicit activity, not getLaunchIntentForPackage(): the launcher entry is an activity-alias that changes
+        // with the app icon (icons/MarrowIconPlugin.java); a task opened from here then never depends on one.
+        Intent launch = new Intent(app, MarrowActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(app, 0, launch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }

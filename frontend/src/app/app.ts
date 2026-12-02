@@ -1,4 +1,5 @@
 import { Component, NgZone, afterNextRender, inject, effect, untracked } from '@angular/core';
+import { AppIconService } from './core/app-icons';
 import { IonApp } from '@ionic/angular/standalone';
 import songs from './data/songs.json';
 import songs2 from './data/songs2.json';
@@ -99,6 +100,7 @@ export class App {
     // Android app: newer web code from GitHub arrives by itself, switched in only when nothing plays (core/live-update.ts)
     const liveUi = inject(UiStateService);
     startLiveUpdates(() => liveUi.isPlaying() || liveUi.isLoading());
+    inject(AppIconService); // chosen tab icon (website) / launcher icon state (Android app), core/app-icons.ts
     inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + starter playlists + toast
 
     // After the first render, so #audioPlayer exists

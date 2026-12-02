@@ -30,6 +30,7 @@ import { ProfilePictureComponent } from './profile-picture.component';
 import { WhatsNewService } from './whats-new.service';
 import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
 import { PlaybackHealthComponent } from './playback-health.component';
+import { AppIconPickerComponent } from './app-icon-picker.component';
 import { BlendPageComponent } from './blend/blend-page.component';
 import { BlendEntryService } from './blend/blend-entry.service';
 import { ShareService } from './share/share.service';
@@ -51,7 +52,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, BlendPageComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, BoneBeatsComponent, StylePickerComponent, CoverChooseComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, BlendPageComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {

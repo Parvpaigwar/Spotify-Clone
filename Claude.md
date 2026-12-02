@@ -574,6 +574,53 @@ Database migrations from parallel branches: `manage.py makemigrations --merge` a
   hand once (old popup opens the APK in the browser, checked once a day); after that: OTA web bundles on the next
   launches, new APKs via the hard in-app popup (checked at launch / resume / every 6 h).
 
+## Alternate app icons (2026-12-02, like Telegram / Snapchat)
+Profile → Settings → **App icon** row → grid of 6 icons (default Purple bones, Pink skull, Shades, Boombox, Vinyl,
+Walkman; the one in use ticked). Same UI in both modes: in the **Android app** it changes the launcher icon, on the
+**website** (and iOS until it has a native project) the browser tab icon (`<link rel=icon>` + apple-touch-icon,
+localStorage `marrowAppIconLS`, applied at startup). The choice also goes to preference key `appIcon` (backend
+ALLOWED_KEYS), so a new browser starts with it; the launcher icon itself is per device and never follows the account.
+Files: `core/app-icons.ts` (`AppIconService`, `APP_ICONS`, plugin proxy; instantiated in `app.ts`),
+`browse/app-icon-picker.component.ts` (`div[app-app-icon-picker]` inside `#profileSettings`), local Capacitor plugin
+`MarrowIcon` = `android/.../marrow/icons/MarrowIconPlugin.java` (registered in MainActivity): `listIcons()`,
+`getIcon()` → {name, pending}, `setIcon({name, now?})`.
+- **How (Android)**: one `<activity-alias>` per icon in AndroidManifest.xml, each with the LAUNCHER filter and its own
+  `icon` / `roundIcon`; exactly one enabled. The real activity is now `.MarrowActivity` (an empty subclass of
+  MainActivity, so plugin registration stays in MainActivity.java) and the DEFAULT alias is named `.MainActivity`:
+  phones updating from 1.0.x (no aliases) keep their launcher entry and home-screen icon. Switch = enable the new
+  alias first, then disable the others (Android 13+: one atomic `setComponentEnabledSettings`), DONT_KILL_APP.
+  Component states survive app updates (in-app updater) and reset on uninstall/reinstall.
+- **Why the switch waits**: disabling the alias the running task was opened from makes Android close that task
+  (DONT_KILL_APP keeps the process, not the task) = the music would stop. So `setIcon` stores the choice
+  (SharedPreferences `marrow_icon`/`pending`) and applies it when the activity stops (Marrow in the background) and
+  MarrowMedia shows no player (`MarrowMediaPlugin.isPlayerShown()`; paused songs keep it ~10 min), re-checked every
+  30 s in the background and on finish. `now: true` applies at once (the app may close; not used by the UI).
+  Startup health check: no alias enabled → the default is enabled again (enabling never closes anything).
+- The MarrowMedia notification opens `MarrowActivity` explicitly (not `getLaunchIntentForPackage`, which would point
+  at whichever alias is enabled). The system installer's "Open" uses the enabled alias: fine.
+- Research (2026-12-02): `@capacitor-community/app-icon` 7.0.0 and `@capawesome/capacitor-app-icon` both need
+  Capacitor 8 (we are on 7) and both switch at once (Capawesome relaunches), so a local plugin. Known launcher
+  behaviour: the new icon can take a few seconds (some OEM launchers ~10 s, a tap meanwhile may say "app not
+  installed"); a home-screen icon of the disabled alias is removed by many launchers (the note tells the listener to
+  add it again); pinned shortcuts to a disabled alias stop working (Marrow has none). Never delete / rename a released
+  alias: a phone that chose it would lose its launcher entry on update; retire it by leaving it disabled.
+- **iOS (no project yet)**: add the icons as alternate app icons (Xcode 13+: asset catalog app icon sets + build
+  setting "Alternate App Icon Sets", or Info.plist `CFBundleIcons` → `CFBundleAlternateIcons` {name: {CFBundleIconFiles}})
+  and implement the same three methods with `UIApplication.shared.setAlternateIconName(name == "default" ? nil :
+  name)` (`alternateIconName` for getIcon; iOS shows its own "You have changed the icon" alert, applies at once, no
+  pending). Then make `AppIconService.native` true for iOS too.
+- **Adding an icon**: art in the theme flow (reusable licence) → add a line to `ICONS` in
+  `scripts/app-icons/make-icons.swift`, run `swiftc -O scripts/app-icons/make-icons.swift -o <scratch>/make-icons &&
+  <scratch>/make-icons .` (writes the mipmaps as WebP via cwebp if installed, adaptive XML, `values/marrow_icons.xml`,
+  `public/icons/app/<id>-192/64.png`) → add the alias in AndroidManifest.xml (enabled="false"), the name in
+  `MarrowIconPlugin.ICONS` and `APP_ICONS` in `core/app-icons.ts` (same ids, same order) → credit it in
+  `public/icons/app/CREDITS.md`. Native changes need a new APK (not an OTA web bundle).
+- Test: `node --experimental-websocket test/app-icon.mjs` (website picker: 16 checks desktop + 16 phone; passed
+  2026-12-02). **Needs a phone** (not testable here, CI only compiles): the plugin itself, launcher redraw, the
+  update from 1.0.2 keeping the icon, the switch happening in the background (and not while music plays), the
+  notification still opening the app after a switch, round/adaptive masks on Pixel / Samsung / Xiaomi launchers,
+  `npx cap run android` (native-run starts the first `<activity>` = MarrowActivity: should work).
+
 ## Now Playing visualizer (2026-11-29)
 `now-playing/visualizer/*`, `core/audio-analysis.service.ts` (+ `audio-analysis-track.ts`, `audio-route.ts`),
 `src/visualizer.css`, `test/visualizer.mjs`. A "Visualizer" tab next to Lyrics / Queue, and a full-bleed hero on the
