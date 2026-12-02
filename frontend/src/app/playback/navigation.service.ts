@@ -136,6 +136,6 @@ export class NavigationService {
       this.forwardButton();
     });
 
-    this.mediaSession.setupMediaSession({ next: this.nextFromUser, previous: this.backwardButton });
+    this.mediaSession.setupMediaSession({ next: this.nextFromUser, previous: this.backwardButton, playPause: this.pauseButton });
   };
 }

@@ -287,6 +287,7 @@ export class YtMusicApi {
     this.match = via((title, artist, duration) => d.match(title, artist, duration), server.match);
     this.audioUrl = via((videoId, quality = 'normal') => d.audioUrl(videoId, quality), server.audioUrl);
     this.invalidateAudio = (videoId) => this.deviceKnown && d.invalidateAudio(videoId);
+    this.forgetAudio = (videoId) => this.deviceKnown && d.forgetAudio(videoId);
     this.deviceLyrics = via((videoId: string) => d.lyrics(videoId), async (_videoId: string): Promise<LyricsData | null> => null);
   }
 
@@ -352,6 +353,8 @@ export class YtMusicApi {
   audioUrl = async (videoId: string, quality: Quality = 'normal'): Promise<string> => streamUrl(videoId, quality);
   /** Forget a cached audio link (it failed to play). */
   invalidateAudio = (videoId: string): void => {};
+  /** Forget a cached audio link without blaming anyone (it outlived a long pause / a network change). */
+  forgetAudio = (videoId: string): void => {};
   /** App mode: the song page's lyrics, fetched on the device. Other modes: none (the server chain covers it). */
   deviceLyrics = async (videoId: string): Promise<LyricsData | null> => null;
   /** Search history for searches run on the device (app mode); server mode records them itself. */

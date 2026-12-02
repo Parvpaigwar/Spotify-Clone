@@ -67,6 +67,30 @@ public class MediaPlaybackService extends Service {
         if (running != null) running.updateWakeLock();
     }
 
+    private static final long COMMAND_WAKE_MS = 45_000; // a fresh link + buffering; the playback lock takes over once it plays
+    private static PowerManager.WakeLock commandLock; // main thread only
+
+    /**
+     * A play / next / previous / seek command arrived from the lock screen, the notification or a headset (main thread).
+     * Keeps the CPU awake while the web app starts the song, even when the 60 s grace after a pause is long over, and
+     * restarts the foreground service if it is gone (a media control press allows that from the background).
+     */
+    static void wakeForCommand(Context context) {
+        try {
+            if (commandLock == null) {
+                PowerManager pm = (PowerManager) context.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    commandLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Marrow:command");
+                    commandLock.setReferenceCounted(false);
+                }
+            }
+            if (commandLock != null) commandLock.acquire(COMMAND_WAKE_MS); // released by itself after the timeout
+        } catch (RuntimeException e) {
+            Log.w(TAG, "command wake lock failed", e);
+        }
+        if (running == null) sync(context);
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();

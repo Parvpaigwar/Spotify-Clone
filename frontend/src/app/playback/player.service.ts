@@ -23,6 +23,19 @@ const RESUME_KEY = 'resumeLS';
 const START_TIMEOUT = 15_000;
 // Play pressed while the next song's link has been loading for longer than this: start that song again.
 const STALE_LOOKUP = 4_000;
+// Play on a paused song (player bar, lock screen, notification, headset): if it hasn't moved on after this long, the
+// old link / connection is dead (paused too long: link expired, the phone changed IP or network, the WebView dropped
+// the stream) → a fresh link, continuing at the same second. At most RESUME_RETRIES fresh links per Play press.
+const RESUME_TIMEOUT = 10_000;
+const RESUME_RETRIES = 2;
+// A googlevideo link that expires sooner than this is replaced before Play even tries it
+const LINK_MARGIN_MS = 60_000;
+
+/** Unix time (ms) a googlevideo link stops working (its expire= parameter), or null if it has none. */
+export const linkExpiry = (url: string): number | null => {
+  const m = /[?&]expire=(\d+)/.exec(url || '');
+  return m ? Number(m[1]) * 1000 : null;
+};
 
 @Injectable({ providedIn: 'root' })
 export class PlayerService {
@@ -75,7 +88,13 @@ export class PlayerService {
   private audioStarted = false; // the current track fired 'playing' at least once
   private startTimer: any = null;
   private lookupSince = 0; // > 0 while PlaySongService looks up the current song's audio link (markLookup)
-  private reloadCurrent: ((info: { broken: boolean }) => void) | null = null; // PlaySongService: start the current song again
+  // PlaySongService: start the current song again (resumeAt = continue at that second with a fresh link).
+  // Returns false when it can't (then the player loads the same link again itself).
+  private reloadCurrent: ((info: { broken: boolean; resumeAt?: number }) => boolean | void) | null = null;
+  private wantPlay = false; // the listener wants the current <audio> song to play (false after Pause / stop)
+  private lastTime = 0; // last position the current <audio> song reached (currentTime can read 0 after a dead stream)
+  private resumeTimer: any = null;
+  private resumeTries = 0; // fresh-link retries since the last Play press / since the song last really played
 
   private audioEl: HTMLAudioElement | null = null;
   /** The <audio id="audioPlayer"> in the player bar (exists after the first render). Listeners are attached once. */
@@ -94,7 +113,11 @@ export class PlayerService {
 
   private attachAudioListeners(audio: HTMLAudioElement) {
     const isAudio = () => this.engine === 'audio';
-    const emitAudioTime = () => isAudio() && this.emit('time', { current: audio.currentTime || 0, duration: audio.duration || 0 });
+    const emitAudioTime = () => {
+      if (!isAudio()) return;
+      if (this.audioStarted && audio.currentTime > 0) this.lastTime = audio.currentTime;
+      this.emit('time', { current: audio.currentTime || 0, duration: audio.duration || 0 });
+    };
     // Time updates (~4 a second) run outside Angular: every listener updates the DOM or a signal itself, so a full
     // app change detection on each one would only steal frames from the animations (ride lane, lyrics, home).
     this.zone.runOutsideAngular(() => {
@@ -111,6 +134,7 @@ export class PlayerService {
     audio.addEventListener('playing', () => {
       this.audioErrors = 0;
       this.audioStarted = true;
+      this.resumeTries = 0;
       clearTimeout(this.startTimer);
       this.emit('loading', false);
     });
@@ -118,6 +142,20 @@ export class PlayerService {
     audio.addEventListener('canplay', () => this.emit('loading', false));
     audio.addEventListener('error', () => {
       if (!audio.hasAttribute('src')) return; // src removed on purpose (link lookup), not a broken song ('' = broken)
+      // A song that already played and is meant to play (Play after a long pause, or the link died mid-song):
+      // a fresh link at the same second, instead of the song from 0:00 / the next song
+      if (isAudio() && this.audioStarted && this.wantPlay) {
+        const at = this.positionNow();
+        console.warn(`[media] stream error (code ${audio.error?.code}) at ${at.toFixed(1)} s`);
+        if (this.recoverAt(at, `error ${audio.error?.code}`)) return;
+      } else if (isAudio() && this.audioStarted) {
+        // Paused by the listener and the link died meanwhile: stay paused (never start music by itself);
+        // the next Play sees the error (audioStuck) and continues at the same second with a fresh link
+        console.info(`[media] stream error while paused (code ${audio.error?.code}): fresh link on the next Play`);
+        clearTimeout(this.startTimer);
+        this.emit('loading', false);
+        return;
+      }
       this.audioFailed();
     });
   }
@@ -156,14 +194,102 @@ export class PlayerService {
     }, START_TIMEOUT);
   }
 
-  /** PlaySongService: how to start the current song again (used when Play is pressed on a song that never loaded). */
-  setReloadCurrent = (fn: (info: { broken: boolean }) => void) => (this.reloadCurrent = fn);
+  /** PlaySongService: how to start the current song again (used when Play is pressed on a song that never loaded,
+   *  and with resumeAt to continue a song whose link / stream died while it was paused). */
+  setReloadCurrent = (fn: (info: { broken: boolean; resumeAt?: number }) => boolean | void) => (this.reloadCurrent = fn);
+
+  /** Where the current <audio> song is (or was, before its stream died). */
+  private positionNow(): number {
+    const t = this.audio.currentTime;
+    return t > 0 ? t : this.lastTime;
+  }
+  /** Same, for PlaySongService's fresh-link fallback (0 for a song that never got going). */
+  resumePosition = (): number => (this.engine === 'audio' ? this.positionNow() : 0);
+
+  private cancelResume() {
+    clearTimeout(this.resumeTimer);
+    this.resumeTimer = null;
+  }
+
+  /** Continue the current <audio> song at `at` seconds with a fresh link. false = no retries left (caller gives up). */
+  private recoverAt(at: number, why: string): boolean {
+    this.cancelResume();
+    if (this.resumeTries >= RESUME_RETRIES) {
+      console.warn(`[media] still not playing after ${RESUME_RETRIES} fresh links (${why})`);
+      return false;
+    }
+    this.resumeTries += 1;
+    this.wantPlay = true;
+    this.audioAutoplay = true;
+    console.warn(`[media] resume failed (${why}): fresh link, continuing at ${at.toFixed(1)} s (try ${this.resumeTries}/${RESUME_RETRIES})`);
+    const src = this.audio.currentSrc || this.audio.getAttribute('src') || '';
+    const fallback = this.audioFallback;
+    if (this.reloadCurrent?.({ broken: true, resumeAt: at }) === false || !this.reloadCurrent) {
+      // No way to look the song up again (e.g. a website preview): load the same address again at that second
+      if (!src) return false;
+      this.playAudio(src, { autoplay: true, startAt: at, fallback });
+    }
+    return true;
+  }
+
+  private giveUpResume() {
+    this.cancelResume();
+    this.wantPlay = false;
+    const audio = this.audio;
+    if (!audio.paused) audio.pause();
+    this.emit('loading', false);
+    this.emit('state', false); // the lock screen / notification show Play again
+    this.toast.showToast('error');
+  }
+
+  /** Play pressed on a paused <audio> song: play it, and make sure it really moves (see RESUME_TIMEOUT). */
+  private resumeAudio() {
+    const audio = this.audio;
+    const at = this.positionNow();
+    this.audioAutoplay = true; // the startup song: from now on a load error skips like any other
+    this.wantPlay = true;
+    this.resumeTries = 0; // a press by the listener always gets its own retries
+    this.cancelResume();
+    const expiry = linkExpiry(audio.currentSrc || audio.getAttribute('src') || '');
+    if (expiry !== null && expiry - Date.now() < LINK_MARGIN_MS && this.reloadCurrent) {
+      console.info(`[media] link expired while paused: fresh link at ${at.toFixed(1)} s`);
+      if (this.recoverAt(at, 'link expired')) return;
+    }
+    console.info(`[media] resume at ${at.toFixed(1)} s (readyState ${audio.readyState}, networkState ${audio.networkState})`);
+    const token = this.playToken;
+    this.resumeTimer = setTimeout(() => {
+      this.resumeTimer = null;
+      if (token !== this.playToken || this.engine !== 'audio' || !this.wantPlay) return;
+      if (!audio.paused && audio.currentTime > at + 0.5) return; // it plays
+      console.warn(
+        `[media] Play did nothing for ${RESUME_TIMEOUT / 1000} s (paused ${audio.paused}, readyState ${audio.readyState}, ` +
+          `networkState ${audio.networkState}, at ${audio.currentTime.toFixed(1)} s)`,
+      );
+      if (!this.recoverAt(at, 'timeout')) this.giveUpResume();
+    }, RESUME_TIMEOUT);
+    audio.play().catch((error) => {
+      if (token !== this.playToken || !this.wantPlay) return;
+      if (error?.name === 'AbortError') return; // a newer load / pause interrupted it (the timer above still watches)
+      console.warn(`[media] play() was refused: ${error?.name} ${error?.message}`);
+      if (error?.name === 'NotAllowedError') {
+        // Autoplay policy (no user gesture; the app's WebView allows it): a fresh link wouldn't help
+        this.cancelResume();
+        this.wantPlay = false;
+        this.emit('loading', false);
+        this.emit('state', false);
+        return;
+      }
+      if (!this.recoverAt(at, error?.name || 'play() failed')) this.giveUpResume();
+    });
+  }
 
   /** PlaySongService is looking up the next song's audio link: silence the old song so Play can't restart it. */
   markLookup = () => {
     this.playToken++;
     clearTimeout(this.startTimer);
     this.lookupSince = Date.now();
+    this.cancelResume();
+    this.lastTime = 0;
     this.ytWanted = false;
     this.pendingYouTube = null;
     this.stopYouTube();
@@ -353,11 +479,18 @@ export class PlayerService {
   }
 
   // ---------- public API ----------
-  playAudio = (url: string, { autoplay = true, fallback = null as ((reason?: 'error' | 'timeout') => any) | null } = {}) => {
+  // startAt: continue at that second (a fresh link for a song that was already playing)
+  playAudio = (
+    url: string,
+    { autoplay = true, fallback = null as ((reason?: 'error' | 'timeout') => any) | null, startAt = 0 } = {},
+  ) => {
     const audio = this.audio;
     this.playToken++;
     this.lookupSince = 0;
     this.audioStarted = false;
+    this.cancelResume();
+    this.wantPlay = autoplay;
+    this.lastTime = startAt > 0 ? startAt : 0;
     clearTimeout(this.startTimer);
     this.audioFallback = fallback;
     this.audioAutoplay = autoplay;
@@ -368,7 +501,7 @@ export class PlayerService {
     this.engine = 'audio';
     this.setPanelMode('audio');
     if (!this.panelClosedByUser) this.ui.panelHidden.set(false);
-    this.emit('time', { current: 0, duration: 0 });
+    this.emit('time', { current: startAt > 0 ? startAt : 0, duration: 0 });
     if (this.warmer.src === new URL(url, location.href).href) {
       // Free the warmed connection: without load() the warmer keeps its request open, and Chrome can make the
       // real player wait for that same URL forever (seen on phones: readyState stuck at 0)
@@ -380,6 +513,16 @@ export class PlayerService {
     audio.src = url;
     audio.volume = this.volume;
     audio.load();
+    if (startAt > 0) {
+      const token = this.playToken;
+      const seek = () => {
+        if (token !== this.playToken) return;
+        const d = audio.duration;
+        audio.currentTime = Number.isFinite(d) && d > 0 ? Math.min(startAt, Math.max(0, d - 1)) : startAt;
+        console.info(`[media] continuing at ${audio.currentTime.toFixed(1)} s`);
+      };
+      audio.addEventListener('loadedmetadata', seek, { once: true });
+    }
     if (!autoplay) this.emit('loading', false); // a lookup (markLookup) may have shown the spinner
     if (autoplay) {
       this.emit('loading', true);
@@ -397,6 +540,8 @@ export class PlayerService {
     const token = ++this.playToken;
     this.lookupSince = 0;
     clearTimeout(this.startTimer);
+    this.cancelResume();
+    this.wantPlay = false;
     this.audio.pause();
     this.engine = 'youtube';
     this.youtubeFallback = fallback;
@@ -443,6 +588,8 @@ export class PlayerService {
     this.playToken++;
     this.lookupSince = 0;
     clearTimeout(this.startTimer);
+    this.cancelResume();
+    this.wantPlay = false;
     this.ytWanted = false;
     this.pendingYouTube = null;
     this.audio.pause();
@@ -474,17 +621,25 @@ export class PlayerService {
       return;
     }
     if (audio.paused && this.reloadCurrent && this.audioStuck()) {
+      this.audioErrors = 0;
+      // A song that had played and broke while paused (its stream errored): fresh link, same second
+      const at = this.audioStarted && !this.lookupSince ? this.positionNow() : 0;
+      if (at > 0) {
+        this.resumeTries = 0;
+        if (this.recoverAt(at, audio.error ? `error ${audio.error.code}` : 'no source')) return;
+      }
       // Pressed Play on a song whose audio never arrived (link hung, load failed, nothing loaded): start it again
       // with a fresh link, instead of a Play button that does nothing at 0:00
-      this.audioErrors = 0;
+      console.info('[media] Play on a song that never loaded: looking it up again');
       this.reloadCurrent({ broken: !!audio.error }); // a link that errored is replaced; a hung lookup just retries
       return;
     }
     if (!audio.hasAttribute('src')) return;
     if (audio.paused) {
-      this.audioAutoplay = true; // the startup song: from now on a load error skips like any other
-      audio.play().catch(() => {});
+      this.resumeAudio();
     } else {
+      this.cancelResume();
+      this.wantPlay = false;
       audio.pause();
     }
   };
@@ -520,6 +675,7 @@ export class PlayerService {
     const audio = this.audio;
     if (!audio.src) return;
     this.audioAutoplay = true;
+    this.wantPlay = true;
     audio.currentTime = 0;
     audio.play().catch(() => {});
   };

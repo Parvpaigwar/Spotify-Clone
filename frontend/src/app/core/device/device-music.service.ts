@@ -70,6 +70,9 @@ export class DeviceMusic {
    * uses the next client (circuit breaker in health.ts). */
   invalidateAudio = (videoId: string): void => this.audio.reportPlaybackFailure(videoId);
 
+  /** Forget the resolved URL without blaming its client (it outlived a long pause, or the phone's IP changed). */
+  forgetAudio = (videoId: string): void => this.audio.invalidate(videoId);
+
   /** YouTube's own lyrics: captions (LINE_SYNCED) or the YouTube Music Lyrics tab (UNSYNCED); null if none. */
   lyrics = (videoId: string): Promise<LyricsData | null> =>
     wrap(() => this.lyricsProvider.find(videoId)) as Promise<LyricsData | null>;

@@ -532,6 +532,35 @@ startForeground (crash), cover downloads without timeouts. Untested until a phon
 `android-release.yml` compiles it): compile itself, lock screen / shade / AirPods, autoplay with the screen off.
 Not handled: audio focus (a phone call doesn't pause Marrow).
 
+**Fix 2026-12-02: "Play in the notification / lock screen after a ~1 min pause does nothing" (v1.0.2).** Causes found:
+(1) JS: Play on a paused song was a bare `audio.play().catch(() => {})`. If the old stream was dead after the pause
+(googlevideo link bound to the IP / address family that made it: phone changed network / IPv6 vs IPv4 after sleep;
+link `expire=` passed; the WebView dropped the paused stream and its re-fetch is refused), play() was refused silently,
+stalled with nothing watching it (the start watchdog only covers new songs), or errored into the old fallback =
+the song from 0:00 / the next song. An error while paused even fired that fallback, which auto-PLAYED a paused song.
+(2) JS: the native "action" handler called `player.toggle` directly, skipping the player bar's Play logic (a cancelled
+lookup was never restarted; "pause" during a lookup did nothing, so the song started later anyway).
+(3) Java: after a pause the playback wake lock goes after 60 s; a Play from a headset / a lock screen going dark
+could let the CPU sleep before the WebView fetched and started the song. Fixes: `PlayerService.resumeAudio`
+(`[media]` console logs): a link that expires within 60 s is replaced before trying; otherwise play() + a 10 s
+resume watchdog (no progress / refused / stream error) → `reloadCurrent({resumeAt})` → `PlaySongService.playSong(id,
+{resumeAt})` = same song, fresh link (`YtMusicApi.forgetAudio`: forgets the cached link WITHOUT blaming the player
+client), `playAudio(url, {startAt})` seeks there at loadedmetadata; no taste / listening event / radio / lyrics
+reload. At most 2 fresh links per press, then the bar / notification go back to paused + error toast. A stream
+error while paused stays paused; the next Play continues at the same second. Website songs reload the same address
+at the second. The playSong fallback keeps the position too (`player.resumePosition()`). Native actions go through
+`NavigationService.pauseButton` (play ignored while playing / loading; pause also cancels a lookup; pause while
+paused re-sends "paused"). Java: `NowPlaying.dispatch` → `MediaPlaybackService.wakeForCommand` (45 s partial wake
+lock `Marrow:command` for play / next / previous / seek, restarts the service if gone) + logcat `MarrowMedia` lines
+(incl. "no web app listening"). Capacitor itself does NOT pause the WebView (KeepRunning) and sets
+mediaPlaybackRequiresUserGesture(false), so the autoplay policy is not a cause. Test: `test/media-resume.mjs`
+(dev hook `window.__marrowMediaAction(action)` = the plugin's handler; plain resume, expired link, dead play(),
+403 link after the buffer is dropped, pause while paused; 15/15). Run the dev server with
+`NODE_OPTIONS=--max-http-header-size=131072` if App mode falls back to Django ("no /__yt proxy"): on 2026-12-02
+music.youtube.com answered Chrome's requests with headers bigger than Node's 16 KB default (proxy 502
+HPE_HEADER_OVERFLOW). Phone-only, unverified: the wake lock, logcat, real network changes during a pause. Possible
+next step if streams still stall on Wi-Fi with the screen off: a WifiLock next to the wake lock.
+
 ## 2026-11-30 batch: playback fixes, phone polish, how the sessions work together
 **Working rules (developer's decision, 2026-11-30): several Claude sessions edit this repo at once (3 terminals + their
 agents). Nobody may revert or lose anybody else's work:** `git diff -- <file>` before editing (edits you didn't make

@@ -55,6 +55,7 @@ public class MarrowMediaPlugin extends Plugin {
                 JSObject data = new JSObject();
                 data.put("action", action);
                 if (!Double.isNaN(seekTime)) data.put("seekTime", seekTime);
+                if (!hasListeners("action")) Log.w(TAG, "the web app has no action listener (reloading?); " + action + " dropped");
                 notifyListeners("action", data);
             });
             // Keep the WebView's renderer process important while the app is not visible (screen off)
