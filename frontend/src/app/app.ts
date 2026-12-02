@@ -1,4 +1,4 @@
-import { Component, NgZone, afterNextRender, computed, inject, effect, untracked } from '@angular/core';
+import { ApplicationRef, Component, Injector, NgZone, afterNextRender, computed, inject, effect, untracked } from '@angular/core';
 import { AppIconService } from './core/app-icons';
 import { IonApp } from '@ionic/angular/standalone';
 import songs from './data/songs.json';
@@ -59,6 +59,7 @@ export class App {
   /** Profile / Edit profile / admin pages: the player bar slides away (playback goes on); the search page over
    *  them keeps it. */
   protected readonly barHidden = computed(() => this.views.hidesPlayerBar() && !this.search.visible());
+  private readonly injector = inject(Injector);
 
   /** Browser Back / Android back close what's open, top first (NavStackService; pages push their own entries). */
   private installBackStack(): void {
@@ -80,6 +81,7 @@ export class App {
   }
 
   constructor() {
+    countChangeDetection(inject(ApplicationRef));
     // The gate closes (logged out / session expired): nothing keeps playing behind it
     effect(() => {
       if (this.account.locked()) untracked(() => this.gatePlayer.stop());
@@ -96,8 +98,24 @@ export class App {
     this.search.setupSearch(localSongs);
     // (Bone Lounge: static, rendered by BoneLoungeComponent)
 
-    // More rows below: YouTube Music (Home feed + genre rows) through Marrow's backend (+ the "Picked for your bones" row)
-    this.onlineRows.loadOnlineRows(new Set(localSongs.map((song) => String(song.id))), true);
+    // More rows below: YouTube Music (Home feed + genre rows) through Marrow's backend (+ the "Picked for your bones" row).
+    // Not while the Log in screen shows (2026-12-02): a guest home built behind it was thrown away at login anyway
+    // (the home is rebuilt for the listener), and its rows rendering behind the screen made typing lag.
+    const seen = new Set(localSongs.map((song) => String(song.id)));
+    let rowsStarted = false;
+    let wasLocked = false;
+    effect(() => {
+      const locked = this.account.locked();
+      untracked(() => {
+        if (!locked && !rowsStarted) {
+          rowsStarted = true;
+          this.onlineRows.loadOnlineRows(seen, true);
+        }
+        // back from behind the Log in screen: things measured while hidden (marquees …) measure again
+        if (!locked && wasLocked) afterNextRender(() => window.dispatchEvent(new Event('resize')), { injector: this.injector });
+        wasLocked = locked;
+      });
+    });
 
     // broken / missing covers → retry once, then the skeleton cover. Outside Angular's zone: it only touches the
     // <img>, and inside the zone every cover that loads (dozens while scrolling the home) ran change detection
@@ -118,4 +136,17 @@ export class App {
       this.navigation.init();
     });
   }
+}
+
+/** Measurement hook for test/startup-perf.mjs: when the page sets `window.__marrowPerf = {cd: 0, cdMs: 0}` before the
+ *  app starts, every change-detection pass is counted and timed. Nothing happens otherwise. */
+function countChangeDetection(appRef: ApplicationRef): void {
+  const perf = (window as any).__marrowPerf as { cd: number; cdMs: number } | undefined;
+  const ref = appRef as any;
+  if (!perf || typeof ref._tick !== 'function') return;
+  const tick = ref._tick.bind(ref);
+  ref._tick = (...args: unknown[]) => {
+    const t = performance.now();
+    try { return tick(...args); } finally { perf.cd++; perf.cdMs += performance.now() - t; }
+  };
 }

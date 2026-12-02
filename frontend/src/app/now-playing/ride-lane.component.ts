@@ -59,8 +59,9 @@ export class RideLaneComponent {
     });
     this.player.onPlayStateChange((playing) => (playing ? this.startGlide() : this.stopGlide()));
     this.zone.runOutsideAngular(() => {
-      this.resize = new ResizeObserver(() => {
-        this.laneWidth = this.container.clientWidth;
+      // the observer's own size (no forced layout); it reports once right after the first layout
+      this.resize = new ResizeObserver((entries) => {
+        this.laneWidth = entries[entries.length - 1].contentRect.width;
         this.lastX = -1;
         const { time } = this.player.getPlaybackTime();
         if (this.dot) this.place(this.duration ? time / this.duration : 0);
@@ -83,7 +84,8 @@ export class RideLaneComponent {
 
   private place(fraction: number): void {
     const f = Math.min(1, Math.max(0, fraction || 0));
-    const width = this.laneWidth || (this.laneWidth = this.container.clientWidth);
+    const width = this.laneWidth; // 0 = not laid out yet: the ResizeObserver places the dot right after the first layout
+    if (!width) return;
     const x = Math.round(f * width * 2) / 2; // half-pixel steps: no sub-pixel shimmer
     if (x === this.lastX) return;
     this.lastX = x;

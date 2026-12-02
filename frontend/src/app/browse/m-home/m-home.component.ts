@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { SongData, StoredSong } from '../../core/models';
 import { FALLBACK_IMAGE, imageUrl } from '../../core/media';
@@ -140,9 +140,10 @@ export class MHomeComponent {
   });
   protected readonly dialPage = signal(0);
 
-  protected onDialScroll(el: HTMLElement): void {
-    this.dialPage.set(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
-  }
+  private readonly dialEl = viewChild<ElementRef<HTMLElement>>('dialEl');
+  /** Speed dial swipes: a passive listener outside Angular's zone, set up in the constructor (a template (scroll)
+   *  binding ran change detection for the whole app on every scroll event); the dots change only with the page. */
+  private readonly destroyRef = inject(DestroyRef);
   protected goDialPage(el: HTMLElement, i: number): void {
     el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
   }
@@ -205,6 +206,20 @@ export class MHomeComponent {
   protected readonly community = signal<Community | null>(null);
 
   constructor() {
+    const zone = inject(NgZone);
+    afterNextRender(() => {
+      const el = this.dialEl()?.nativeElement;
+      if (!el) return;
+      let frame = 0;
+      const onScroll = () =>
+        (frame ||= requestAnimationFrame(() => {
+          frame = 0;
+          const page = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+          if (page !== this.dialPage()) zone.run(() => this.dialPage.set(page));
+        }));
+      zone.runOutsideAngular(() => el.addEventListener('scroll', onScroll, { passive: true }));
+      this.destroyRef.onDestroy(() => (el.removeEventListener('scroll', onScroll), cancelAnimationFrame(frame)));
+    });
     effect(() => {
       const src = this.communitySource();
       untracked(() => {

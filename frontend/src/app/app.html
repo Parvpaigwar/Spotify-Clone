@@ -1,6 +1,7 @@
 <ion-app>
   <!-- .is-bar-hidden: the page on screen hides the player bar (ViewService NO_PLAYER_BAR_VIEWS; not over the search page) -->
-  <div class="App" [class.is-bar-hidden]="barHidden()">
+  <!-- behind the Log in screen nothing of the app is laid out / painted (auth.css .App.is-behind-auth) -->
+  <div class="App" [class.is-bar-hidden]="barHidden()" [class.is-behind-auth]="account.locked()">
     <!-- ===== Top bar: logo + history arrows | home + search | user ===== -->
     <header app-top-bar></header>
 

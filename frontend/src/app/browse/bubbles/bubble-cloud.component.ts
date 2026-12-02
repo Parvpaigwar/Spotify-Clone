@@ -1,4 +1,4 @@
-import { Component, DestroyRef, NgZone, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, NgZone, afterNextRender, computed, inject, input, output, signal, untracked } from '@angular/core';
 import { SongData } from '../../core/models';
 import { StorageService } from '../../core/storage.service';
 import { TasteService } from '../../core/taste.service';
@@ -6,6 +6,7 @@ import { LibraryActionsService } from '../library-actions.service';
 import { VizBase } from '../home-viz/viz-base';
 import { BubbleSpot, packBubbles } from './bubble-layout';
 import { BubbleMagnifier, MagnifyBubble } from './bubble-magnifier';
+import { stage } from '../../core/idle';
 
 /** Bubbles drawn per cloud until "Show all" (the rest are hidden autoplay markers). */
 const MAX_BUBBLES = 24;
@@ -39,6 +40,11 @@ const sameSongs = (a: SongData[], b: SongData[]) => a.length === b.length && a.e
 // Every song is an autoplay marker (.App__section-grid-item[data-song-id]) in the order it was given (the row's
 // order), so "next song" / Up next walk the page as before: the top `max` by weight as bubbles, the rest as hidden
 // markers until "Show all". Tap = play; long-press / right-click = the song menu (VizBase).
+// Perf (merged from the startup perf work, 2026-12-02): the weights are read from the song list only (likes, taste
+// and plays untracked): a heart used to re-rank + re-pack the cloud in the click's task (~1 s freeze on desktop);
+// the cloud keeps its look for the visit and picks likes up on the next load. Size from a ResizeObserver's report
+// (no forced layout in the render). `staged` (song cloud at the end of the home) = packed in the background
+// (core/idle.ts stage) after the first screen; until then every song is a hidden marker and the sky keeps its height.
 @Component({
   selector: 'div[app-bubble-cloud]',
   host: { class: 'hv-bubbles', '[class.is-auto]': "fit() === 'auto'", '[class.is-expanded]': 'expanded()' },
@@ -51,7 +57,7 @@ const sameSongs = (a: SongData[], b: SongData[]) => a.length === b.length && a.e
             [style.left.px]="o.x" [style.top.px]="o.y" [style.width.px]="o.size" [style.height.px]="o.size" [style.--i]="i" [style.--w]="o.weight"
             role="button" tabindex="0" [attr.aria-label]="'Play ' + v.song.name + ' by ' + v.song.singer" [title]="v.song.name + ' · ' + v.song.singer"
             (click)="tap(v.song)" (keydown.enter)="tap(v.song)" (contextmenu)="openMenu($event, v.song)">
-            <img [src]="img(v.song.image)" alt="" loading="lazy" decoding="async" [width]="o.size" [height]="o.size" draggable="false" />
+            <img [src]="imgAt(v.song.image, 240)" alt="" loading="lazy" decoding="async" [width]="o.size" [height]="o.size" draggable="false" />
           </div>
         } @else {
           <span class="App__section-grid-item hv-marker" [attr.data-song-id]="v.song.id" aria-hidden="true"></span>
@@ -80,12 +86,18 @@ export class BubbleCloudComponent extends VizBase {
   readonly expandable = input(true);
   /** 'box' = the sky's height comes from CSS (song cloud), 'auto' = from how many bubbles it shows (home rows). */
   readonly fit = input<'box' | 'auto'>('auto');
+  /** Page order for core/idle.ts `stage`: pack in the background after the first screen (null = at once). */
+  readonly staged = input<number | null>(null);
   /** A bubble was tapped (the song cloud shows it in its caption). */
   readonly picked = output<SongData>();
 
   protected readonly expanded = signal(false);
   protected readonly pick = signal<string | null>(null);
   private readonly box = signal({ w: 0, h: 0 });
+  /** A `staged` cloud's background turn came. */
+  private readonly stagedDone = signal(false);
+  /** false while a `staged` cloud waits for its turn: no bubbles yet, every song a hidden marker. */
+  private readonly ready = computed(() => this.staged() == null || this.stagedDone());
 
   /** The input array is rebuilt on every change detection by the templates: only a real change counts. */
   private readonly list = computed(() => this.songs(), { equal: sameSongs });
@@ -94,9 +106,10 @@ export class BubbleCloudComponent extends VizBase {
   readonly ranked = computed(() => {
     const list = this.list();
     const given = this.weights();
+    // likes / taste / plays untracked: only a new song list (or new weights) re-ranks and re-packs
     const scored = given
       ? list.map((song) => ({ song, weight: given.get(String(song.id)) ?? 0 }))
-      : scoreSongs(list.map((song, i) => ({ song, rank: list.length > 1 ? 1 - i / (list.length - 1) : 1 })), { taste: this.taste, store: this.store, actions: this.actions });
+      : untracked(() => scoreSongs(list.map((song, i) => ({ song, rank: list.length > 1 ? 1 - i / (list.length - 1) : 1 })), { taste: this.taste, store: this.store, actions: this.actions }));
     return scored.sort((a, b) => b.weight - a.weight);
   });
 
@@ -110,6 +123,7 @@ export class BubbleCloudComponent extends VizBase {
   });
 
   private readonly spots = computed<Map<string, BubbleSpot>>(() => {
+    if (!this.ready()) return new Map();
     const box = this.box();
     const k = this.heightK() ?? 1;
     const size = box.w && box.h ? box : { w: FALLBACK.w, h: Math.round(FALLBACK.h * k) };
@@ -130,16 +144,19 @@ export class BubbleCloudComponent extends VizBase {
     const destroyRef = inject(DestroyRef);
     const zone = inject(NgZone);
     afterNextRender(() => {
+      const order = this.staged();
+      if (order != null) stage(order, () => zone.run(() => this.stagedDone.set(true)));
       const sky = this.host.nativeElement.querySelector<HTMLElement>('.hv-bubble-sky')!;
       const label = sky.querySelector<HTMLElement>('.hv-bubble-label')!;
-      const measure = () => {
-        const w = Math.round(sky.clientWidth);
-        const h = Math.round(sky.clientHeight);
-        if (w !== this.box().w || h !== this.box().h) zone.run(() => this.box.set({ w, h }));
-      };
+      // the observer reports the size itself (first report right after the next layout): no forced synchronous
+      // layout of the whole page in the middle of the first render (the sky has no padding: contentRect = client box)
       zone.runOutsideAngular(() => {
-        measure();
-        const ro = new ResizeObserver(measure);
+        const ro = new ResizeObserver((entries) => {
+          const box = entries[entries.length - 1].contentRect;
+          const w = Math.round(box.width);
+          const h = Math.round(box.height);
+          if (w !== this.box().w || h !== this.box().h) zone.run(() => this.box.set({ w, h }));
+        });
         ro.observe(sky);
         const magnifier = new BubbleMagnifier(sky, label, () => this.magnifyBubbles(), (id, el) =>
           zone.run(() => {

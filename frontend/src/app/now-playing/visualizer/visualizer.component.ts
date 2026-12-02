@@ -128,10 +128,12 @@ export class VisualizerComponent implements OnDestroy {
       });
     });
     // Hero on / off changes where the disc sits
+    let firstSize = true;
     effect(() => {
       this.ui.vizHero();
       this.ui.nowPlayingSize();
-      untracked(() => queueMicrotask(() => this.measure()));
+      // not on the first run (setup's ResizeObserver measures); later: the hero / panel size changed
+      untracked(() => (firstSize ? (firstSize = false) : queueMicrotask(() => this.measure())));
     });
   }
 
@@ -183,7 +185,8 @@ export class VisualizerComponent implements OnDestroy {
       this.duration = duration || 0;
       if (!this.raf) this.kick(); // a seek while paused: redraw the clock
     });
-    this.measure();
+    // (no measure() here: the ResizeObserver above reports right after the next layout; measuring now forced a
+    // synchronous layout of the whole app in the middle of its first render, 2026-12-02 startup perf)
   }
 
   ngOnDestroy(): void {

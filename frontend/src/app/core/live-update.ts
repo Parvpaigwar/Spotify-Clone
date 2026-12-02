@@ -15,6 +15,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { environment } from '../../environments/environment';
+import { afterStartup } from './idle';
 
 const MANIFEST_URL = 'https://github.com/Parvpaigwar/Spotify-Clone/releases/download/web-bundle/bundle.json';
 const PENDING_KEY = 'marrowWebBundlePendingLS'; // id of a downloaded bundle waiting to be switched to
@@ -47,7 +48,7 @@ export function startLiveUpdates(isPlaying: () => boolean): void {
   CapacitorUpdater.notifyAppReady().catch(() => {});
   // A bundle downloaded last time: switch now, before anything plays (the app is just starting)
   void applyPending(() => false);
-  setTimeout(() => void check(), 8000); // let the app settle first
+  afterStartup(() => void check(), 8000); // let the app settle first (outside Angular, never mid-scroll: core/idle.ts)
   App.addListener('resume', () => {
     void applyPending(isPlaying);
     void check();

@@ -18,6 +18,7 @@ import { StorageService } from './storage.service';
 import { OnlineSongsService } from './online-songs.service';
 import { AccountService } from './account.service';
 import { HomeSeeds, TasteScores, YtMusicApi, YtTrack, authToken, trackToSong } from './ytmusic';
+import { later } from './idle';
 
 const LEGACY_KEY = 'tasteLS'; // the old per-device copy: folded once into the first listener seen after the update
 const KEY = (scope: string) => `tasteLS:${scope}`;
@@ -180,9 +181,11 @@ export class TasteService {
   /** Resolves once the current listener is known and their server copy arrived (or `timeoutMs` passed). */
   async ready(timeoutMs = 2500): Promise<void> {
     const until = Date.now() + timeoutMs;
-    while (!this.scope() && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    // waiting polls outside Angular's zone: a zone timer every 50 ms ran change detection for the whole app 20×/s
+    // right after launch, while auth/me was still on its way (2026-12-02 startup perf)
+    while (!this.scope() && Date.now() < until) await new Promise<void>((r) => later(r, 50));
     const left = Math.max(0, until - Date.now());
-    await Promise.race([this.loading, new Promise((r) => setTimeout(r, left))]);
+    await Promise.race([this.loading, new Promise<void>((r) => later(r, left))]);
   }
 
   // ---------- deltas to the server ----------

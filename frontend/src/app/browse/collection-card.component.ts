@@ -19,7 +19,7 @@ import { YoutubeService } from '../core/youtube.service';
     '(click)': 'open()',
     '(keydown.enter)': 'open()',
   },
-  template: `<div class="featured-image"><img class="songImage" [src]="image()" [alt]="item().title" loading="lazy" (error)="broken.set(true)" /><span class="cardPlay" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span></div><h3 class="songName">{{ item().title }}</h3><span class="songSinger">{{ item().subtitle || kindLabel() }}</span>`,
+  template: `<div class="featured-image"><img class="songImage" [src]="image()" [alt]="item().title" loading="lazy" decoding="async" (error)="broken.set(true)" /><span class="cardPlay" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span></div><h3 class="songName">{{ item().title }}</h3><span class="songSinger">{{ item().subtitle || kindLabel() }}</span>`,
 })
 export class CollectionCardComponent {
   private readonly views = inject(ViewService);

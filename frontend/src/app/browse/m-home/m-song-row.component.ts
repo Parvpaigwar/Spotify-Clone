@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { SongData } from '../../core/models';
-import { FALLBACK_IMAGE, imageUrl } from '../../core/media';
+import { FALLBACK_IMAGE, coverAt } from '../../core/media';
 import { PlayQueueService } from '../../core/play-queue.service';
 import { StorageService } from '../../core/storage.service';
 import { PlaySongService } from '../../playback/play-song.service';
@@ -22,7 +22,7 @@ import { SongCardsState } from '../song-card.component';
     '(keydown.enter)': 'play()',
     '(contextmenu)': 'openMenu($event)',
   },
-  template: `<img class="m-song-cover" [src]="imageSrc()" alt="" loading="lazy" (error)="broken.set(true)" /><span class="m-song-text"><span class="m-song-title">{{ song().name }}</span><span class="m-song-sub">@if (queued()) {<i class="fa-solid fa-list m-queued" title="In Play next" aria-label="In Play next"></i>}@if (song().badge && song().badge !== 'Full song') {<span class="m-song-badge">{{ song().badge }}</span>}{{ song().singer }}@if (length()) {<span class="m-dot" aria-hidden="true"> • </span>{{ length() }}}</span></span><button type="button" class="m-more" [attr.aria-label]="'More for ' + song().name" aria-haspopup="menu" (click)="openMenu($event)"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>`,
+  template: `<img class="m-song-cover" [src]="imageSrc()" alt="" loading="lazy" decoding="async" width="56" height="56" (error)="broken.set(true)" /><span class="m-song-text"><span class="m-song-title">{{ song().name }}</span><span class="m-song-sub">@if (queued()) {<i class="fa-solid fa-list m-queued" title="In Play next" aria-label="In Play next"></i>}@if (song().badge && song().badge !== 'Full song') {<span class="m-song-badge">{{ song().badge }}</span>}{{ song().singer }}@if (length()) {<span class="m-dot" aria-hidden="true"> • </span>{{ length() }}}</span></span><button type="button" class="m-more" [attr.aria-label]="'More for ' + song().name" aria-haspopup="menu" (click)="openMenu($event)"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>`,
 })
 export class MSongRowComponent {
   private readonly state = inject(SongCardsState);
@@ -36,7 +36,7 @@ export class MSongRowComponent {
 
   readonly songId = computed(() => String(this.song().id));
   protected readonly broken = signal(false);
-  protected readonly imageSrc = computed(() => (this.broken() ? FALLBACK_IMAGE : imageUrl(this.song().image)));
+  protected readonly imageSrc = computed(() => (this.broken() ? FALLBACK_IMAGE : coverAt(this.song().image, 160)));
   protected readonly queued = computed(() => {
     this.state.upNextVersion();
     return this.queue.isInUpNext(this.song().id);

@@ -1,6 +1,6 @@
 import { DestroyRef, Directive, ElementRef, afterNextRender, computed, inject, output } from '@angular/core';
 import { SongData } from '../../core/models';
-import { imageUrl } from '../../core/media';
+import { coverAt, imageUrl } from '../../core/media';
 import { PlayQueueService } from '../../core/play-queue.service';
 import { StorageService } from '../../core/storage.service';
 import { UiStateService } from '../../core/ui-state.service';
@@ -28,6 +28,8 @@ export abstract class VizBase {
   readonly menu = output<SongMenuRequest>();
 
   protected readonly img = (src: string) => imageUrl(src);
+  /** A small cover (chart caps, cloud orbs, stone medals): a small bitmap to fetch and decode. */
+  protected readonly imgAt = (src: string, px: number) => coverAt(src, px);
   /** The song in the player bar (its cover / bar / stone gets the "playing" look). */
   protected readonly nowId = computed(() => String(this.ui.nowSong()?.id ?? ''));
 

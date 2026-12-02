@@ -1,8 +1,9 @@
-import { Component, DestroyRef, NgZone, afterNextRender, computed, inject, input } from '@angular/core';
+import { Component, DestroyRef, NgZone, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import { SongData } from '../../core/models';
 import { LibraryActionsService } from '../library-actions.service';
 import type { Graveyard, GraveStone } from './home-viz.service';
 import { VizBase } from './viz-base';
+import { stage } from '../../core/idle';
 
 /** Headstone shapes, in the order they come along the yard (one per stone, repeating). */
 const SHAPES = ['round', 'obelisk', 'cross', 'arch', 'broken', 'slab', 'round', 'cross', 'arch', 'obelisk', 'slab', 'broken'] as const;
@@ -41,13 +42,14 @@ const SHORT: Record<string, string> = { 'Lo-fi flips': 'Lo-fi flips', 'EDM & Dan
           <span class="hv-g-grass hv-g-grass--back" aria-hidden="true"></span>
           <span class="hv-g-mist" aria-hidden="true"></span>
           <span class="hv-g-earth hv-g-earth--front" aria-hidden="true"></span>
+          @if (ready()) {
           @for (g of yard().stones; track g.song.id; let i = $index) {
             <div role="listitem" [class]="'hv-stone hv-stone--' + shape(i)" [class.is-back]="i % 2 === 1" [class.App__section-grid-item]="!!g.row"
               [attr.data-song-id]="g.row ? g.song.id : null" [class.is-now]="nowId() === '' + g.song.id" [style.--col]="col(i)">
               <button type="button" class="hv-stone-face" [attr.aria-label]="'Play ' + g.song.name + ' by ' + g.song.singer" (click)="tap(g.song, $event)"
                 (contextmenu)="openMenu($event, g.song)" (pointerdown)="pressStart($event, g.song)">
                 <span class="hv-stone-rock" aria-hidden="true"></span>
-                <span class="hv-stone-medal"><img [src]="img(g.song.image)" alt="" loading="lazy" decoding="async" draggable="false" /></span>
+                <span class="hv-stone-medal"><img [src]="imgAt(g.song.image, 226)" alt="" loading="lazy" decoding="async" draggable="false" /></span>
                 <span class="hv-stone-text">
                   <span class="hv-stone-title">{{ g.song.name }}</span>
                   <span class="hv-stone-sub">{{ g.song.singer }}</span>
@@ -56,6 +58,11 @@ const SHORT: Record<string, string> = { 'Lo-fi flips': 'Lo-fi flips', 'EDM & Dan
               </button>
               <button type="button" class="hv-stone-more" [attr.aria-label]="'More for ' + g.song.name" aria-haspopup="menu" (click)="openMenu($event, g.song)"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>
             </div>
+          }
+          } @else {
+            <!-- until the stones are prepared in the background (core/idle.ts stage): the merged rows' songs as
+                 hidden autoplay markers, in stone order -->
+            @for (g of yard().stones; track g.song.id) {@if (g.row) {<span class="App__section-grid-item hv-marker" [attr.data-song-id]="g.song.id" aria-hidden="true"></span>}}
           }
           <span class="hv-g-grass hv-g-grass--front" aria-hidden="true"></span>
         </div>
@@ -71,6 +78,7 @@ const SHORT: Record<string, string> = { 'Lo-fi flips': 'Lo-fi flips', 'EDM & Dan
 export class GraveyardComponent extends VizBase {
   protected readonly actions = inject(LibraryActionsService);
   readonly yard = input.required<Graveyard>();
+  protected readonly ready = signal(false);
   /** Stone columns: front and back stones take turns, a back one between two front ones. */
   protected readonly cols = computed(() => Math.ceil(this.yard().stones.length / 2));
 
@@ -82,7 +90,13 @@ export class GraveyardComponent extends VizBase {
     super();
     const zone = inject(NgZone);
     const destroyRef = inject(DestroyRef);
-    afterNextRender(() => zone.runOutsideAngular(() => this.parallax(destroyRef)));
+    afterNextRender(() => {
+      zone.runOutsideAngular(() => this.parallax(destroyRef));
+      // Startup (2026-12-02): the graveyard sits far down the home; its stones (clip-path shapes, medals, carved
+      // text) are built in the background after the first screen, one idle moment, never mid-scroll — ready long
+      // before the listener scrolls there (the scene keeps its height meanwhile, so nothing jumps)
+      stage(30, () => this.ready.set(true));
+    });
   }
 
   protected tap(song: SongData, event?: Event): void {
@@ -127,7 +141,7 @@ export class GraveyardComponent extends VizBase {
     const ro = new ResizeObserver(size);
     ro.observe(yard);
     ro.observe(host.querySelector('.hv-g-plot')!);
-    size();
+    // (no size() here: the observer's first report comes right after the next layout, without forcing one)
     destroyRef.onDestroy(() => {
       yard.removeEventListener('scroll', onScroll);
       ro.disconnect();

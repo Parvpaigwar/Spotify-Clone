@@ -20,7 +20,7 @@ const BARS = 10;
           (click)="tap(i, s)" (keydown.enter)="tap(i, s)" (mouseenter)="pick.set(i)" (focus)="pick.set(i)" (contextmenu)="openMenu($event, s)">
           <span class="hv-bar-stage">
             <span class="hv-bar-fill"></span>
-            <span class="hv-bar-cap"><img [src]="img(s.image)" alt="" loading="lazy" decoding="async" width="48" height="48" /></span>
+            <span class="hv-bar-cap"><img [src]="imgAt(s.image, 144)" alt="" loading="lazy" decoding="async" width="48" height="48" /></span>
           </span>
           <span class="hv-bar-rank">{{ i + 1 }}</span>
         </li>

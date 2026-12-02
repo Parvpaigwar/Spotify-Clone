@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal, untracked } from '@angular/core';
 import { SongData } from '../../core/models';
 import { StorageService } from '../../core/storage.service';
 import { TasteService } from '../../core/taste.service';
@@ -18,12 +18,15 @@ const MAX_ORBS = 28;
 // Tap = play (and show it in the caption); long-press, right-click or the caption's ⋮ = song menu.
 // Every merged song is an autoplay marker (.App__section-grid-item[data-song-id]): the covers in score order, then
 // the ones without a cover as hidden markers, so "next song" still reaches all of Marrow's own songs.
+// Startup perf (2026-12-02): ranked from the song list only (likes / taste / plays read untracked, so a heart doesn't
+// re-rank and re-pack the cloud in the click's task; it keeps its look for the visit) and packed in the background
+// after the first screen ([staged], core/idle.ts): until then every song is a hidden marker, the sky keeps its height.
 @Component({
   selector: 'div[app-song-cloud]',
   imports: [BubbleCloudComponent],
   host: { class: 'songRow hv-cloud' },
   template: `
-    <div app-bubble-cloud fit="box" [songs]="rankedSongs()" [weights]="weightMap()" [max]="maxOrbs" [expandable]="false"
+    <div app-bubble-cloud fit="box" [songs]="rankedSongs()" [weights]="weightMap()" [max]="maxOrbs" [expandable]="false" [staged]="40"
       (picked)="pick.set($event.id)" (menu)="menu.emit($event)"></div>
     @if (current(); as c) {
       <div class="hv-caption">
@@ -43,10 +46,11 @@ export class SongCloudComponent extends VizBase {
   protected readonly maxOrbs = MAX_ORBS;
   protected readonly pick = signal<SongData['id'] | null>(null);
 
-  /** Every merged song with how much it is "yours" (0..1), most yours first. */
-  readonly ranked = computed(() =>
-    scoreSongs(this.songs(), { taste: this.taste, store: this.store, actions: this.actions }).sort((a, b) => b.weight - a.weight),
-  );
+  /** Every merged song with how much it is "yours" (0..1), most yours first. Only the song list is tracked. */
+  readonly ranked = computed(() => {
+    const songs = this.songs();
+    return untracked(() => scoreSongs(songs, { taste: this.taste, store: this.store, actions: this.actions })).sort((a, b) => b.weight - a.weight);
+  });
   protected readonly rankedSongs = computed(() => this.ranked().map((r) => r.song));
   protected readonly weightMap = computed(() => new Map(this.ranked().map((r) => [String(r.song.id), r.weight])));
 

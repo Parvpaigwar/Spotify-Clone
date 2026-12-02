@@ -34,7 +34,7 @@ export class SongCardsState {
     '(click)': 'play()',
     '(contextmenu)': 'toggleNext($event)',
   },
-  template: `<div class="featured-image"><img class="songImage" [src]="imageSrc()" [alt]="song().name" loading="lazy" (error)="onImageError()" /><span class="cardPlay" aria-hidden="true"><i class="fa-solid fa-play"></i></span><button type="button" class="cardNext" [class.is-queued]="queued()" [attr.aria-pressed]="queued() ? 'true' : 'false'" [title]="queued() ? 'Remove from Play next' : 'Play next'" [attr.aria-label]="queued() ? 'Remove ' + song().name + ' from Play next' : 'Play ' + song().name + ' next'" (click)="toggleNext($event)"><i class="fa-solid fa-list" aria-hidden="true"></i></button></div><h3 class="songName">{{ song().name }}</h3><span class="songSinger">{{ song().singer }}</span>@if (song().badge) {<span class="songBadge">{{ song().badge }}</span>}`,
+  template: `<div class="featured-image"><img class="songImage" [src]="imageSrc()" [alt]="song().name" loading="lazy" decoding="async" (error)="onImageError()" /><span class="cardPlay" aria-hidden="true"><i class="fa-solid fa-play"></i></span><button type="button" class="cardNext" [class.is-queued]="queued()" [attr.aria-pressed]="queued() ? 'true' : 'false'" [title]="queued() ? 'Remove from Play next' : 'Play next'" [attr.aria-label]="queued() ? 'Remove ' + song().name + ' from Play next' : 'Play ' + song().name + ' next'" (click)="toggleNext($event)"><i class="fa-solid fa-list" aria-hidden="true"></i></button></div><h3 class="songName">{{ song().name }}</h3><span class="songSinger">{{ song().singer }}</span>@if (song().badge) {<span class="songBadge">{{ song().badge }}</span>}`,
 })
 export class SongCardComponent {
   private readonly state = inject(SongCardsState);

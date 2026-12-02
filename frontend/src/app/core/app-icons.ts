@@ -15,7 +15,8 @@
 // SHORTCUT instead (MarrowIcon.pinShortcut, launchers that support pinning); the launcher icon itself is unchanged.
 // Images: public/icons/app/<id>-192.png (picker) + <id>-64.png (tab), made by scripts/app-icons/make-icons.swift.
 // Adding an icon: Claude.md "Alternate app icons".
-import { DOCUMENT, Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DOCUMENT, Injectable, Injector, NgZone, computed, effect, inject, signal, untracked } from '@angular/core';
+import { afterStartup } from './idle';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { PreferencesService } from './preferences.service';
 import { AccountService } from './account.service';
@@ -104,7 +105,10 @@ export class AppIconService {
 
   constructor() {
     if (this.native) {
-      void this.refresh(true);
+      // the native icon state is only shown in the icon picker: read it after the first screen, not during launch
+      // (startup = true: still shows the "New icon set" toast after an icon switch restarted the app)
+      const zone = inject(NgZone);
+      afterStartup(() => zone.run(() => void this.refresh(true)), 2000);
       // Back in the app after leaving it: the switch may have happened meanwhile
       this.doc.addEventListener('visibilitychange', () => this.doc.visibilityState === 'visible' && void this.refresh());
     } else {
