@@ -10,7 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { launch, openPage, sleep } from "./cdp.mjs";
 
 const APP = process.env.APP || "http://localhost:4280/";
-const API = "http://localhost:8000/api/v1";
+const API = process.env.API || "http://localhost:8000/api/v1";
 const OUT = new URL("./out/covers/", import.meta.url);
 mkdirSync(OUT, { recursive: true });
 
@@ -56,9 +56,9 @@ const api = async (path) => (await fetch(`${API}/${path}`, { headers: { Authoriz
 
 // 2. create a playlist from the sidebar "+" without a cover → random skull
 await page.evaluate(`document.querySelector('.lib-create-button').click()`);
-await waitFor(page, `document.querySelector('.lib-create input')`);
-await typeInto(page, ".lib-create input", "Cover test one");
-await page.evaluate(`document.querySelector('.lib-create button[type=submit]').click()`);
+await waitFor(page, `document.querySelector('.cp-sheet #cpName')`);
+await typeInto(page, ".cp-sheet #cpName", "Cover test one");
+await page.evaluate(`document.querySelector('.cp-create').click()`);
 await waitFor(page, `document.querySelector('.pl-cover--edit img')`);
 let list = (await api("library/playlists")).playlists;
 const one = list.find((p) => p.title === "Cover test one");
@@ -119,15 +119,15 @@ check("photo persists after reload", (await openOne(page)) === preview);
 
 // 5. "+" form with a chosen cover
 await page.evaluate(`document.querySelector('.lib-create-button').click()`);
-await waitFor(page, `document.querySelector('.lib-create .cover-choose')`);
-await page.evaluate(`document.querySelector('.lib-create .cover-choose').click()`);
+await waitFor(page, `document.querySelector('.cp-sheet .cover-choose')`);
+await page.evaluate(`document.querySelector('.cp-sheet .cover-choose').click()`);
 await waitFor(page, `document.querySelector('.cover-picker-grid')`);
 await page.evaluate(`document.querySelector('.cover-picker-skull img[src="/theme/pins/vinyl-skull.webp"]').parentElement.click()`);
 await page.evaluate(`document.querySelector('.cover-picker-save').click()`);
-check("create form shows the chosen cover", !!(await waitFor(page, `document.querySelector('.lib-create .cover-choose img')?.getAttribute('src') === '/theme/pins/vinyl-skull.webp'`)));
+check("create form shows the chosen cover", !!(await waitFor(page, `document.querySelector('.cp-sheet .cover-choose img')?.getAttribute('src') === '/theme/pins/vinyl-skull.webp'`)));
 await shot(page, "create-form-desktop.png");
-await typeInto(page, ".lib-create input", "Cover test two");
-await page.evaluate(`document.querySelector('.lib-create button[type=submit]').click()`);
+await typeInto(page, ".cp-sheet #cpName", "Cover test two");
+await page.evaluate(`document.querySelector('.cp-create').click()`);
 await waitFor(page, `document.querySelector('.pl-cover--edit img')?.getAttribute('src') === '/theme/pins/vinyl-skull.webp'`);
 list = (await api("library/playlists")).playlists;
 const two = list.find((p) => p.title === "Cover test two");
@@ -149,14 +149,17 @@ await shot(page, "library-grid-desktop.png");
 await page.evaluate(`document.querySelector('.ytm-save')?.click()`);
 const pop = await waitFor(page, `document.querySelectorAll('.ytm-picker .ytm-picker-cover img').length`);
 check("save pop-over shows playlist covers", pop >= 2, `${pop} covers`);
-await page.evaluate(`document.querySelector('.ytm-picker .cover-choose').click()`);
+await shot(page, "save-popover-desktop.png");
+// "New playlist" in the pop-over → the shared create sheet; its cover picker keeps the sheet open
+await page.evaluate(`document.querySelector('.ytm-picker .ytm-picker-create').click()`);
+await waitFor(page, `document.querySelector('.cp-sheet .cover-choose')`);
+await page.evaluate(`document.querySelector('.cp-sheet .cover-choose').click()`);
 await waitFor(page, `document.querySelector('.cover-picker-grid')`);
 await page.evaluate(`document.querySelector('.cover-picker-skull img[src="/theme/pinkskull.png"]').parentElement.click()`);
 await page.evaluate(`document.querySelector('.cover-picker-save').click()`);
-const kept = await waitFor(page, `document.querySelector('.ytm-picker .cover-choose img')?.getAttribute('src') === '/theme/pinkskull.png'`);
-check("pop-over stays open with the chosen cover", !!kept);
-await shot(page, "save-popover-desktop.png");
-await page.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+const kept = await waitFor(page, `document.querySelector('.cp-sheet .cover-choose img')?.getAttribute('src') === '/theme/pinkskull.png'`);
+check("create sheet stays open with the chosen cover", !!kept);
+await page.evaluate(`document.querySelector('.cp-cancel').click()`);
 
 // 7. phone: playlist page + picker
 const phone = await openPage(browser.port, { width: 400, height: 850, mobile: true });

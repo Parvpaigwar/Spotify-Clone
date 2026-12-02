@@ -4,20 +4,11 @@
     <span>Your Library</span>
   </button>
   <div class="App__library-actions">
-    <button class="sidebuttons App__icon-button lib-create-button" [class.is-on]="creating()" (click)="toggleCreate()" aria-label="Create playlist" title="Create playlist" [attr.aria-expanded]="creating()"><i class="fa-solid fa-plus"></i></button>
+    <button class="sidebuttons App__icon-button lib-create-button" [class.is-on]="!!create.request()" (click)="create.open({ from: 'library' })" aria-label="Create playlist" title="Create playlist" aria-haspopup="dialog"><i class="fa-solid fa-plus"></i></button>
     <button class="sidebuttons App__icon-button lib-open-page" (click)="open('library')" aria-label="Show Your Library" title="Show Your Library"><i class="fa-solid fa-arrow-right"></i></button>
     <button class="sidebuttons App__icon-button m-lib-close" (click)="ui.libraryDrawerOpen.set(false)" aria-label="Close Your Library" title="Close"><i class="fa-solid fa-xmark"></i></button>
   </div>
 </div>
-
-@if (creating()) {
-  <form class="lib-create" (submit)="$event.preventDefault(); create()">
-    <button app-cover-choose [(image)]="newImage" [label]="false"></button>
-    <input class="ytm-input" [value]="newTitle()" (input)="newTitle.set($any($event.target).value)" (keydown.escape)="toggleCreate()" placeholder="Name your playlist" aria-label="New playlist name" maxlength="120" />
-    <button class="ytm-pill ytm-pill--primary" type="submit" [disabled]="busy()">Create</button>
-    <button class="lib-create-blend" type="button" (click)="startBlend()" [disabled]="blendEntry.busy()"><i class="fa-solid fa-bone" aria-hidden="true"></i> Or start a Bone Blend with friends</button>
-  </form>
-}
 
 <div class="App__chips lib-chips" role="toolbar" aria-label="Show only">
   @if (lib.filter()) {

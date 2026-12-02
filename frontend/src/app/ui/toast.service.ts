@@ -91,6 +91,13 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
             ["Into the crypt", "Added to {name}."],
         ],
     },
+    playlistNew: {
+        art: [pin("vinyl-hands"), theme("pinkskull")],
+        lines: [
+            ["A fresh grave", "{name} is ready. Fill it with bones."],
+            ["Dug and ready", "{name} is waiting for its first song."],
+        ],
+    },
     serverDown: {
         art: [pin("headache-headphones"), pin("hooded-headphones")],
         lines: [

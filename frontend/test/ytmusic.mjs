@@ -120,8 +120,10 @@ check("back arrow returns to the artist", !!backTo, backTo || "");
 // 12. Like + playlist + library
 await page.evaluate(`document.querySelector('.likeButton').click()`);
 await page.evaluate(`document.querySelector('.App__library-title').click()`);
-await waitFor(`document.querySelector('.ytm-inline-form input')`);
-await page.evaluate(`(() => { const i = document.querySelector('.ytm-inline-form input'); i.value = 'Test crypt ' + Date.now() % 1000; i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); })()`);
+await waitFor(`document.querySelector('.lib-page-new')`);
+await page.evaluate(`document.querySelector('.lib-page-new').click()`);
+await waitFor(`document.querySelector('.cp-sheet #cpName')`);
+await page.evaluate(`(() => { const i = document.querySelector('.cp-sheet #cpName'); i.value = 'Test crypt ' + Date.now() % 1000; i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); })()`);
 const plPage = await waitFor(`document.querySelector('.ytm-kicker')?.textContent === 'Your playlist' && document.querySelector('.ytm-hero h1').textContent`, 15000);
 check("create a playlist (server)", !!plPage, plPage || "");
 await page.evaluate(`document.querySelector('.ytm-save').click()`);

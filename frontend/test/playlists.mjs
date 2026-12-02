@@ -44,10 +44,9 @@ const rowPoint = (i, grip = false) =>
 const openSidebar = async (key) => {
   const mix = key.startsWith('mix:') && key !== 'mix:liked' && key !== 'mix:episodes' ? key.slice(4) : null;
   if (mix) {
-    await page.evaluate(`document.querySelector('.App__home-button, [aria-label="Home"]')?.click()`);
-    const ok = await waitFor(`!!document.querySelector('.App__quick-link[data-mix="${mix}"]')`, 15000);
-    await page.evaluate(`document.querySelector('.App__quick-link[data-mix="${mix}"]').click()`);
-    return ok;
+    // Home's quick links no longer have mix tiles (user decision: Liked Songs + own playlists only), so the mix
+    // page is opened through the app's ViewService (dev builds expose `ng.getComponent`)
+    return page.evaluate(`(() => { const c = window.ng?.getComponent(document.querySelector('[app-library]')); if (!c) return false; c.views.open({ kind: 'mix', id: '${mix}' }); window.ng.applyChanges(c); return true; })()`);
   }
   const ok = await waitFor(`!!document.querySelector('[app-library] [data-lib-key="${key}"]')`, 15000);
   await page.evaluate(`document.querySelector('[app-library] [data-lib-key="${key}"]').click()`);
@@ -244,13 +243,13 @@ for (const mode of MODES) {
   await snap(`${mode}-library-page`);
 
   // ---------- your own playlist: create (+), add, reorder, rename, remove, delete ----------
-  // (the dev server may live-reload while other files change: try the + button again if the form isn't there)
-  for (let i = 0; i < 3 && !(await page.evaluate(`!!document.querySelector('[app-library] .lib-create input')`)); i++) {
+  // (the dev server may live-reload while other files change: try the + button again if the sheet isn't there)
+  for (let i = 0; i < 3 && !(await page.evaluate(`!!document.querySelector('.cp-sheet #cpName')`)); i++) {
     await page.evaluate(`document.querySelector('[app-library] .lib-create-button')?.click()`);
-    await waitFor(`document.querySelector('[app-library] .lib-create input')`, 3000);
+    await waitFor(`document.querySelector('.cp-sheet #cpName')`, 3000);
   }
   const plName = `Test crypt ${mode} ${Date.now() % 10000}`;
-  await page.evaluate(`(() => { const i = document.querySelector('[app-library] .lib-create input'); i.value = ${JSON.stringify(plName)}; i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); })()`);
+  await page.evaluate(`(() => { const i = document.querySelector('.cp-sheet #cpName'); i.value = ${JSON.stringify(plName)}; i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); })()`);
   const plTitle = await waitFor(`document.querySelector('.pl-page .ytm-kicker')?.textContent === 'Your playlist' && document.querySelector('.pl-page h1')?.textContent`, 15000);
   check(`${mode}: + creates a playlist and opens it`, plTitle === plName, plTitle || "");
   const plId = (await api("GET", "library/playlists")).body?.playlists?.find((p) => p.title === plName)?.id;

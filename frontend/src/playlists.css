@@ -348,18 +348,6 @@ body.pl-dragging * {
 .App__library-actions .App__icon-button {
   transition: transform 0.2s, background-color 0.15s;
 }
-.lib-create {
-  display: flex;
-  gap: 8px;
-  margin: 0 8px 10px;
-}
-.lib-create .ytm-input {
-  padding: 8px 12px;
-  font-size: 13px;
-}
-.lib-create .ytm-pill {
-  flex-shrink: 0;
-}
 .lib-chip-clear {
   width: 32px;
   padding: 0;

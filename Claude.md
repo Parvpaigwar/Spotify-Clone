@@ -202,6 +202,20 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   `LocalPlaylist.image`, `common/skulls.py`, `library_service.clean_image`): optional cover = an uploaded picture
   (cropped to 400×400 JPEG in the browser, stored as a data URL ≤ 400 KB) or one of the 25 skull images; none
   chosen → a random skull assigned at creation. Click the cover on your playlist page / "Choose cover" in create forms.
+- **New playlist sheet (2026-12-02, user: "the create-playlist UI is falling apart, different colour")**: ONE
+  component for every entry point, `browse/create-playlist.component.ts` + `create-playlist.service.ts`
+  (`CreatePlaylistService.open({from, songs?})`, rendered once in `app.html`), styles `src/create-playlist.css`.
+  Opened by the Library "+" (sidebar / phone drawer; + the Bone Blend link), the Your Library page "New playlist"
+  pill, Home's "Make a playlist" tile and "Save to playlist" → "New playlist" (then: "Create and add", toast, stays on
+  the song page). Cover tile (shared cover picker) + name (autofocus, Enter = Create, empty = server's "My Playlist
+  #n"); Cancel / ✕ / Escape / backdrop / Back close it (NavStack 'dialog'). Phones = bottom sheet lifted above the
+  keyboard (`--cp-kb` from visualViewport), desktop = centred dialog; the "Save to playlist" pop-over is a bottom
+  sheet on phones too. Colours: the cover picker's purple gradient + the vibe (`--mood-accent`). Was wrong before:
+  three different inline forms, a 250px pop-over cut off at the right edge with a squeezed "New playlis" field, the
+  drawer's outside-click guard swallowing taps in the cover picker, and `--ytm-accent` always lavender (it is
+  resolved on `:root`, where `--mood-accent` is not set; still true for other `.ytm-pill--primary` buttons). No
+  description field (the backend has none). Test: `test/create-playlist.mjs` (desktop 32/32, `MOBILE=1` 34/34),
+  screenshots `test/out/create-playlist/` (before-* / after-*).
 - Profile pictures (2026-11-29): `accounts.User.avatar` (migration 0003), `POST auth/avatar {avatar|null}` validated
   by the same `clean_image` (guest → 403 LOGIN_REQUIRED); `avatar` in every user JSON. Frontend: `ui/avatar.component.ts`
   (`span.App__figure[app-avatar]`: picture or the initial; top bar `.App__user`, which opens the Profile page),
