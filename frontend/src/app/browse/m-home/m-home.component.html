@@ -74,6 +74,7 @@
         @switch (viz.format(row)) {
           @case ('flow') {<div app-cover-flow [songs]="list" (menu)="songMenu.open($event)"></div>}
           @case ('chart') {<div app-bone-chart [songs]="list" (menu)="songMenu.open($event)"></div>}
+          @case ('bubbles') {<div app-bubble-cloud [songs]="list" (menu)="songMenu.open($event)"></div>}
           @default {
             <div class="songRow m-list" [class.m-list--short]="list.length < 4">
               @for (song of list; track song.id) {<div app-m-song [song]="song" (menu)="songMenu.open($event)"></div>}

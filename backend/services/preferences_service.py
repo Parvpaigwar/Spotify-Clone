@@ -7,8 +7,9 @@ from django.db import transaction
 from domain.interfaces import UpstreamError
 from ytmusic.models import UserPreferences
 
-ALLOWED_KEYS = ("style", "playback", "playlistOrders", "home", "whatsNewSeenAt", "nowPlayingSize", "resume", "appIcon")
+ALLOWED_KEYS = ("style", "playback", "playlistOrders", "home", "whatsNewSeenAt", "nowPlayingSize", "resume", "appIcon", "homeStyle")
 # resume: {id, time, at, song}; appIcon: chosen app / tab icon id (frontend core/app-icons.ts; the launcher icon itself is per device)
+# homeStyle: "classic" | "bubbles" (home page look, frontend browse/bubbles/home-style.service.ts)
 # Keys of removed features: silently ignored when sent (older app versions still send them; refusing would make
 # their whole save fail) and dropped from stored rows (boneBeats = Bone Beats, removed 2026-12-02)
 REMOVED_KEYS = ("boneBeats",)

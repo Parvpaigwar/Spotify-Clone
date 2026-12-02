@@ -10,6 +10,7 @@
 .hv-flow,
 .hv-chart,
 .hv-cloud,
+.hv-bubbles,
 .hv-grave {
   --hv-bone: #f3ecdf;
   --hv-lilac: #cbb6ff;
@@ -354,12 +355,14 @@ body.is-playing .hv-chart.is-live.is-seen .hv-bar.is-now .hv-bar-fill { animatio
 .App__section-grid-item.hv-orb:hover { background-color: #1c1027; }
 .hv-orb.is-now { box-shadow: 0 0 0 2.5px var(--hv-violet), 0 0 30px rgba(164, 91, 255, 0.85); }
 /* each soul drifts on its own slow loop (3 paths, different lengths and starts), only on screen */
-.hv-cloud.is-live .hv-orb { animation: hv-drift-a calc(7s + var(--i) * 0.41s) ease-in-out calc(var(--i) * -1.7s) infinite alternate; }
-.hv-cloud.is-live .hv-orb:nth-child(3n + 2) { animation-name: hv-drift-b; }
-.hv-cloud.is-live .hv-orb:nth-child(3n) { animation-name: hv-drift-c; }
-@keyframes hv-drift-a { to { transform: translate3d(3px, -4px, 0); } }
-@keyframes hv-drift-b { to { transform: translate3d(-4px, 3px, 0); } }
-@keyframes hv-drift-c { to { transform: translate3d(2px, 4px, 0); } }
+.hv-bubbles.is-live .hv-orb { animation: hv-drift-a calc(7s + var(--i) * 0.41s) ease-in-out calc(var(--i) * -1.7s) infinite alternate; }
+.hv-bubbles.is-live .hv-orb:nth-child(3n + 2) { animation-name: hv-drift-b; }
+.hv-bubbles.is-live .hv-orb:nth-child(3n) { animation-name: hv-drift-c; }
+/* the drift moves the individual `translate` property, so the finger magnify's `transform` (bubbles/bubble-magnifier.ts)
+   adds on top of it instead of fighting it */
+@keyframes hv-drift-a { to { translate: 3px -4px; } }
+@keyframes hv-drift-b { to { translate: -4px 3px; } }
+@keyframes hv-drift-c { to { translate: 2px 4px; } }
 .hv-cloud .hv-caption { margin-top: 8px; }
 
 /* ==========================================================================================================
@@ -1057,7 +1060,7 @@ body.is-playing .hv-chart.is-live.is-seen .hv-bar.is-now .hv-bar-fill { animatio
   .hv-flow-item,
   .hv-flow-item.is-focus { animation: none !important; transform: none; opacity: 1; transition: none; }
   .hv-flow.is-live .hv-flow-item.is-focus .hv-flow-card,
-  .hv-cloud.is-live .hv-orb,
+  .hv-bubbles.is-live .hv-orb,
   .hv-grave.is-live .hv-g-fog,
   .hv-grave.is-live .hv-g-mist,
   .hv-grave.is-live .hv-g-crows,
