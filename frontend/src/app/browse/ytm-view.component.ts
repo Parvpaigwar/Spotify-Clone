@@ -29,6 +29,7 @@ import { EditProfileComponent } from './edit-profile.component';
 import { WhatsNewService } from './whats-new.service';
 import { PlaybackHealthComponent } from './playback-health.component';
 import { AppIconPickerComponent } from './app-icon-picker.component';
+import { HomeStyleSettingComponent } from './bubbles/home-style-setting.component';
 import { BlendPageComponent } from './blend/blend-page.component';
 import { BlendEntryService } from './blend/blend-entry.service';
 import { JamPageComponent } from '../jam/jam-page.component';
@@ -56,7 +57,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {

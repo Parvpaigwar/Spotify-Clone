@@ -1,0 +1,89 @@
+/* ==========================================================================================================
+   Bubble clouds (browse/bubbles/*, 2026-12-02): the song cloud "Your top bones" and, in the Bubbles home style,
+   every song section of the home. The sky, the covers (.hv-orb), their glow and the drift live in home-viz.css
+   (Song cloud); this file adds the bubble-home sizing, the finger magnify (bubble-magnifier.ts), the floating
+   title, "Show all", the Home style setting and the cross-fade when the style is switched.
+   Perf: the magnify writes only `transform` on the covers (rAF outside Angular); the drift moves `translate`, so the
+   two add up; nothing here animates layout.
+   ========================================================================================================== */
+.hv-bubbles { display: block; animation: hv-bubbles-in 0.32s ease-out both; }
+@keyframes hv-bubbles-in { from { opacity: 0; } }
+
+/* a vertical flick over a cloud still scrolls the page; sideways / press-and-hold = magnify */
+.hv-bubble-sky { touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+
+/* home rows in the Bubbles style: about one sky height per 24 bubbles (--bk, from the component) */
+.hv-bubbles.is-auto .hv-bubble-sky { height: calc(var(--bubble-h, 300px) * var(--bk, 1)); --bubble-h: 300px; }
+.App__main-view.is-phone .hv-bubbles.is-auto .hv-bubble-sky { --bubble-h: 340px; }
+.hv-bubbles.is-auto { margin-top: 4px; }
+
+.hv-bubble-sky .hv-orb { transform-origin: 50% 50%; }
+.hv-bubble-sky.is-magnifying .hv-orb { will-change: transform; animation-play-state: paused; } /* the drift holds still under the finger */
+/* the bubble under the finger (also the whole effect with reduced motion: a ring, no growing) */
+.hv-bubble-sky .hv-orb.is-focus { box-shadow: 0 0 0 2.5px var(--hv-bone, #f3ecdf), 0 0 26px rgba(164, 91, 255, 0.8); }
+
+/* the focused bubble's title, floating above the finger (position: transform only) */
+.hv-bubble-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  max-width: min(70%, 280px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(20, 11, 34, 0.92);
+  box-shadow: 0 0 0 1px rgba(203, 182, 255, 0.25), 0 8px 20px -8px rgba(0, 0, 0, 0.9);
+  color: var(--hv-bone, #f3ecdf);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.hv-bubble-label.is-on.has-text { opacity: 1; }
+
+.hv-bubble-more {
+  display: block;
+  margin: 10px auto 0;
+  min-height: 32px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.hv-bubble-more:hover { background: rgba(255, 255, 255, 0.1); }
+
+/* ---------- Profile → Settings → Home style: Classic | Bubbles ---------- */
+.hs-setting { flex-wrap: wrap; cursor: default; }
+.hs-seg {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(203, 182, 255, 0.1);
+}
+.hs-opt {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--text-sub);
+  font-size: 13px;
+  font-weight: 700;
+  transition: background-color 0.2s, color 0.2s;
+}
+.hs-opt.is-on { background: var(--ytm-accent, #b07cff); color: #12091d; }
+.hs-opt:not(.is-on):hover { color: var(--text); }
+
+/* ---------- switching the home style: one cross-fade of the page (View Transitions) ---------- */
+html.is-home-style-switch::view-transition-old(root),
+html.is-home-style-switch::view-transition-new(root) { animation-duration: 0.35s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-bubbles { animation: none; }
+  .hv-bubble-label { transition: none; }
+}

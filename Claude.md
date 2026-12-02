@@ -379,6 +379,41 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   The yard scrolls sideways; trees / fog / fence follow slower (parallax: one passive scroll listener outside
   Angular, rAF, transform only). No ⋮ dots on stones: long-press (touch, `VizBase.pressStart`), right-click, or a ⋮
   shown only on hover / focus. Screenshots: `test/cloud-grave-shots.mjs` → `test/out/cloud-grave-v2/`.
+- **Bubbles (2026-12-02, user likes the song-cloud bubble design)**: ONE reusable `browse/bubbles/bubble-cloud.component.ts`
+  (`div[app-bubble-cloud]`, host `.hv-bubbles`, extends VizBase) draws songs as round covers sized by score
+  (`scoreSongs`: taste + recency + liked + rank in its row; or given `weights`), ≤ 24 bubbles (`max`) + "Show all N"
+  (`.hv-bubble-more`, expands + grows the sky), the rest hidden `.hv-marker`s. Every song stays an autoplay marker in
+  the ORDER IT WAS GIVEN (row order; the layout places by weight). Layout `bubbles/bubble-layout.ts` = the old
+  song-cloud golden-angle packing, deterministic, cached by ids + weights + box (no Worker needed). The song cloud
+  "Your top bones" (`home-viz/song-cloud.component.ts`) now just ranks + captions and renders a bubble cloud (`fit="box"`,
+  max 28, no Show all). Drift keyframes now animate the individual `translate` property (home-viz.css), so the
+  magnify's `transform` adds on top.
+  - **Finger magnify** (`bubbles/bubble-magnifier.ts`, "dock" effect): Gaussian falloff (max 1.6×, σ = 60 px ≈ 120 px
+    reach), neighbours nudged outward (derivative-of-Gaussian push, 26 px), eased in/out (70 ms), title of the focused
+    bubble floats above the finger (`.hv-bubble-label`), light haptic tick on focus change (Capacitor `Haptics` only
+    if a plugin by that name exists, else `navigator.vibrate(5)`). Pointer events outside Angular, one rAF loop only
+    while something moves, transform only, centres from the layout (one sky rect read per gesture). Touch: sky has
+    `touch-action: pan-y`; magnify starts on hold 150 ms or a sideways move, then touchmove is cancelled (no page
+    scroll); a vertical flick scrolls as usual; a tap plays; a drag's final click is swallowed; a still long-press
+    (480 ms) still opens the song menu (and ends the magnify). Mouse: hover magnifies. Reduced motion: only a ring
+    (`.is-focus`) + the title.
+  - **Home style** (Profile → Settings → "Home style: Classic | Bubbles", `bubbles/home-style-setting.component.ts`,
+    `#homeStyleSetting`, `[data-home-style]`): `bubbles/home-style.service.ts`, preference key `homeStyle`
+    ('classic' | 'bubbles', backend ALLOWED_KEYS, test `ytmusic/tests/test_home_style.py`) + localStorage
+    `marrowHomeStyleLS` (guests / startup). Bubbles = `HomeVizService.format()` returns `'bubbles'` for every music
+    row with songs (taste rows, Quick picks, genre / online rows; overrides cover flow + bone chart) → `@case
+    ('bubbles')` in main-view (desktop; episodes / albums stay cards under the cloud) and m-home (phone, replaces the
+    4-row list carousels). Graveyard, time dial, lounge, community card, Browse banner, podcasts unchanged. Classic =
+    the page exactly as before. Switch = live, one View-Transition cross-fade (0.35 s; plain fade-in elsewhere), no
+    reload. Styles: `src/bubbles.css`.
+  - Test: `frontend/test/bubbles.mjs` (App mode, phone 390 + desktop 1280; `ONLY=phone|desktop`), screenshots
+    `test/out/bubbles/`. 2026-12-02: 43/44; the one fail = the 4× CPU frame-time check, measured while the Mac's
+    load average was 400–800 (other sessions' builds / browsers): even the untouched page had p95 300 ms frames then.
+    Magnify JS per frame p95 9.3 ms at 4× under that load. Found on the way: the drift animation must pause while
+    magnifying (`animation-play-state: paused`), and touch moves must never run inside Angular's zone (the old
+    VizBase.pressStart move listener did), so the bubble cloud does its own long-press in the magnifier.
+    The shared local "guest" keeps `homeStyle` on the server: tests start with
+    `marrowPrefsUnsyncedLS = {homeStyle:'classic'}` so another run's choice doesn't leak in.
 - Now Playing has NO tab row any more (user decisions 2026-11-29). Desktop side panel: always the LYRICS by default;
   the player bar's equalizer bars (`button.App__now-menu-toggle`, always visible, still when paused) open a menu
   Lyrics / Song / Queue (count) / Visualizer → `NowViewService.pick()` (opens the panel if closed; Song = the song

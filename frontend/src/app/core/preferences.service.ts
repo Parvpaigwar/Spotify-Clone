@@ -9,6 +9,7 @@
 //   nowPlayingSize 'half' | 'full'
 //   appIcon        string                                      — chosen app / tab icon id (core/app-icons.ts; 'custom' = appIconCustom)
 //   appIconCustom  string (server-only, POST me/app-icon)      — the listener's own icon picture URL (never PATCHed)
+//   homeStyle      'classic' | 'bubbles'                        — home look (browse/bubbles/home-style.service.ts)
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { AccountService } from './account.service';
 import { YtMusicApi } from './ytmusic';
@@ -21,6 +22,7 @@ export interface Preferences {
   whatsNewSeenAt?: number;
   nowPlayingSize?: 'half' | 'full';
   appIcon?: string;
+  homeStyle?: 'classic' | 'bubbles';
   [key: string]: unknown;
 }
 

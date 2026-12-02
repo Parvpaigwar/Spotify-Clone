@@ -4,8 +4,10 @@ import { StorageService } from '../../core/storage.service';
 import { UiStateService } from '../../core/ui-state.service';
 import { OnlineRow, OnlineRowsService } from '../online-rows.service';
 import { HomeSongsService } from '../home-songs.service';
+import { HomeStyleService } from '../bubbles/home-style.service';
 
-export type RowFormat = 'flow' | 'chart' | 'list';
+/** bubbles = the Bubbles home style (bubbles/home-style.service.ts): every song row is a bubble cloud. */
+export type RowFormat = 'flow' | 'chart' | 'list' | 'bubbles';
 
 /** Fewest songs a row needs to become a visual (fewer stay a plain row). */
 const MIN_SONGS = 5;
@@ -54,6 +56,7 @@ export class HomeVizService {
   private readonly home = inject(HomeSongsService);
   private readonly storage = inject(StorageService);
   private readonly ui = inject(UiStateService);
+  private readonly homeStyle = inject(HomeStyleService);
 
   readonly listSongs = (songs: SongData[]) => songs.filter((s) => !s.episode);
 
@@ -74,6 +77,7 @@ export class HomeVizService {
   private readonly chartRow = computed(() => this.songRows()[3] || null);
 
   format(row: OnlineRow): RowFormat {
+    if (this.homeStyle.bubbles() && row.kind() === 'music' && this.listSongs(row.songs()).length) return 'bubbles';
     if (row === this.flowRow()) return 'flow';
     if (row === this.chartRow()) return 'chart';
     return 'list';

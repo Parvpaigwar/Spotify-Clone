@@ -71,6 +71,16 @@
     @switch (format) {
       @case ('flow') {<div app-cover-flow [songs]="viz.listSongs(row.songs())" (menu)="songMenu.open($event)"></div>}
       @case ('chart') {<div app-bone-chart [songs]="viz.listSongs(row.songs())" (menu)="songMenu.open($event)"></div>}
+      <!-- Bubbles home style (bubbles/home-style.service.ts): the row's songs as a bubble cloud, the rest as cards -->
+      @case ('bubbles') {
+        <div app-bubble-cloud [songs]="viz.listSongs(row.songs())" (menu)="songMenu.open($event)"></div>
+        @if (row.collections().length || row.songs().length > viz.listSongs(row.songs()).length) {
+          <div class="App__section-grid-container songRow">
+            @for (song of row.songs(); track $index) {@if (song.episode) {<div app-episode-card [song]="song"></div>}}
+            @for (item of row.collections(); track item.browseId) {<div app-collection-card [item]="item"></div>}
+          </div>
+        }
+      }
       @default {
         <div class="App__section-grid-container songRow">
           @for (song of row.songs(); track $index) {
