@@ -20,6 +20,7 @@ import { SongDetailsService } from './song-details.service';
 import { SongData } from '../core/models';
 import { videoIdOf } from '../core/ytmusic';
 import { BoneBeatsService } from '../games/bone-beats/bone-beats.service';
+import { JamService } from '../jam/jam.service';
 import { PlaybackModeService } from '../playback/playback-mode.service';
 import { SeekBarComponent } from './seek-bar.component';
 import { coverColor } from '../core/cover-color';
@@ -147,6 +148,7 @@ import { NavStackService } from '../core/nav-stack.service';
           @if (meta().artist?.view) {<button type="button" role="menuitem" (click)="openPage(meta().artist.view)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to artist</button>}
           @if (meta().albumView) {<button type="button" role="menuitem" (click)="openPage(meta().albumView)"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Go to album</button>}
           <button type="button" role="menuitem" (click)="openGame()"><i class="fa-solid fa-bone" aria-hidden="true"></i> Bone Beats</button>
+          <button type="button" role="menuitem" class="App__song-menu-jam" (click)="openJam()"><i class="fa-solid fa-headphones" aria-hidden="true"></i> {{ jam.inJam() ? 'Your Jam' : 'Start a Jam' }}</button>
           <button type="button" role="menuitem" (click)="share()"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Share · copy link' }}</button>
         </div>
       }
@@ -349,6 +351,14 @@ export class NowPanelComponent {
     this.menuOpen.set(false);
     this.view.setSize('half');
     this.boneBeats.open();
+  }
+
+  protected readonly jam = inject(JamService);
+  /** Listen together: start a Jam with this song (or open the one I'm in); the page opens in the main view. */
+  protected openJam(): void {
+    this.menuOpen.set(false);
+    this.view.setSize('half');
+    this.jam.start();
   }
 
   protected menuPlayNext(): void {

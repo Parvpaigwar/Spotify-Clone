@@ -9,7 +9,9 @@ import { NavEntry, NavStackService } from '../core/nav-stack.service';
 // 'settings' is an old name of 'profile' (kept so older callers still land on the Profile page).
 export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-playlist' | 'stats' | 'profile' | 'settings' | 'import' | 'mix' | 'whats-new' | 'friends' | 'browse' | 'bone-beats' | 'admin'
   // share links + Bone Blend: 'shared-playlist' (id = share token), 'blend' (id = Blend id), 'blend-invite' (id = invite token)
-  | 'shared-playlist' | 'blend' | 'blend-invite';
+  | 'shared-playlist' | 'blend' | 'blend-invite'
+  // Jam = listen together (jam/): id = the Jam's token (none = the Jam I'm in)
+  | 'jam';
 export interface View {
   kind: ViewKind;
   id?: string | number;

@@ -171,6 +171,47 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
         art: [pin("moon-guitar")],
         lines: [["You left the Blend", "{name} keeps rattling without you."]],
     },
+    // Jam: listen together (jam/jam.service.ts)
+    jamStarted: {
+        art: [pin("dancing"), pin("dancing-earbuds")],
+        lines: [["Jam started", "Invite your friends: everyone hears the same second."]],
+    },
+    jamJoined: {
+        art: [pin("dancing"), pin("dancing-earbuds")],
+        lines: [["You're in the Jam", "Listening along with {name}."]],
+    },
+    jamFull: {
+        art: [pin("headache-headphones")],
+        lines: [["This Jam is full", "Ten skeletons is the limit. Start a Jam of your own."]],
+    },
+    jamLogin: {
+        art: [pin("hooded-headphones")],
+        lines: [["Log in first", "Jams need a Marrow account."]],
+    },
+    jamLeft: {
+        art: [pin("moon-guitar")],
+        lines: [["You left the Jam", "Your music is yours again."]],
+    },
+    jamEndedByMe: {
+        art: [pin("moon-guitar")],
+        lines: [["Jam ended", "Everyone's music is their own again."]],
+    },
+    jamEnded: {
+        art: [pin("moon-guitar")],
+        lines: [["The Jam ended", "The host closed it. Your music is yours again."]],
+    },
+    jamRemoved: {
+        art: [pin("moon-guitar")],
+        lines: [["You're out of the Jam", "Join again with the invite link."]],
+    },
+    jamNotAllowed: {
+        art: [pin("hooded-headphones")],
+        lines: [["{name} is at the controls", "Ask the host to let everyone control the Jam."]],
+    },
+    jamQueued: {
+        art: [pin("vinyl-hands"), pin("red-headphones")],
+        lines: [["Added to the Jam", "{name} plays for everyone after the songs before it."]],
+    },
     storySaved: {
         art: [pin("vinyl-painting")],
         lines: [["Story saved", "The picture is in your downloads."]],

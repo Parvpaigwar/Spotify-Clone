@@ -14,10 +14,11 @@ python manage.py migrate --noinput
 
 # One process with threads: SQLite allows one writer, and services/writer.py keeps a single background writer
 # thread per process. Long timeout for the import endpoints (up to 10,000 tracks in one transaction).
+# 32 threads: Jam long-polls (services/jam_service.py) hold up to 20 of them, the rest serve everything else.
 exec gunicorn marrow.wsgi:application \
     --bind 0.0.0.0:8000 \
     --workers 1 \
-    --threads 8 \
+    --threads 32 \
     --worker-class gthread \
     --timeout 120 \
     --access-logfile - \

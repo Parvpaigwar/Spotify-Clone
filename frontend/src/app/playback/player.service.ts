@@ -41,14 +41,15 @@ export class PlayerService {
   private youtubeFallback: (() => any) | null = null;
   private pollTimer: any = null;
 
-  private readonly listeners: Record<'time' | 'state' | 'ended' | 'loading', Set<Listener>> = {
+  private readonly listeners: Record<'time' | 'state' | 'ended' | 'loading' | 'seek', Set<Listener>> = {
     time: new Set(),
     state: new Set(),
     ended: new Set(),
     loading: new Set(),
+    seek: new Set(),
   };
   private loadingTimer: any = null;
-  private emit(type: 'time' | 'state' | 'ended' | 'loading', value?: any) {
+  private emit(type: 'time' | 'state' | 'ended' | 'loading' | 'seek', value?: any) {
     if (type === 'loading') {
       // never spin forever (a stalled network, a lookup that never answers)
       clearTimeout(this.loadingTimer);
@@ -65,6 +66,8 @@ export class PlayerService {
   onEnded = (cb: (info?: { error?: boolean }) => void) => this.listeners.ended.add(cb);
   /** true while the audio waits for data (server resolving the stream, buffering). */
   onLoading = (cb: (loading: boolean) => void) => this.listeners.loading.add(cb);
+  /** A jump to another time (seek bar, lyrics, Previous's restart): cb(seconds). Jam (jam/jam.service.ts) shares it. */
+  onSeek = (cb: (seconds: number) => void) => this.listeners.seek.add(cb);
 
   // ---------- <audio> engine ----------
   // A song that can't load (offline, 404, backend down, link expired): skip to the next one like "ended" does,
@@ -503,8 +506,17 @@ export class PlayerService {
 
   /** Jump to a time in seconds (SponsorBlock, lyrics clicks). */
   seekTo = (seconds: number) => {
+    this.emit('seek', Math.max(0, seconds));
     if (this.engine === 'youtube') return this.ytPlayer?.seekTo?.(Math.max(0, seconds), true);
     if (this.audio.duration) this.audio.currentTime = Math.max(0, Math.min(seconds, this.audio.duration));
+  };
+
+  /** Jam drift correction (jam/jam.service.ts): play the <audio> a little faster / slower (pitch kept). The video
+   *  player only has coarse speeds, so web-mode songs are corrected by seeking instead. */
+  setRate = (rate: number) => {
+    if (this.engine !== 'audio') return;
+    const r = Math.max(0.5, Math.min(2, rate || 1));
+    if (Math.abs(this.audio.playbackRate - r) > 0.001) this.audio.playbackRate = r;
   };
 
   /** Repeat one: start the current song again (audio or video), e.g. when it ended. */
@@ -564,6 +576,8 @@ export class PlayerService {
 
   // fraction: 0..1 of the song
   seek = (fraction: number) => {
+    const total = this.engine === 'youtube' ? this.ytPlayer?.getDuration?.() || 0 : this.audio.duration || 0;
+    if (total) this.emit('seek', fraction * total);
     if (this.engine === 'youtube' && this.ytPlayer) {
       this.ytPlayer.seekTo(fraction * (this.ytPlayer.getDuration() || 0), true);
     } else if (this.audio.duration) {

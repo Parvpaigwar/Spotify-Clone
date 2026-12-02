@@ -61,6 +61,7 @@
       }
       @case ('blend') { <section app-blend-page [view]="v"></section> }
       @case ('blend-invite') { <section app-blend-page [view]="v"></section> }
+      @case ('jam') { <section app-jam-page [view]="v"></section> }
 
       @case ('library') {
         <!-- ================= Your Library (everything, as a grid) ================= -->
@@ -296,6 +297,7 @@
               <button class="pf-row" type="button" id="boneBeatsProfileRow" (click)="openGame()"><span class="pf-row-main"><i class="fa-solid fa-bone" aria-hidden="true"></i><span><b>Bone Beats</b><small>Tap along to the song you're playing</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
               <button class="pf-row" type="button" (click)="views.open({ kind: 'whats-new' })"><span class="pf-row-main"><i class="fa-regular fa-bell" aria-hidden="true"></i><span><b>What's new</b><small>New releases from artists you play</small></span></span>@if (news.hasNew()) {<span class="mw-dot mw-dot--row" aria-label="New"></span>} @else {<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>}</button>
               <button class="pf-row" type="button" id="blendProfileRow" (click)="blendEntry.create()" [disabled]="blendEntry.busy()"><span class="pf-row-main"><i class="fa-solid fa-bone" aria-hidden="true"></i><span><b>Start a Bone Blend</b><small>One playlist from your taste and your friends'</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+              <button class="pf-row" type="button" id="jamProfileRow" (click)="jam.start()" [disabled]="jam.busy()"><span class="pf-row-main"><i class="fa-solid fa-headphones" aria-hidden="true"></i><span><b>{{ jam.inJam() ? 'Your Jam' : 'Start a Jam' }}</b><small>Listen together with friends, in real time</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
               <button class="pf-row" type="button" (click)="views.open({ kind: 'friends' })"><span class="pf-row-main"><i class="fa-solid fa-user-group" aria-hidden="true"></i><span><b>Friend activity</b><small>What your friends are playing</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
               @if (account$.user()?.isAdmin) {
                 <button class="pf-row" type="button" id="adminProfileRow" (click)="views.open({ kind: 'admin' })"><span class="pf-row-main"><i class="fa-solid fa-skull" aria-hidden="true"></i><span><b>Admin</b><small>Who joined and what's happening in Marrow</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>

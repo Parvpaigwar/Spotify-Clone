@@ -81,3 +81,17 @@ urlpatterns += [
     path("blends/invite/<str:token>", share.blend_invite),
     path("blends/invite/<str:token>/join", share.blend_join),
 ]
+
+# Jam: listen together in real time (api/views/jam.py, services/jam_service.py)
+from .views import jam  # noqa: E402
+
+urlpatterns += [
+    path("jams", jam.jams),
+    path("jams/time", jam.time_now),
+    path("jams/<str:token>", jam.jam_detail),
+    path("jams/<str:token>/join", jam.jam_join),
+    path("jams/<str:token>/leave", jam.jam_leave),
+    path("jams/<str:token>/end", jam.jam_end),
+    path("jams/<str:token>/state", jam.jam_state),
+    path("jams/<str:token>/queue", jam.jam_queue),
+]

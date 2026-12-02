@@ -280,6 +280,51 @@ member score = average of their pair scores; group = average over all pairs (2 m
 coefficient (not Jaccard) keeps a small library from always scoring low. Shown with one line of explanation in the
 Members sheet.
 
+### Jam: listen together in real time (`api/views/jam.py`, `services/jam_service.py`)
+
+Like Spotify Jam / Group Session: a host starts a Jam, friends join with a link (`/listen/jam/<token>`), and every
+member hears the same song at the same second on their own device. Researched designs (2026-12-02): Spotify Jam
+(host + shared queue, "guest controls" switch, link / QR invite, host leaving ends it), Discord listen-along and
+Jellyfin SyncPlay / Syncplay (a shared position + server clock; each client corrects its own drift: small drift →
+playback speed, big drift → seek; typical thresholds ~0.04 s dead zone, ~1–2 s seek).
+
+**What the server stores** (`ytmusic.Jam`, `JamMember`, migration `0012_jam_sessions`): one *timeline*, never audio:
+`{song, positionMs, positionAt (server epoch ms), playing}` + `queue` + `version`. Position now =
+`positionMs + (serverNow − positionAt)` while playing. Each member's device plays the song itself through its own
+pipeline (app = the on-device link, web = the video player) and steers its player onto the timeline. Clock: every
+answer carries `serverTime`; the client pings `GET jams/time` a few times (NTP-style, the sample with the smallest
+round trip wins: `offset = serverTime − (sent + received) / 2`) and again every minute.
+
+**Transport = long-polling** (`GET jams/<token>?since=<version>&wait=25`): held until the version changes or 25 s
+pass. Chosen because Fly runs ONE gunicorn gthread worker (WSGI, SQLite): WebSockets would need Channels + ASGI
+(+ Redis for more than one process); SSE would also hold a thread per member and is awkward through CapacitorHttp /
+the WebView; plain 1–2 s polling would add up to that much delay to every pause. A long poll answers within one
+round trip of a change, holds one thread per member (gunicorn runs 32 threads; at most 20 polls wait at once, the
+rest answer immediately and the client retries after 1 s), passes every proxy, and needs no new dependency.
+Changes wake waiting threads through an in-process `threading.Condition` (after the commit); waiters also re-read
+the version from the database every second, so it keeps working (≤ 1 s) with a second process. `fly.toml` sets
+`http_service.concurrency` to requests 150 / 200 (the default 25 connections would count every held poll).
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| GET | `jams/time` | — (no login) | `{serverTime}` |
+| GET · POST | `jams` | — · `{song?, positionMs?, playing?, queue?, everyoneControls?}` | `{jam: state \| null, serverTime}` (the Jam I'm in) · 201 state of the new Jam (leaves any other Jam first) |
+| GET | `jams/<token>?since=&wait=` | — | member: **state** `{joined: true, token, invitePath: "/jam/<token>", version, host, isHost, everyoneControls, canControl, maxMembers: 10, members: [{id, username, displayName, avatar, isHost, active}], state: {song, positionMs, positionAt, playing, updatedBy}, queue: [song], serverTime}`; not a member / no login: invite `{joined: false, token, host, members, memberCount, maxMembers, full, song, playing}`. 404 `JAM_ENDED` |
+| PATCH | `jams/<token>` | `{everyoneControls}` | host only (403 `NOT_HOST`) |
+| POST | `jams/<token>/join` | — | state. 409 `JAM_FULL`, 403 `LOGIN_REQUIRED` (guest) |
+| POST | `jams/<token>/leave` | — | `{left, closed}`; the host leaving hands the Jam to the longest-standing member; the last one closes it |
+| POST | `jams/<token>/end` | — | host only: closes it for everyone (their next poll gets 404 `JAM_ENDED`) |
+| POST | `jams/<token>/state` | `{song?, positionMs?, playing?, queue?}` | host, or anyone with `everyoneControls` (else 403 `NOT_ALLOWED`); the position is stamped with the server time on arrival; without `positionMs` a playing timeline keeps running |
+| POST | `jams/<token>/queue` | `{song}` | any member appends a song (≤ 50, `addedBy`); the host's device takes them in order when a song ends |
+
+Song records = the small playable shape the app stores (`{id, name, singer, image, song, videoId?, duration?,
+artists?, album?}`, ≤ 4 KB). Ids differ by mode (`yt:<videoId>` in app mode, `itunes:<n>` in web mode, numbers for
+Marrow's own songs): each device plays a record through its own `playSong`, which already handles foreign ids
+(app mode matches an `itunes:` card to the catalog by title + artist + length; web mode plays a `yt:` record's
+video id in the video player). Same-mode members sync tightly; mixed modes play the same song but may differ by a
+music video's intro, so the frontend recommends being in the same mode. Stale Jams (no member seen for a day) are
+deleted when a new Jam starts. Tests: `ytmusic/tests/test_jam.py`.
+
 ### Playlist import
 
 `POST import/spotify/parse`: multipart with one or more files (any field name), or JSON `{files: [{name, text}]}`,

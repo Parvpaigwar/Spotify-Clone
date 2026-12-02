@@ -25,6 +25,7 @@ import { PlayerBarComponent } from './now-playing/player-bar.component';
 import { PlaylistPickerComponent } from './browse/playlist-picker.component';
 import { VerifyEmailService } from './core/verify-email.service';
 import { UpdatePopupComponent } from './ui/update-popup.component';
+import { JamBannerComponent } from './jam/jam-banner.component';
 
 // App shell: old index.html structure + the startup part of main.js.
 // (Button wiring lives in the components that own the buttons; onEnded / onPlayStateChange / media session
@@ -38,7 +39,7 @@ import { NowViewService } from './now-playing/now-view.service';
 import { LibraryActionsService } from './browse/library-actions.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, UpdatePopupComponent, SearchPageComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent],
   templateUrl: './app.html',
 })
 export class App {
