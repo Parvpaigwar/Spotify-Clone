@@ -33,7 +33,7 @@ saved `server` value falls back to the platform default.)
 | | Web (website) | App (Android/iOS/desktop app) = SimpMusic pipeline |
 |---|---|---|
 | Song list / search / home | iTunes Search from the browser (`core/itunes.ts`), genre rows only | YouTube Music InnerTube (`core/device/`) |
-| Full song | YouTube Data API search (`core/youtube.service.ts`, key `VITE_YOUTUBE_API_KEY`) → IFrame player in the Now Playing panel (`#ytPlayer`; must be visible, can't play hidden) → 30 s preview fallback | `/youtubei/v1/player` (VISIONOS client + visitorData) → googlevideo URL straight into `<audio>` |
+| Full song | YouTube Data API search (`core/youtube.service.ts`, key `VITE_YOUTUBE_API_KEY`) → IFrame player in the Now Playing panel (`#ytPlayer`; shown in the page, never hidden by us; keeps playing + autoplays in a background tab since 2026-12-02) → 30 s preview fallback | `/youtubei/v1/player` (VISIONOS client + visitorData) → googlevideo URL straight into `<audio>` |
 | Albums / artists / playlists pages, radio, Up next, type-ahead, artist/album links, playlist import | no (hidden) | yes |
 | Screen off | only our own files | yes |
 | Lyrics | Django chain (SimpMusic → LRCLIB → BetterLyrics), `youtube=0` | same + YouTube Music lyrics on the device |
@@ -549,6 +549,27 @@ Database migrations from parallel branches: `manage.py makemigrations --merge` a
   Phone-only root cause: Android froze the app in the background (fixed by the MarrowMedia foreground service).
   Tests: `test/autoplay.mjs [app]` (MOBILE=1), `test/autoplay-stuck.mjs` (hangs the next song's googlevideo requests
   via CDP Fetch, checks watchdog + Play recovery), `test/autoplay-hidden.mjs` (song ends while the page is hidden).
+- **Website keeps playing in a background tab** (2026-12-02, developer: "it stops when Marrow isn't the visible tab").
+  Root cause: commit 9ab3183 (2026-11-26, vanilla `player.js`; ported 1:1 to `playback/player.service.ts` in 1d2430b)
+  made a self-imposed rule "the video embed only plays while visible": on `visibilitychange` → hidden it PAUSED the
+  video (resumeLS + "resume" toast), a PLAYING event while hidden was paused again, `playYouTube` / `toggle` /
+  `replay` refused while hidden, `PlaySongService.playSong` refused to start a video song while hidden, and
+  `NavigationService.forwardButton` / `backwardButton` only took `<audio>` songs while hidden (web online rows are all
+  video songs → autoplay stopped). All of that is removed: in Web mode the current song (video or `<audio>`) keeps
+  playing in a background tab / behind another window, and autoplay starts the next song there too. Chrome allows it:
+  a tab that has had a user gesture (sticky activation; the IFrame API delegates `allow="autoplay"`) may start new
+  media while hidden, and audible tabs are not timer-throttled. The video stays where it is in the panel (we never
+  hide it, move it off screen or fake visibility). If a browser refuses a new video anyway (still unstarted / cued
+  after 15 s), the video watchdog calls `playVideo()` once more, then after 4 s the song's fallback = its 30 s
+  preview through `<audio>`. Watchdogs (`PlayerService.watchdog`) measure real time (performance.now): a timer that
+  fires > 5 s late (background throttling: 1/s, or 1/min after 5 min hidden + silent; a frozen page thawing) checks
+  again after 4 awake seconds before calling it a stall. `UpNextService.pickNext({backgroundOnly})` and
+  `LibraryCopyService.playsInBackground` are no longer used by navigation (App mode never filtered: always true).
+  The vanilla root app (`player.js`, still on Netlify) keeps the old pause-when-hidden behaviour (notes below).
+  Closing the laptop lid (system sleep) still stops it. Test: `test/web-background.mjs` (Chrome WITHOUT the
+  autoplay flag + one real gesture; mocks `googleapis.com/youtube/v3/search|videos` with CDP Fetch = no quota; own
+  song + video song: another tab in front 25 s → still playing, time advanced; jump to the end while hidden → next
+  song starts hidden; 12/12; the old code fails the 3 video checks).
 - **Repeat + Previous** (spotify-clone-7e): repeat off (grey) / all (green + dot) / one (green + "1" badge), one =
   replay on end, Next on one drops to all. `playback/session-history.service.ts`: ids in play order + cursor per
   account (`marrowSessionLS:<userId|local>`); Back > 3 s in = restart, else step back without re-recording
