@@ -122,8 +122,14 @@ class PlaybackEvent(models.Model):
     user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="ytm_playback_events")
     song = models.ForeignKey(Song, on_delete=models.CASCADE, related_name="events")
     started_at = models.DateTimeField(db_index=True)
-    listened_s = models.IntegerField()
+    listened_s = models.IntegerField()  # seconds really heard (wall clock while playing; see services/listening.py)
     device = models.CharField(max_length=64, blank=True)
+    # Since 2026-12-02 (migration 0012): the app sends one id per listen and re-sends it (checkpoint when the page
+    # is hidden, final when the song changes), so the server updates ONE row instead of adding duplicates.
+    client_id = models.CharField(max_length=40, blank=True, default="", db_index=True)
+    ended_at = models.DateTimeField(null=True, blank=True)  # when the last second was counted
+    mode = models.CharField(max_length=8, blank=True, default="")  # web | app ("" = older rows, unknown)
+    platform = models.CharField(max_length=16, blank=True, default="")  # web | android | ios
 
 
 class SearchHistory(models.Model):
@@ -346,3 +352,46 @@ class JamMember(models.Model):
 
     class Meta:
         ordering = ["joined_at", "id"]
+
+
+class Report(models.Model):
+    """A bug report / suggestion from a listener (services/report_service.py). Admins see every report, set the
+    status and write one reply the listener reads under "My reports". `context` = what the app attached
+    automatically (version, mode, platform, screen, page, song id), shown to the listener before sending."""
+
+    KINDS = ("bug", "suggestion", "other")
+    STATUSES = ("open", "in_progress", "fixed", "wont_fix")
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_reports")
+    kind = models.CharField(max_length=16, default="bug")
+    title = models.CharField(max_length=120)
+    body = models.TextField(blank=True, default="")
+    status = models.CharField(max_length=16, default="open", db_index=True)
+    reply = models.TextField(blank=True, default="")
+    replied_at = models.DateTimeField(null=True, blank=True)
+    replied_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    reply_seen_at = models.DateTimeField(null=True, blank=True)  # the listener opened the reply
+    admin_seen_at = models.DateTimeField(null=True, blank=True)  # null = "new" badge for admins
+    context = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+
+class ReportImage(models.Model):
+    """A screenshot of a report: on Cloudinary (`url` = secure URL, `public_id`) when the server has the
+    Cloudinary keys, else inline (`url` = a data URL, like avatars)."""
+
+    report = models.ForeignKey(Report, on_delete=models.CASCADE, related_name="images")
+    position = models.PositiveSmallIntegerField(default=0)
+    storage = models.CharField(max_length=12, default="inline")  # cloudinary | inline
+    url = models.TextField()
+    public_id = models.CharField(max_length=255, blank=True, default="")
+    width = models.IntegerField(null=True, blank=True)
+    height = models.IntegerField(null=True, blank=True)
+    bytes = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]

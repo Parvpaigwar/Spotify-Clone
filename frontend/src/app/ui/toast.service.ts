@@ -230,6 +230,17 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
         art: [pin("vinyl-painting")],
         lines: [["Story saved", "The picture is in your downloads."]],
     },
+    reportSent: {
+        art: [pin("vinyl-skull"), pin("hooded-headphones")],
+        lines: [
+            ["Thanks, report sent", "The crypt keeper will read it. Replies show up under My reports."],
+            ["Sent to the crypt", "We'll dig into it. Check My reports for an answer."],
+        ],
+    },
+    adminSaved: {
+        art: [pin("vinyl-skull")],
+        lines: [["Saved", "{name}"]],
+    },
     error: {
         art: [pin("headache-headphones"), pin("vinyl-skull")],
         lines: [

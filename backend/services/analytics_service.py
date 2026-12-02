@@ -6,23 +6,53 @@ import io
 from collections import Counter, defaultdict
 from datetime import timedelta
 
-from django.db.models import Avg, Count, Sum
+from django.db.models import Avg, Count
 from django.utils import timezone
 
 from ytmusic.models import PlaybackEvent, ResearchTrace, Song
 
+from . import listening
 from .library_service import liked_ids, song_json, upsert_song_json
 
 
-def record(user, track: dict, started_at, listened_s: int, device: str = "") -> None:
+def record(user, track: dict, started_at, listened_s: int, device: str = "", *, client_id: str = "",
+           media_s=None, ended_at=None, mode: str = "", platform: str = "") -> PlaybackEvent:
+    """One listen. With a `client_id` (the app since 2026-12-02) a re-send of the same listen (checkpoint when the
+    page is hidden, then the final one) updates that row and never lowers its seconds; without one (older apps)
+    every call is a new row. Seconds are capped at the played file's length (`media_s`, e.g. a 30 s preview)."""
     song = upsert_song_json(track) if track.get("title") else Song.objects.get_or_create(video_id=track["videoId"], defaults={"title": track["videoId"]})[0]
-    PlaybackEvent.objects.create(user=user, song=song, started_at=started_at or timezone.now(), listened_s=max(0, int(listened_s)), device=device[:64])
+    secs = max(0, int(listened_s or 0))
+    try:
+        if media_s and float(media_s) > 0:
+            secs = min(secs, int(float(media_s)) + 2)
+    except (TypeError, ValueError):
+        pass
+    fields = {"device": (device or "")[:64], "mode": (mode or "")[:8], "platform": (platform or "")[:16],
+              "ended_at": ended_at or timezone.now()}
+    client_id = (client_id or "")[:40]
+    if client_id:
+        existing = PlaybackEvent.objects.filter(user=user, client_id=client_id).first()
+        if existing:
+            existing.listened_s = max(existing.listened_s, secs)
+            for k, v in fields.items():
+                setattr(existing, k, v)
+            existing.save(update_fields=["listened_s", *fields])
+            return existing
+    return PlaybackEvent.objects.create(user=user, song=song, started_at=started_at or timezone.now(), listened_s=secs,
+                                        client_id=client_id, **fields)
 
 
 def summary(user, days: int = 7, tz_offset_min: int = 0) -> dict:
     since = timezone.now() - timedelta(days=days)
     events = PlaybackEvent.objects.filter(user=user, started_at__gte=since).select_related("song", "song__album")
-    top = (events.values("song").annotate(plays=Count("id"), seconds=Sum("listened_s")).order_by("-plays", "-seconds")[:10])
+    real = {r["id"]: r["seconds"] for r in listening.rows(PlaybackEvent.objects.filter(user=user), since)}
+    song_secs = defaultdict(int)
+    for e in events:
+        song_secs[e.song_id] += real.get(e.id, 0)
+    top = list(events.values("song").annotate(plays=Count("id")).order_by("-plays")[:30])
+    for t in top:
+        t["seconds"] = song_secs[t["song"]]
+    top = sorted(top, key=lambda t: (-t["plays"], -t["seconds"]))[:10]
     songs = {s.video_id: s for s in Song.objects.filter(video_id__in=[t["song"] for t in top]).select_related("album")}
     artists = Counter()
     artist_seconds = defaultdict(int)
@@ -30,14 +60,15 @@ def summary(user, days: int = 7, tz_offset_min: int = 0) -> dict:
     days_hist = defaultdict(int)
     total = 0
     for e in events:
-        total += e.listened_s
+        secs = real.get(e.id, 0)  # real seconds: capped at the song length, overlaps counted once
+        total += secs
         for a in (e.song.artists or [])[:1]:
             artists[a.get("name")] += 1
-            artist_seconds[a.get("name")] += e.listened_s
+            artist_seconds[a.get("name")] += secs
         # tz_offset_min = the browser's getTimezoneOffset() (minutes, UTC - local): hour histogram in local time
         local = e.started_at - timedelta(minutes=tz_offset_min)
-        hours[local.hour] += e.listened_s // 60
-        days_hist[local.date().isoformat()] += e.listened_s // 60
+        hours[local.hour] += secs // 60
+        days_hist[local.date().isoformat()] += secs // 60
     mine = liked_ids(user, songs)
     return {
         "days": days,

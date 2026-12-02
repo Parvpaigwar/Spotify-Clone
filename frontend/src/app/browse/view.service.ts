@@ -11,7 +11,9 @@ export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-play
   // share links + Bone Blend: 'shared-playlist' (id = share token), 'blend' (id = Blend id), 'blend-invite' (id = invite token)
   | 'shared-playlist' | 'blend' | 'blend-invite'
   // Jam = listen together (jam/): id = the Jam's token (none = the Jam I'm in)
-  | 'jam';
+  | 'jam'
+  // bug reports / suggestions (browse/reports/): id 'new' = the form, none = My reports, <number> = one report
+  | 'reports';
 export interface View {
   kind: ViewKind;
   id?: string | number;

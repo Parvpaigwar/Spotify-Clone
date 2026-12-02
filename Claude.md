@@ -137,18 +137,51 @@ for marrow.fly.dev (without it: `LocalNetworkAccessPermissionDenied`). The devic
 server answers PIPELINE_DISABLED: it never calls YouTube). Test: `frontend/test/live-admin.mjs` (ADMIN_USER /
 ADMIN_PASS env; 8/8 desktop + phone).
 
-**Admin overview (2026-11-30, user: "how many users joined, what's happening"):** Profile → More → "Admin" row
-(`#adminProfileRow`, only when `account.user().isAdmin`) → view kind `'admin'` = `browse/admin-page.component.ts` +
-`src/admin.css` (phone first, container queries because the main view's width depends on the side panels): 8 KPI
-tiles (listeners joined, active today/7d/30d, plays, minutes this week, verified emails, playlists, likes, searches),
-two inline-SVG 30-day bar charts (new listeners, plays; hover title per bar), top songs / artists / searches of the
-week, ALL listeners newest first (≤ 500; user decision 2026-11-30: admins see everything = FULL email, verified,
-plays total + this week, likes, playlists, searches, joined date-time, last login / seen, admin flag; only passwords and
-tokens never leave the server), "What's happening" feed (30 newest plays, likes,
-playlists, signups, searches), Refresh. Data: `GET admin/stats` (`services/admin_service.py`, `@staff_only` in
-`api/auth.py`; 403 FORBIDDEN for non-admins incl. guest). Same page in Web and App mode. Test: `frontend/test/admin.mjs`
-(ADMIN_USER / ADMIN_PASS / API env; 29/29 desktop + 400px phone; leaves an `e2e_admin_*` user), backend
-`ytmusic/tests/test_admin.py`.
+**Admin panel (v2 2026-12-02, replaces the 2026-11-30 one-page overview):** Profile → More → "Admin" row
+(`#adminProfileRow`, only `account.user().isAdmin`; pink badge `#adminReportsBadge` = reports no admin opened yet,
+`GET admin/badge`). One view kind `'admin'` whose id says what is shown (`browse/admin-page.component.ts`):
+none / `tab:<overview|listeners|activity|songs|reports>` = the five tabs (a tab switch is `views.replace`: no back
+step), `user:<id>` · `song:<videoId>` · `report:<id>` · `metric:<key>:<period>` = detail pages (`views.open` → one
+NavStack entry each, Back walks them). Components in `browse/admin/` (`admin-api.service.ts` = calls + formatting +
+chart maths, `admin-state.service.ts` = filters / last answers kept while details open, one component per tab /
+detail, `admin-chart.component.ts` inline-SVG 30-day bars). CSS appended to `src/admin.css` (phone first, container
+queries). Overview: period chips (today / 7 d / 30 d / all), 12 clickable KPI tiles (joined, active now ≤ 5 min,
+DAU/WAU/MAU, REAL minutes, plays, listeners who played, min per session, verified, playlists, likes, searches, open
+reports) → each opens `metric:` = who is behind the number (e.g. minutes per listener); 4 charts (new listeners,
+plays, minutes, listeners per day), weekday × hour heatmap, top songs / artists / searches / genres, website vs app,
+platforms, devices (login user agents), "How is this counted?" (`#admHow`, texts from the server's `HOW`).
+Listeners: search, filters, sort, pages → a listener's page (profile with full email, totals, last played, minutes
+chart, hours, top songs / artists, taste, devices, full history with real seconds (Load more), searches, likes,
+playlists with songs, opened-from-search, saved, follows, Blends, their reports, their activity). Activity: live feed
+(15 s while on screen) with kind chips, Load more. Songs: per period → a song's page (who played it, latest plays,
+liked by). Reports: status / type chips → a report (text, screenshots full size, context, reporter → their page,
+status buttons, one reply). Same in Web and App mode. Backend: `services/admin_service.py`, endpoints in
+`backend/README.md` ("Admin panel"); legacy `GET admin/stats` kept for older app copies.
+**"Minutes listened" fix (2026-12-02):** the old number was `SUM(listened_s)`. On the local DB that was 2,003 minutes
+but only 748 were real (accounts: 180 → 77): one account playing in several tabs / devices at once (e2e tabs as the
+shared guest, a listener on website + phone) logged overlapping listens (3 listens of one song inside 31 s, each
+~3 min), the song clock was counted instead of real time, repeat-one added up past the song length, songs without a
+known length were never capped. Now `services/listening.py`: per listener, cap each listen at the song length (+3 h
+max), interval [startedAt, startedAt + seconds], overlaps counted once; used by the admin panel AND the Stats page.
+The sender (`playback/playback-extras.service.ts`) now counts wall-clock seconds while playing, sends one `clientId`
+per listen (checkpoint with keepalive when the page is hidden, final on song change / pagehide → the server updates
+that one row), counts the paused startup song after the first Play, splits repeat-one loops, and sends
+`mediaDurationS`, `endedAt`, `mode`, `platform` (PlaybackEvent fields from migration `0012_reports_and_listen_fields`).
+Tests: backend `ytmusic/tests/test_admin.py`, `test_admin_panel.py`; `frontend/test/admin.mjs` (ADMIN_USER /
+ADMIN_PASS / API env; 54/54 desktop + 400px phone; leaves an `e2e_admin_*` user).
+
+**Bug reports / suggestions (2026-12-02):** every logged-in listener: Profile → More → "Report a bug / Suggest
+something" (`#reportProfileRow`) and "My reports" (`#myReportsProfileRow`, dot = an answer not read yet). View kind
+`'reports'` (`browse/reports/report-page.component.ts`): id `new` = form (Bug / Suggestion / Other, title, text, up to
+3 pictures shrunk to ≤ 1600 px JPEG in the browser, website only "Attach this screen" via getDisplayMedia: the form
+steps Back, grabs one frame, comes forward again), the automatic context is shown before sending (app version, mode,
+platform, screen, window, page, song, language, time zone, browser); none = My reports; `<id>` = one report with
+status (Open / In progress / Fixed / Won't fix) and the admin's reply. `reports.service.ts` holds the form. Backend:
+`ytmusic.Report` + `ReportImage` (migration 0012), `services/report_service.py`, `api/views/reports.py`; screenshots on
+Cloudinary through `common/media_store.py` (folder `marrow/reports/<user id>/`, full-size `f_auto,q_auto` URL) when
+the CLOUDINARY_* env is set, else data URLs in the DB. On Fly the developer runs once:
+`cd backend && ./fly.sh secrets set CLOUDINARY_CLOUD_NAME=yw5hugio CLOUDINARY_API_KEY=… CLOUDINARY_API_SECRET=…`.
+Tests: backend `ytmusic/tests/test_reports.py`; `frontend/test/reports.mjs` (54/54 desktop + phone; `e2e_rep_*` users).
 
 **Backend auto-deploy:** `.github/workflows/deploy-backend.yml`: push to main touching `backend/` → tests (CI gets
 DEBUG + a throwaway SECRET_KEY) → `flyctl deploy` → health check. Repo secret `FLY_API_TOKEN` = deploy token scoped to

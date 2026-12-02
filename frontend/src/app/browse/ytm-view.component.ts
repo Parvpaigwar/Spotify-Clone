@@ -35,6 +35,9 @@ import { JamPageComponent } from '../jam/jam-page.component';
 import { JamService } from '../jam/jam.service';
 import { ShareService } from './share/share.service';
 import { GoogleButtonComponent } from '../ui/google-button.component';
+import { ReportsService } from './reports/reports.service';
+import { ReportPageComponent } from './reports/report-page.component';
+import { AdminApiService } from './admin/admin-api.service';
 
 interface PageData {
   header?: YtHeader;
@@ -53,7 +56,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, BlendPageComponent, JamPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [OtpCodeComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -71,6 +74,8 @@ export class YtmViewComponent {
   protected readonly blendEntry = inject(BlendEntryService);
   protected readonly jam = inject(JamService);
   private readonly share = inject(ShareService);
+  protected readonly reports = inject(ReportsService);
+  protected readonly adminApi = inject(AdminApiService);
 
   // Mode (core/mode.ts): the switch is a development tool
   protected readonly mode = MODE;
@@ -177,12 +182,15 @@ export class YtmViewComponent {
         case 'settings':
           this.data.set({});
           this.api.config().then((c) => this.account$.config.set(c)).catch(() => {});
+          if (this.account$.user()) this.reports.refreshUnread(); // dot on My reports
+          if (this.account$.user()?.isAdmin) this.adminApi.refreshBadge(); // new reports on the Admin row
           break;
         case 'import':
         case 'whats-new':
         case 'friends':
         case 'browse':
         case 'admin':
+        case 'reports':
           this.data.set({});
           break;
       }
