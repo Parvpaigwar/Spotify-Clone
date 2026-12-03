@@ -72,7 +72,7 @@ export class MediaSessionService {
       const seq = ++this.metaSeq;
       void this.nativeArtwork(song.songImage).then((artwork) => {
         if (seq !== this.metaSeq) return; // a newer song arrived while this cover was being read
-        MarrowMedia.setMetadata({ title: song.songName || '', artist: song.songSinger || '', album: 'Marrow', artwork }).catch(() => {});
+        MarrowMedia.setMetadata({ title: song.songName || '', artist: song.songSinger || '', album: 'Marrow Music', artwork }).catch(() => {});
       });
       return;
     }
@@ -82,7 +82,7 @@ export class MediaSessionService {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: song.songName,
       artist: song.songSinger,
-      album: 'Marrow',
+      album: 'Marrow Music',
       artwork,
     });
   };

@@ -240,7 +240,7 @@ final class NowPlaying {
         boolean playing = isPlaying();
         NotificationCompat.Builder nb = new NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.marrow_stat_note)
-            .setContentTitle(title.isEmpty() ? "Marrow" : title)
+            .setContentTitle(title.isEmpty() ? "Marrow Music" : title)
             .setContentText(artist)
             .setLargeIcon(artwork)
             .setDeleteIntent(serviceIntent(MediaPlaybackService.ACTION_DISMISS, 4))

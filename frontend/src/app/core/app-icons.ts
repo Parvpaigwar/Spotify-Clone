@@ -213,7 +213,7 @@ export class AppIconService {
   /** Android: put the custom picture on the home screen as a pinned shortcut. */
   async pinCustom(url: string): Promise<PinResult> {
     try {
-      const o = url.startsWith('data:') ? { data: url, label: 'Marrow' } : { url, label: 'Marrow' };
+      const o = url.startsWith('data:') ? { data: url, label: 'Marrow Music' } : { url, label: 'Marrow Music' };
       const r = await MarrowIcon.pinShortcut(o);
       if (r.updated) return 'updated';
       if (r.requested) return 'requested';
