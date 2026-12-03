@@ -186,6 +186,13 @@ password, Google picture as avatar); always email-verified, no OTP step (no star
 Android clients, release SHA-1 from the CI log, `fly secrets set GOOGLE_CLIENT_IDS=…`): `backend/README.md`
 "Continue with Google". Tests: `ytmusic/tests/test_google_auth.py` (15). Not testable here: the real Google popup
 (needs the real client id) and the Android plugin (no SDK; CI compiles it).
+**Live since 2026-12-03:** Google Cloud project "Marrow music" (Google Auth Platform, External, **In production**,
+basic scopes only = no review / no user cap; NO logo, because a logo triggers verification). Web client
+`523436133937-fb800ioq…` = `GOOGLE_CLIENT_IDS` in `backend/fly.toml` [env] (public, not a secret) + the GitHub variable
++ `.env`; Android client = package `com.parvpaigwar.marrow` + release SHA-1 `14:86:A4:…:F2:D2` (its id is used nowhere
+in code). Branding: home page https://marrow.fly.dev, privacy https://marrow.fly.dev/privacy.html (`public/privacy.html`,
+linked from the landing footer; Google needs both), authorised domain `marrow.fly.dev`. Don't add scopes, a logo or
+press "Back to testing". Released with APK v1.1.1 (hard update: launcher name "Marrow Music").
 
 **Admins (user decision):** Django `is_staff` → `isAdmin` in the user JSON. Only admins see the Web | App switch on
 the live site (`core/mode.ts` `setAdmin`, localStorage `marrowAdminLS`; a change reloads the page; logout drops the
