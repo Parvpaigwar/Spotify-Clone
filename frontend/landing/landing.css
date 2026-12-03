@@ -205,6 +205,10 @@ p, figure, ul, ol { margin: 0; }
 @media (max-width: 760px) {
   .nav__links { display: none; }
   .nav__in { height: 58px; justify-content: space-between; }
+  /* "Marrow Music" stays on one line next to the button */
+  .nav__in { gap: 12px; }
+  .nav .brand { white-space: nowrap; font-size: 16px; gap: 8px; }
+  .nav .brand img { width: 28px; height: 28px; }
   .hero { padding-top: calc(58px + env(safe-area-inset-top) + 36px); }
   .hero h1 { font-size: clamp(36px, 10.5vw, 46px); }
   .ctas { flex-direction: column; align-items: stretch; width: 100%; }
@@ -334,4 +338,15 @@ video { display: block; width: 100%; height: auto; background: #0c0814; }
   html { scroll-behavior: auto; }
   .reveal { opacity: 1; transform: none; transition: none; }
   .btn, .dock { transition: none; }
+}
+
+/* very small phones: the brand and the button share 320–380px */
+@media (max-width: 380px) {
+  .nav .brand { font-size: 15px; }
+  .nav .btn--sm { padding: 0 12px; font-size: 13px; }
+}
+
+/* 340px and below: no room for both; the hero and the bottom dock already have "Open web player" */
+@media (max-width: 340px) {
+  .nav .btn--sm { display: none; }
 }
