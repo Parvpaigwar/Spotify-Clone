@@ -85,7 +85,7 @@ def _send(user) -> None:
     code = new_code(user)
     emails.send(
         user.email,
-        f"Your Marrow code: {code[:3]} {code[3:]}",
+        f"Your Marrow Music code: {code[:3]} {code[3:]}",
         "verify",
         preheader=f"Your code is {code}",
         name=user.username,
@@ -98,7 +98,7 @@ def _send(user) -> None:
 def send_welcome(user) -> None:
     """After the first verification (quiet: a failed welcome email never breaks verifying)."""
     try:
-        emails.send(user.email, "Welcome to the crypt: your Marrow account is ready", "welcome",
+        emails.send(user.email, "Welcome to the crypt: your Marrow Music account is ready", "welcome",
                     preheader="Your email is verified. Like songs, make playlists, dig in.", name=user.username)
     except Exception as e:
         log.warning("welcome email to user %s failed: %s", user.pk, type(e).__name__)
@@ -206,7 +206,8 @@ def verify_code(user, code):
 
 
 def mark_verified(user):
-    """For callers that proved the email another way ("Continue with Google": Google verified it)."""
+    """For callers that proved the email another way ("Continue with Google": Google verified it; an admin's
+    Verified toggle, services/admin_service.set_verified)."""
     return _complete(user)
 
 
@@ -219,8 +220,9 @@ def _complete(user):
         if not user.email_verified_at:
             user.email_verified_at = timezone.now()
             user.save(update_fields=["email_verified_at"])
-        first = get_user_model().objects.filter(pk=user.pk, starter_playlists_at__isnull=True).update(
-            starter_playlists_at=timezone.now())
+        # no welcome without a real address (an admin can verify an account that never gave one)
+        first = has_real_email(user) and get_user_model().objects.filter(
+            pk=user.pk, starter_playlists_at__isnull=True).update(starter_playlists_at=timezone.now())
     if first:  # first verification: the welcome email (after the transaction, so it never rolls it back)
         send_welcome(user)
     return user

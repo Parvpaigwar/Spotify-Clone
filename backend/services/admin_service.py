@@ -459,7 +459,7 @@ def users_list(q: str = "", sort: str = "joined", direction: str = "desc", flt: 
         p = per.get(u.id, {})
         return {"id": u.id, "username": u.username, "displayName": u.display_name or "", "email": show_email(u.email),
                 "avatar": u.avatar or None, "joined": u.date_joined, "verified": bool(u.email_verified_at),
-                "isAdmin": bool(u.is_staff), "isActive": bool(u.is_active), "lastSeen": last,
+                "hasPassword": bool(u.has_usable_password()), "isAdmin": bool(u.is_staff), "isActive": bool(u.is_active), "lastSeen": last,
                 "activeNow": bool(last and now - last <= ACTIVE_NOW),
                 "plays": p.get("plays", 0), "minutes": p.get("seconds", 0) // 60,
                 "plays7d": week.get(u.id, {}).get("plays", 0), "minutes7d": week.get(u.id, {}).get("seconds", 0) // 60,
@@ -483,6 +483,49 @@ def _user_or_404(uid):
     if u is None:
         raise UpstreamError("NOT_FOUND", "No such listener", status=404, source="marrow")
     return u
+
+
+ADMIN_VERIFY_PASSWORD = "123456"  # developer's decision (2026-12-03): see set_verified
+
+
+def set_verified(uid, verified: bool) -> dict:
+    """POST admin/users/<id>/verify {verified}: an admin marks a listener's email verified (or not).
+    Verifying = email_verified_at set (the same path as a code: waiting codes dropped, the welcome email once ever) and,
+    ONLY when the account has no usable password (a passwordless signup that never got past the code), the password
+    becomes 123456 (developer's decision), so the listener can log in; a password of their own is never touched,
+    neither is a Google account (it signs in with Google). Un-verifying only clears the flag. The listener's open
+    gate re-reads auth/me every ~15 s and lets them in. -> the row's new state + the overview's verified count."""
+    from domain.interfaces import UpstreamError
+    from django.db import transaction
+
+    from . import email_verification
+    from .auth_service import needs_verification, user_json
+
+    u = _user_or_404(uid)
+    if u.username.lower() == GUEST_USERNAME:
+        raise UpstreamError("BAD_REQUEST", "The guest user has no email to verify", status=400, source="marrow")
+    password_set = False
+    if verified:
+        with transaction.atomic():
+            u = get_user_model().objects.select_for_update().get(pk=u.pk)
+            has_google = user_json(u)["google"] is not None
+            if not u.has_usable_password() and not has_google:
+                u.set_password(ADMIN_VERIFY_PASSWORD)
+                u.save(update_fields=["password"])
+                password_set = True
+        email_verification.mark_verified(u)
+    elif u.email_verified_at:
+        u.email_verified_at = None
+        u.save(update_fields=["email_verified_at"])
+    u.refresh_from_db()
+    if verified:
+        message = f"Verified. Password set to {ADMIN_VERIFY_PASSWORD}." if password_set else "Verified."
+    else:
+        message = "No longer verified."
+    return {"id": u.id, "verified": bool(u.email_verified_at), "verifiedAt": u.email_verified_at,
+            "hasPassword": bool(u.has_usable_password()), "needsVerification": needs_verification(u),
+            "passwordSet": password_set, "message": message,
+            "verifiedTotal": _real_users().filter(email_verified_at__isnull=False).count()}
 
 
 def _history_rows(u, page=1, size=30) -> dict:
@@ -568,7 +611,8 @@ def user_detail(uid, tz_offset_min: int = 0) -> dict:
         "profile": {"id": u.id, "username": u.username, "displayName": u.display_name or "", "email": show_email(u.email),
                     "avatar": u.avatar or None, "joined": u.date_joined, "lastLogin": u.last_login, "lastSeen": seen,
                     "activeNow": bool(seen and now - seen <= ACTIVE_NOW), "verified": bool(u.email_verified_at),
-                    "verifiedAt": u.email_verified_at, "isAdmin": bool(u.is_staff), "isActive": bool(u.is_active),
+                    "verifiedAt": u.email_verified_at, "hasPassword": bool(u.has_usable_password()),
+                    "isAdmin": bool(u.is_staff), "isActive": bool(u.is_active),
                     "starterPlaylistsAt": u.starter_playlists_at, "isGuest": u.username.lower() == GUEST_USERNAME},
         "totals": {
             "plays": sum(1 for r in rows if r["play"]), "minutes": secs // 60, "events": len(rows),

@@ -51,7 +51,16 @@ def user_json(user) -> dict:
             # whether a password is set (Google-only accounts have none: "Set a password"), the linked Google account
             "displayName": getattr(user, "display_name", "") or "",
             "hasPassword": bool(user.has_usable_password()),
-            "google": _google_json(user)}
+            "google": _google_json(user),
+            # the mandatory code (2026-12-03): the app shows its full-screen gate while this is true. False once the
+            # email is verified (code, link, an admin) or for a Google account (Google verified it).
+            "needsVerification": needs_verification(user)}
+
+
+def needs_verification(user) -> bool:
+    if user.username.lower() == GUEST_USERNAME:
+        return False
+    return not getattr(user, "email_verified_at", None) and _google_json(user) is None
 
 
 def _google_json(user):
@@ -84,7 +93,8 @@ def set_display_name(user, value):
 
 def change_password(user, current, new, keep_token: str = ""):
     """Edit profile: a new password (the only rule: at least 6 characters). An account with a usable password must
-    send the current one; a Google-only account (no usable password) sets its first one without. Every other login
+    send the current one; a Google-only account or a verified passwordless signup ("Set your password" after the
+    code) sets its first one without. Every other login
     of the account is signed out (its tokens deleted); the token of this request is kept."""
     if user.username.lower() == GUEST_USERNAME:
         raise _bad("LOGIN_REQUIRED", "Log in to change your password", 403)
@@ -92,6 +102,9 @@ def change_password(user, current, new, keep_token: str = ""):
         raise _bad("BAD_REQUEST", "Send {current, password}")
     if user.has_usable_password() and not (isinstance(current, str) and current and user.check_password(current)):
         raise _bad("WRONG_PASSWORD", "Your current password is not right", 400)
+    if not user.has_usable_password() and needs_verification(user):
+        # a passwordless signup sets its first password only after the code (the "Set your password" step)
+        raise _bad("NOT_VERIFIED", "Verify your email first", 403)
     try:
         check_password_rule(new)
     except ValidationError as e:
@@ -156,12 +169,20 @@ def guest_user():
     return user
 
 
-def signup(username: str, password: str, email: str = "", user_agent: str = "") -> tuple:
+def signup(username: str, password: str = "", email: str = "", user_agent: str = "") -> tuple:
+    """-> (user, token, resumed). Since 2026-12-03 the signup form asks only for a username + an email (developer
+    request): no password = an unusable one, the 6-digit code is mandatory and "Set your password" follows it. A
+    password is still accepted (v1.1.0 apps already in the field send one until their OTA update arrives).
+    resumed=True: the SAME username + SAME email of an account that is still unverified and has no password (someone
+    closed the app halfway) = log back into it, so the caller sends the code again. Every other clash stays an error."""
     User = get_user_model()
     username = (username or "").strip()
     email = (email or "").strip().lower()
-    if not username or not password:
-        raise _bad("BAD_REQUEST", "username and password are required")
+    password = password if isinstance(password, str) else ""
+    if not username:
+        raise _bad("BAD_REQUEST", "username is required")
+    if not password and not email:
+        raise _bad("EMAIL_REQUIRED", "Enter your email: we send you a code to finish signing up")
     if len(username) > USERNAME_MAX or not all(c.isalnum() or c in "._-" for c in username):
         raise _bad("INVALID_USERNAME", f"Usernames are 1-{USERNAME_MAX} letters, digits, '.', '_' or '-'")
     if username.lower() in RESERVED:
@@ -171,22 +192,38 @@ def signup(username: str, password: str, email: str = "", user_agent: str = "") 
             validate_email(email)
         except ValidationError:
             raise _bad("INVALID_EMAIL", "That email address is not valid")
-    try:
-        check_password_rule(password)  # the only rule: at least 6 characters, anything allowed
-    except ValidationError as e:
-        raise _bad("WEAK_PASSWORD", " ".join(e.messages))
-    if User.objects.filter(username__iexact=username).exists():
+        if email.endswith(NO_EMAIL_DOMAIN) or email == GUEST_EMAIL:
+            raise _bad("INVALID_EMAIL", "That email address is not valid")
+    if password:
+        try:
+            check_password_rule(password)  # the only rule: at least 6 characters, anything allowed
+        except ValidationError as e:
+            raise _bad("WEAK_PASSWORD", " ".join(e.messages))
+    existing = User.objects.filter(username__iexact=username).first()
+    if existing is not None:
+        if _can_resume(existing, email, password):
+            return existing, issue_token(existing, user_agent), True
         raise _bad("USERNAME_TAKEN", "That username is taken", 409)
     if email and User.objects.filter(email__iexact=email).exists():
         raise _bad("EMAIL_TAKEN", "An account with that email already exists", 409)
     try:
         with transaction.atomic():
             user = User.objects.create_user(
-                email=email or f"{uuid.uuid4().hex}{NO_EMAIL_DOMAIN}", password=password, username=username
+                email=email or f"{uuid.uuid4().hex}{NO_EMAIL_DOMAIN}", password=password or None, username=username
             )
     except IntegrityError:
         raise _bad("USERNAME_TAKEN", "That username is taken", 409)
-    return user, issue_token(user, user_agent)
+    return user, issue_token(user, user_agent), False
+
+
+def _can_resume(user, email: str, password: str) -> bool:
+    """A half-finished signup: same email, never verified, no password of its own, no Google account, not disabled.
+    Only the passwordless form resumes (a v1.1.0 signup with a password never takes over an account)."""
+    return bool(
+        not password and email and user.is_active and user.email.lower() == email
+        and not user.email_verified_at and not user.has_usable_password() and _google_json(user) is None
+        and user.username.lower() != GUEST_USERNAME
+    )
 
 
 def login(username: str, password: str, user_agent: str = "") -> tuple:

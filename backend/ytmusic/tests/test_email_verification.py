@@ -33,7 +33,7 @@ class EmailVerificationTests(TestCase):
     def token_from_last_mail(self) -> str:
         # Emails carry only the 6-digit code now (user decision), but links from older emails still verify:
         # build the same signed link for the recipient of the newest verification email.
-        m = next(m for m in reversed(mail.outbox) if m.subject.startswith("Your Marrow code"))
+        m = next(m for m in reversed(mail.outbox) if m.subject.startswith("Your Marrow Music code"))
         user = get_user_model().objects.get(email__iexact=m.to[0])
         return email_verification.make_token(user)
 
@@ -52,7 +52,8 @@ class EmailVerificationTests(TestCase):
         self.assertNotIn("?verify=", m.body)  # code only, no link
         self.assertEqual(m.alternatives[0][1], "text/html")
         self.assertEqual(self.me(token), {"id": user.id, "username": "bones", "email": "bones@example.com", "emailVerified": False, "isAdmin": False, "avatar": None,
-                                          "displayName": "", "hasPassword": True, "google": None})
+                                          "displayName": "", "hasPassword": True, "google": None,
+                                          "needsVerification": True})
         self.assertFalse(LocalPlaylist.objects.filter(user=user).exists())
 
         r = self.verify(self.token_from_last_mail())
@@ -225,7 +226,7 @@ class EmailCodeTests(TestCase):
         token, user = self.signup()
         m = mail.outbox[0]
         code = self.last_code()
-        self.assertEqual(m.subject, f"Your Marrow code: {code[:3]} {code[3:]}")
+        self.assertEqual(m.subject, f"Your Marrow Music code: {code[:3]} {code[3:]}")
         html = m.alternatives[0][0]
         self.assertIn(f">{code}</td>", html)  # one plain text node: copies as the 6 digits
         self.assertIn(f"Your code is {code}", html)  # preheader

@@ -6,6 +6,7 @@ import { AdminApiService, ago, errorText, metricId, mins, secs, when } from './a
 import { AdminChartComponent } from './admin-chart.component';
 import { AdminActivityComponent } from './admin-activity.component';
 import { REPORT_KINDS } from './admin-reports.component';
+import { AdminVerifyComponent, VerifyResult } from './admin-verify.component';
 
 // Admin → one listener: profile, totals (real minutes), last played, listening chart + hours, top songs / artists,
 // taste, devices (logins), the full listening history (pages), searches, likes, playlists with their songs, recent
@@ -13,7 +14,7 @@ import { REPORT_KINDS } from './admin-reports.component';
 @Component({
   selector: '[app-adm-user]',
   host: { class: 'adm-section adm-user' },
-  imports: [DecimalPipe, AdminChartComponent, AdminActivityComponent],
+  imports: [DecimalPipe, AdminChartComponent, AdminActivityComponent, AdminVerifyComponent],
   template: `
     @if (error()) {<p class="App__search-status is-empty">{{ error() }}</p>}
     @if (d(); as d) {
@@ -25,7 +26,8 @@ import { REPORT_KINDS } from './admin-reports.component';
           <p class="ytm-kicker">Listener</p>
           <h1 class="adm-title">{{ p.displayName || p.username }}</h1>
           <p class="adm-sub">&#64;{{ p.username }}@if (p.isAdmin) {<em class="adm-tag">admin</em>}@if (p.activeNow) {<em class="adm-tag adm-tag--live">active now</em>}@if (!p.isActive) {<em class="adm-tag">disabled</em>}</p>
-          <p class="adm-sub">{{ p.email || 'no email' }}@if (p.verified) { <i class="fa-solid fa-circle-check adm-ok" aria-label="verified"></i> verified {{ when(p.verifiedAt) }}} @else if (p.email) { · not verified}</p>
+          <p class="adm-sub">{{ p.email || 'no email' }}@if (p.verified) { <i class="fa-solid fa-circle-check adm-ok" aria-label="verified"></i> verified {{ when(p.verifiedAt) }}} @else if (p.email) { · not verified}@if (p.hasPassword === false) { · no password yet}</p>
+          <div app-adm-verify class="adm-verify--page" [userId]="p.id" [verified]="p.verified" [label]="p.username" (changed)="verifiedChanged($event)"></div>
         </div>
       </header>
       <dl class="adm-facts">
@@ -199,6 +201,11 @@ export class AdminUserComponent {
     const h = this.history();
     const next = await this.api.userSection(this.userId(), 'history', h.page + 1, h.size || 30).catch(() => null);
     if (next) this.history.set({ ...next, results: [...h.results, ...next.results] });
+  }
+  /** The Verified toggle answered: this page's profile in place (no reload). */
+  protected verifiedChanged(r: VerifyResult): void {
+    const d = this.d();
+    if (d) this.d.set({ ...d, profile: { ...d.profile, verified: r.verified, verifiedAt: r.verifiedAt, hasPassword: r.hasPassword } });
   }
   protected hourPct = (all: number[], m: number) => (m ? Math.max(4, (m / Math.max(1, ...all)) * 100) : 0);
   protected kindIcon = (k: string) => (REPORT_KINDS[k] || REPORT_KINDS['other']).icon;

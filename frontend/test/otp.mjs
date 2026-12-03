@@ -3,13 +3,13 @@
 // server, so pass the same SQLITE_PATH / SECRET_KEY env if you set them there).
 // The server stores only an HMAC of the code, so the test can't read it: it sets a known code's hash on the
 // user's EmailCode row through `manage.py shell` (no test-only endpoint).
-//  1. Profile page (local dev, guests allowed): sign up with an email → "Verify your email" row → Edit profile with
-//     the 6 boxes open; a wrong code says "4 tries left"; pasting the right code verifies → NO playlists (the starter
-//     playlists were removed on 2026-12-02).
-//  2. The Log in screen (the gate; forced here by answering /config with allowGuest=false through CDP): sign up →
-//     "Check your inbox" step (masked email, inputmode/autocomplete, resend countdown), backspace, wrong code,
-//     typing the right code → verified, the gate opens. Desktop 1440 and phone 393.
-//  3. Phone: 5 wrong codes → the code is dead; "Skip for now" enters the app unverified.
+//  1. Profile page (local dev, guests allowed): sign up with username + email (2026-12-03) → the full-screen code
+//     gate covers the app (also in local dev); a wrong code says "4 tries left"; pasting the right code verifies →
+//     "Set your password" → the app; NO playlists (the starter playlists were removed on 2026-12-02).
+//  2. The Log in screen (forced here by answering /config with allowGuest=false through CDP): sign up →
+//     "Check your inbox" step (masked email, inputmode/autocomplete, resend countdown, spam hint), backspace, wrong
+//     code, typing the right code → "Set your password" → the app. Desktop 1440 and phone 393.
+//  3. Phone: 5 wrong codes → the code is dead; there is no Skip: "Log out" is the only way out (still unverified).
 // Deletes its e2e_otp_* users. Screenshots in test/out/otp/.
 // Run: APP=http://localhost:4302/ API=http://localhost:8302/api/v1 node --experimental-websocket test/otp.mjs
 import { execFileSync } from "node:child_process";
@@ -111,7 +111,6 @@ async function gateSignup(user) {
   await sleep(150);
   await typeInto("section.auth input[name=username]", user);
   await typeInto("section.auth input[name=email]", `${user}@example.com`);
-  await typeInto("section.auth input[name=password]", "bones-and-beats-42");
   await page.evaluate(`document.querySelector('section.auth .auth-submit').click()`);
   return waitFor(`document.querySelector('section.auth .auth-otp')?.innerText`, 60000);
 }
@@ -129,28 +128,29 @@ try {
   await sleep(200);
   await typeInto(".ytm-auth input[name=username]", u1);
   await typeInto(".ytm-auth input[name=email]", `${u1}@example.com`);
-  await typeInto(".ytm-auth input[name=password]", "bones-and-beats-42");
   await page.evaluate(`document.querySelector('.ytm-auth button[type=submit]').click()`);
-  const row = await waitFor(`!!document.querySelector('#verifyProfileRow')`, 60000);
-  check("profile: signing up shows the Verify your email row", !!row);
-  await page.evaluate(`document.querySelector('#verifyProfileRow').click()`);
-  const n = await waitFor(`document.querySelectorAll('#settingsOtp .otp-box').length`, 10000);
-  check("edit profile: the 6 code boxes are open", n === 6, `${n} boxes`);
+  const gate1 = await waitFor(`document.querySelector('#authGate')?.dataset.step`, 60000);
+  check("profile: signing up shows the code gate (also in local dev)", gate1 === "code", gate1);
+  const n = await page.evaluate(`document.querySelectorAll('#authGate .otp-box').length`);
+  check("gate: the 6 code boxes", n === 6, `${n} boxes`);
   const token1 = await page.evaluate(`localStorage.getItem('marrowTokenLS')`);
-  check("settings: planted a known code", plantCode(u1) === "1");
-  await typeCode("#settingsOtp", "111111");
-  const bad1 = await waitFor(`document.querySelector('#settingsOtp .otp-msg--bad')?.innerText`, 8000);
-  check("settings: wrong code → 4 tries left", !!bad1 && bad1.includes("4 tries left"), bad1);
-  await page.evaluate(`document.querySelector('#accountEmail').scrollIntoView({ block: 'center' })`);
+  check("gate: planted a known code", plantCode(u1) === "1");
+  await typeCode("#authGate", "111111");
+  const bad1 = await waitFor(`document.querySelector('#authGate .otp-msg--bad')?.innerText`, 8000);
+  check("gate: wrong code → 4 tries left", !!bad1 && bad1.includes("4 tries left"), bad1);
   await sleep(300);
-  await shot("1-settings-wrong-1440");
-  await paste("#settingsOtp", `${KNOWN.slice(0, 3)} ${KNOWN.slice(3)}`);
-  const ok1 = await waitFor(`document.querySelector('#accountEmail [data-verified="true"]') && document.querySelector('#accountEmail').innerText`, 8000);
-  check("settings: pasting the right code verifies", !!ok1 && ok1.includes("Verified"), ok1?.replace(/\s+/g, " "));
+  await shot("1-profile-signup-gate-wrong-1440");
+  await paste("#authGate", `${KNOWN.slice(0, 3)} ${KNOWN.slice(3)}`);
+  const pw1 = await waitFor(`document.querySelector('#authGate')?.dataset.step === 'password'`, 8000);
+  check("gate: pasting the right code verifies → Set your password", !!pw1);
+  await typeInto("#gatePassword", "bones-and-beats-42");
+  await page.evaluate(`document.querySelector('#gatePasswordSave').click()`);
+  const in1 = await waitFor(`!document.querySelector('section.auth') && document.querySelector('#profileEmail [data-verified="true"]') && document.querySelector('#profileEmail').innerText`, 8000);
+  check("password set → back on the Profile page, Verified", !!in1 && in1.includes("Verified"), in1?.replace(/\s+/g, " "));
   const t1 = await starterTitles(token1);
-  check("settings: no starter playlists", JSON.stringify(t1) === JSON.stringify(STARTERS), JSON.stringify(t1));
+  check("profile: no starter playlists", JSON.stringify(t1) === JSON.stringify(STARTERS), JSON.stringify(t1));
   await sleep(600);
-  await shot("2-settings-verified-1440");
+  await shot("2-profile-verified-1440");
   page.close();
 
   // ---------- 2. The Log in screen, desktop ----------
@@ -165,6 +165,8 @@ try {
   check("gate: 6 numeric boxes, one-time-code autocomplete, focused", attrs.n === 6 && attrs.im && attrs.ac === "one-time-code" && attrs.focused, JSON.stringify(attrs));
   const cd = await page.evaluate(`document.querySelector('.auth-otp .otp-resend')?.innerText`);
   check("gate: resend countdown", !!cd && /Resend code in \d+s/.test(cd), cd);
+  const spam = await page.evaluate(`document.querySelector('#otpSpamHint')?.innerText.trim()`);
+  check("gate: spam hint", spam === "Can't find it? Please check your Spam folder for the Marrow Music code.", spam);
   await shot("3-gate-otp-1440");
   const token2 = await page.evaluate(`localStorage.getItem('marrowTokenLS')`);
   plantCode(u2);
@@ -183,11 +185,13 @@ try {
   await sleep(500);
   await shot("4-gate-wrong-1440");
   await typeCode(".auth-otp", KNOWN);
-  const okMsg = await waitFor(`document.querySelector('.auth-otp .otp-msg--ok')?.innerText`, 8000);
-  check("gate: right code → Verified", !!okMsg, okMsg);
-  await shot("5-gate-verified-1440");
+  const pwStep = await waitFor(`document.querySelector('#authGate')?.dataset.step === 'password'`, 8000);
+  check("gate: right code → Set your password", !!pwStep);
+  await shot("5-gate-set-password-1440");
+  await typeInto("#gatePassword", "bones-and-beats-42");
+  await page.evaluate(`document.querySelector('#gatePasswordSave').click()`);
   const gone = await waitFor(`!document.querySelector('section.auth')`, 5000);
-  check("gate: the app opens after verifying", !!gone);
+  check("gate: the app opens after the password", !!gone);
   const me2 = await apiFor(token2, "auth/me");
   const t2 = await starterTitles(token2);
   check("gate: verified + no starter playlists", me2.user?.emailVerified === true && JSON.stringify(t2) === JSON.stringify(STARTERS), JSON.stringify(t2));
@@ -195,7 +199,7 @@ try {
   check("no page exceptions (desktop)", !exc.length, exc.join(" | "));
   page.close();
 
-  // ---------- 3. Phone: the same step at 393, 5 wrong codes, Skip for now ----------
+  // ---------- 3. Phone: the same step at 393, 5 wrong codes, no Skip: Log out ----------
   await freshApp(await gatedPage({ width: 393, height: 852, mobile: true }));
   const u3 = `e2e_otp_p${stamp}`;
   users.push(u3);
@@ -218,10 +222,11 @@ try {
   await shot("7-gate-dead-393");
   const right = await (await fetch(`${API}/auth/verify-code`, { method: "POST", headers: { Authorization: `Token ${token3}`, "Content-Type": "application/json" }, body: JSON.stringify({ code: KNOWN }) })).json();
   check("phone: even the right code is refused now", right.error?.code === "TOO_MANY_ATTEMPTS", right.error?.code);
-  await page.evaluate(`document.querySelector('#otpSkip').click()`);
-  const skipped = await waitFor(`!document.querySelector('section.auth')`, 5000);
+  check("phone: no Skip for now", !(await page.evaluate(`!!document.querySelector('#otpSkip') || /skip/i.test(document.querySelector('#authGate').innerText)`)));
+  await page.evaluate(`document.querySelector('#gateLogout').click()`);
+  const out = await waitFor(`!!document.querySelector('section.auth .auth-tabs')`, 5000);
   const me3 = await apiFor(token3, "auth/me");
-  check("phone: Skip for now → in the app, unverified", !!skipped && me3.user?.emailVerified === false);
+  check("phone: Log out is the way out (token gone, account still unverified)", !!out && me3.error?.code === "INVALID_TOKEN", me3.error?.code);
   const exc3 = page.logs.filter((l) => l.startsWith("EXC"));
   check("no page exceptions (phone)", !exc3.length, exc3.join(" | "));
 } finally {

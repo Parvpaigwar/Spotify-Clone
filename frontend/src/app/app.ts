@@ -40,6 +40,7 @@ import { UiStateService } from './core/ui-state.service';
 import { NowViewService } from './now-playing/now-view.service';
 import { LibraryActionsService } from './browse/library-actions.service';
 import { ViewService } from './browse/view.service';
+import { ToastService } from './ui/toast.service';
 @Component({
   selector: 'app-root',
   imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent],
@@ -48,6 +49,7 @@ import { ViewService } from './browse/view.service';
 export class App {
   protected readonly account = inject(AccountService);
   private readonly gatePlayer = inject(PlayerService);
+  private readonly toast = inject(ToastService);
   private readonly storage = inject(StorageService);
   private readonly homeSongs = inject(HomeSongsService);
   private readonly search = inject(SearchService);
@@ -85,6 +87,14 @@ export class App {
     // The gate closes (logged out / session expired): nothing keeps playing behind it
     effect(() => {
       if (this.account.locked()) untracked(() => this.gatePlayer.stop());
+    });
+    // The verification gate closed while still logged in (code + password done, or an admin verified the account):
+    // into the app with a welcome (2026-12-03). Logging out from the gate closes it too, without the toast.
+    let lastGate: string | null = null;
+    effect(() => {
+      const gate = this.account.gate();
+      if (lastGate && !gate && this.account.hasSession()) untracked(() => this.toast.showToast('welcome'));
+      lastGate = gate;
     });
     this.installBackStack();
     const lists = [songs, songs2, songs3, songs4, songs5] as SongData[][];

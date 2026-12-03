@@ -40,11 +40,18 @@ def config(request):
 @require_POST
 @handle_errors
 def signup(request):
+    """POST {username, email} (2026-12-03: no password; the code is mandatory, then "Set your password").
+    `password` is still accepted for v1.1.0 apps. Same username + same email of a half-finished signup (unverified, no
+    password) = 200 {resumed: true}: logged back in and the code sent again. `codeSent` = an email went out now
+    (false when the 1-per-minute limit held it back: the code sent a moment ago still works)."""
     b = _body(request)
-    user, token = auth_service.signup(b.get("username", ""), b.get("password", ""), b.get("email") or "", _ua(request))
-    if email_verification.has_real_email(user):
-        email_verification.send(user, quiet=True)  # signup never fails on the email; "Send again" in Settings
-    return JsonResponse({"token": token, "user": auth_service.user_json(user)}, status=201)
+    user, token, resumed = auth_service.signup(b.get("username", ""), b.get("password") or "", b.get("email") or "",
+                                               _ua(request))
+    sent = False
+    if email_verification.has_real_email(user) and not user.email_verified_at:
+        sent = email_verification.send(user, quiet=True)  # signup never fails on the email; "Resend" on the gate
+    return JsonResponse({"token": token, "user": auth_service.user_json(user), "resumed": resumed, "codeSent": sent},
+                        status=200 if resumed else 201)
 
 
 @csrf_exempt

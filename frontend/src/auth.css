@@ -312,6 +312,13 @@
 .otp--inline .otp-box { height: 50px; font-size: 22px; border-radius: 12px; }
 .otp--inline .otp-verify { width: auto; padding: 0 26px; height: 40px; font-size: 14px; margin-top: 10px; }
 .otp--inline .otp-resend { text-align: left; }
+/* the mandatory gate (2026-12-03): spam hint under the boxes, "Email verified" over Set your password */
+.otp-spam { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; color: #cbbfe0; font-size: 13px; line-height: 1.45; }
+.otp-spam i { margin-top: 2px; color: var(--otp-accent); }
+.auth-verified { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 12px; padding: 5px 12px; border-radius: 999px; background: rgba(120, 230, 160, .12); color: #9ff0bd; font-size: 13px; font-weight: 700; }
+.auth-otp-links--end { justify-content: flex-end; }
+.auth-otp form .auth-field + .auth-field { margin-top: 2px; }
+
 @media (prefers-reduced-motion: reduce) {
   .otp.is-shaking .otp-boxes, .auth-otp { animation: none; }
 }

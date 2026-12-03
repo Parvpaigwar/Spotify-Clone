@@ -133,6 +133,9 @@ export interface MarrowUser {
   /** Edit profile (2026-12-02): shown name ("" = show the username), a usable password set (Google-only accounts: no),
    *  the linked Google account */
   displayName?: string; hasPassword?: boolean; google?: { email: string } | null;
+  /** 2026-12-03: the mandatory email code is still missing (the app shows its full-screen gate). Older servers don't
+   *  send it: then `!emailVerified && !google`. */
+  needsVerification?: boolean;
 }
 export type SavedKind = 'artist' | 'album' | 'playlist' | 'episode';
 export interface SavedItem { kind: SavedKind; id: string; title: string; subtitle?: string; thumbnails?: string[]; data?: any; savedAt: string }
@@ -403,8 +406,11 @@ export class YtMusicApi {
   signOut = () => this.send('DELETE', 'accounts/youtube');
 
   // Marrow logins (Django users; not a streaming-service account)
-  signup = (username: string, password: string, email?: string) =>
-    this.send<{ token: string; user: MarrowUser }>('POST', 'auth/signup', { username, password, email: email || undefined });
+  /** Since 2026-12-03 only {username, email}: the code is mandatory, then "Set your password" (a password is still
+   *  accepted by the server for older app copies). resumed = a half-finished signup, logged back in + code re-sent. */
+  signup = (username: string, email: string, password?: string) =>
+    this.send<{ token: string; user: MarrowUser; resumed?: boolean; codeSent?: boolean }>('POST', 'auth/signup',
+      password ? { username, email: email || undefined, password } : { username, email });
   login = (username: string, password: string) => this.send<{ token: string; user: MarrowUser }>('POST', 'auth/login', { username, password });
   /** "Continue with Google": a Google ID token -> the same answer as login (+ created, starter playlists given now) */
   google = (idToken: string) =>

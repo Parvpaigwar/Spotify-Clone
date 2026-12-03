@@ -27,4 +27,14 @@ export class AdminStateService {
   readonly reportsStatus = signal('active');
   readonly reportsKind = signal('');
   readonly reportsPage = signal(1);
+
+  /** After the Verified toggle: the kept Listeners page and the overview's "verified emails" KPI, in place. */
+  applyVerified(r: { id: number; verified: boolean; hasPassword: boolean; verifiedTotal: number }): void {
+    const users = this.users();
+    if (users?.results) {
+      this.users.set({ ...users, results: users.results.map((u: any) => (u.id === r.id ? { ...u, verified: r.verified, hasPassword: r.hasPassword } : u)) });
+    }
+    const o = this.overview();
+    if (o?.users) this.overview.set({ ...o, users: { ...o.users, verified: r.verifiedTotal } });
+  }
 }

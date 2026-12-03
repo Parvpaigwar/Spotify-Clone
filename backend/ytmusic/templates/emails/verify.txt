@@ -8,5 +8,5 @@ Valid for {{ minutes }} minutes. Type it in Marrow to confirm your email.
 
 Didn't sign up for Marrow? Ignore this email and nothing happens.
 
--- Marrow, music you feel in your bones
+-- Marrow Music, music you feel in your bones
 {{ site }}{% endautoescape %}

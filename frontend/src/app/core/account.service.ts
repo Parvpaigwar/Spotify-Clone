@@ -30,12 +30,22 @@ export class AccountService {
   /** No music without an account (user decision 2026-11-29): always on the live website and the app (production
    *  builds); in local development only when the server refuses guests (ALLOW_GUEST off). */
   readonly loginRequired = computed(() => !isDevMode() || this.config()?.allowGuest === false);
-  /** Just signed up with an email: the address the code went to, so the "Check your inbox" step shows (on the
-   *  Log in screen, and on the Settings form in local dev). Cleared by verifying or "Skip for now". Memory only:
-   *  a reload enters the app unverified (Settings still has "Enter code"). */
-  readonly otpPending = signal<string | null>(null);
-  /** The Log in / Sign up screen covers the app (shell/auth-screen.component.ts), also during the code step. */
-  readonly locked = computed(() => this.loginRequired() && (!this.hasSession() || !!this.otpPending()));
+  /** What the full-screen gate (shell/auth-screen.component.ts) asks of a logged-in listener (2026-12-03, the code is
+   *  mandatory): 'email' = the account has no email yet, 'code' = the 6-digit code, 'password' = verified but no
+   *  password of its own and no Google account ("Set your password"); null = into the app. Website and app alike
+   *  (also in local dev with guests allowed). Google accounts are verified already. */
+  readonly gate = computed<'email' | 'code' | 'password' | null>(() => {
+    const u = this.user();
+    if (!u || !this.hasSession()) return null;
+    if (u.needsVerification ?? (!u.emailVerified && !u.google)) return u.email ? 'code' : 'email';
+    if (u.hasPassword === false && !u.google) return 'password';
+    return null;
+  });
+  /** The address a code was just sent to (signup, resend, change email): the gate starts the resend countdown and
+   *  shows the spam hint. Memory only. */
+  readonly codeSentTo = signal<string | null>(null);
+  /** The Log in / Sign up screen or the gate covers the app (no music plays behind it: PlaySongService). */
+  readonly locked = computed(() => (this.loginRequired() && !this.hasSession()) || !!this.gate());
 
   constructor() {
     this.api.config().then((c) => this.config.set(c)).catch(() => {});
@@ -59,25 +69,21 @@ export class AccountService {
     }
   }
 
-  async signup(username: string, password: string, email?: string): Promise<void> {
-    if (password.length < MIN_PASSWORD_LENGTH) throw new ApiError('WEAK_PASSWORD', PASSWORD_TOO_SHORT, 400);
-    const res = await this.api.signup(username.trim(), password, email?.trim());
-    this.otpPending.set(res.user.email && !res.user.emailVerified ? res.user.email : null);
+  /** Username + email (2026-12-03: no password; the code then "Set your password" follow in the gate). The same
+   *  username + email of a half-finished signup logs back into it and sends the code again (server: resumed). */
+  async signup(username: string, email: string): Promise<{ resumed: boolean }> {
+    const res = await this.api.signup(username.trim(), email.trim());
+    this.codeSentTo.set(res.codeSent !== false || res.resumed ? res.user.email || null : null);
     this.done(res);
+    return { resumed: !!res.resumed };
   }
 
   /** "Continue with Google" (core/google-signin.ts gets the ID token): signs in, or creates the account. Google
    *  verified the email, so there is no code step. (`starterPlaylists` is always [] since 2026-12-02.) */
   async loginWithGoogle(idToken: string): Promise<{ created: boolean; starterPlaylists: { id: number; title: string }[] }> {
     const res = await this.api.google(idToken);
-    this.otpPending.set(null);
     this.done(res);
     return { created: res.created, starterPlaylists: res.starterPlaylists || [] };
-  }
-
-  /** Leave the code step (verified, or "Skip for now": the app opens unverified). */
-  finishOtp(): void {
-    this.otpPending.set(null);
   }
 
   async login(username: string, password: string): Promise<void> {
@@ -91,15 +97,27 @@ export class AccountService {
     this.user.set(user);
   }
 
+  /** The gate's re-check (every ~15 s and on resume): an admin may have verified this account meanwhile. A token the
+   *  server no longer knows logs out (back to the Log in screen); offline = keep waiting. */
+  async recheck(): Promise<void> {
+    try {
+      await this.refresh();
+    } catch (e) {
+      if ((e as ApiError)?.status === 401) await this.logout();
+    }
+  }
+
   /** Add / change the email: unverified again, a new verification email goes out (1 per minute). */
   async setEmail(email: string): Promise<void> {
     const { user } = await this.api.setEmail(email.trim());
     this.user.set(user);
-    if (this.otpPending()) this.otpPending.set(user.emailVerified ? null : user.email);
+    this.codeSentTo.set(user.emailVerified ? null : user.email || null);
   }
 
-  resendVerification(): Promise<{ sent: boolean; retryAfter: number }> {
-    return this.api.resendVerification();
+  async resendVerification(): Promise<{ sent: boolean; retryAfter: number }> {
+    const res = await this.api.resendVerification();
+    this.codeSentTo.set(this.user()?.email || null);
+    return res;
   }
 
   /** The token from the email link. Works logged out too; when it is this account, the user is updated. */
@@ -123,7 +141,8 @@ export class AccountService {
     this.user.set(user);
   }
 
-  /** Edit profile: a new password (at least 6 characters); other devices are signed out, this one stays in. */
+  /** Edit profile / the gate's "Set your password" (no `current` when the account has none): at least 6
+   *  characters; other devices are signed out, this one stays in. */
   async changePassword(current: string, password: string): Promise<void> {
     if (password.length < MIN_PASSWORD_LENGTH) throw new ApiError('WEAK_PASSWORD', PASSWORD_TOO_SHORT, 400);
     const { user } = await this.api.changePassword(current, password);
@@ -156,7 +175,7 @@ export class AccountService {
     await this.api.logout().catch(() => {}); // the token is forgotten here either way
     authToken.set(null);
     this.user.set(null);
-    this.otpPending.set(null);
+    this.codeSentTo.set(null);
     this.hasSession.set(false);
     this.changes.update((n) => n + 1);
     setAdmin(false);

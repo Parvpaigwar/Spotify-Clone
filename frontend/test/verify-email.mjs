@@ -58,6 +58,7 @@ const openEdit = async () => {
 
 const user = `e2e_verify_${Date.now().toString(36)}`;
 const email = `${user}@example.com`;
+const gateStep = `document.querySelector('#authGate')?.dataset.step`;
 try {
   await page.goto(APP);
   await sleep(600);
@@ -65,61 +66,56 @@ try {
   await page.goto(APP);
   await waitFor(`document.querySelector('.App__user')`);
 
-  // 1. Sign up with an email (hint shown)
+  // 1. Sign up with username + email only (2026-12-03) → the mandatory code gate covers the app
   await page.evaluate(`document.querySelector('.App__user').click()`);
   await waitFor(`document.querySelector('.ytm-auth')`);
   await clickText(".ytm-modes--page button", "Sign up");
   await sleep(200);
-  check("sign-up form hint (no playlist promise)", !!(await page.evaluate(`(t => t.includes('Email is optional') && !/starter/i.test(t))(document.querySelector('.ytm-auth')?.innerText || '')`)));
+  const fields = await page.evaluate(`[...document.querySelectorAll('.ytm-auth input')].map(i => i.name).join(',')`);
+  check("sign-up form: username + email only, code hint (no playlist promise)", fields === "username,email" &&
+    !!(await page.evaluate(`(t => t.includes('6-digit code') && !/starter/i.test(t))(document.querySelector('.ytm-auth')?.innerText || '')`)), fields);
   await typeInto(".ytm-auth input[name=username]", user);
   await typeInto(".ytm-auth input[name=email]", email);
-  await typeInto(".ytm-auth input[name=password]", "bones-and-beats-42");
   await page.evaluate(`document.querySelector('.ytm-auth button[type=submit]').click()`);
-  const status = await waitFor(EMAIL_TEXT, 25000);
-  check("signed up: email shown as not verified", !!status && status.includes(email) && status.includes("Not verified"), status?.replace(/\s+/g, " "));
+  const step1 = await waitFor(gateStep, 25000);
+  check("signed up: the code gate covers the app (no Skip)", step1 === "code" && !(await page.evaluate(`!!document.querySelector('#otpSkip')`)), step1);
   const token = await page.evaluate(`localStorage.getItem('marrowTokenLS')`);
   const auth = { Authorization: `Token ${token}` };
+  await shot("1-gate-after-signup-desktop");
 
-  // Home before verifying: Liked Songs + "Make a playlist"
-  await page.evaluate(`document.querySelector('.App__logo, .App__home-link, [aria-label="Home"]')?.click()`);
-  await page.goto(APP);
-  const tiles0 = await waitFor(`(() => { const t = [...document.querySelectorAll('.App__quick-link')].map(e => e.innerText.trim()); return t.length ? t : null; })()`);
-  check("quick links before verify: Liked Songs + Make a playlist", JSON.stringify(tiles0) === JSON.stringify(["Liked Songs", "Make a playlist"]), JSON.stringify(tiles0));
-  await shot("1-home-unverified-desktop");
+  // 2. Resend right after signup: rate-limited (the signup email used this minute's slot); the gate counts down
+  const r1 = await fetch(`${API}/auth/verify/resend`, { method: "POST", headers: auth });
+  check("Send again right away → one per minute (server)", r1.status === 429);
+  const cd = await page.evaluate(`document.querySelector('#authGate .otp-resend')?.innerText`);
+  check("gate: resend countdown", /Resend code in \d+s/.test(cd || ""), cd);
 
-  // 2. Resend right after signup: rate-limited (the signup email used this minute's slot)
-  await openEdit();
-  await waitFor(`document.querySelector('#resendVerify')`);
-  await page.evaluate(`document.querySelector('#resendVerify').click()`);
-  const limited = await waitFor(`document.querySelector('#accountEmail .ytm-bad-text')?.innerText`, 8000);
-  check("Send again right away → one per minute", !!limited && /per minute/i.test(limited), limited);
-  await showAccount();
-  await shot("2-settings-unverified-desktop");
-
-  // 3. Open the verification link
-  const vtoken = tokenFor(user);
-  await page.goto(`${APP}?verify=${encodeURIComponent(vtoken)}`);
+  // 3. Open the verification link → verified → "Set your password" (the account has none) → the app
+  await page.goto(`${APP}?verify=${encodeURIComponent(tokenFor(user))}`);
   const toast = await toastText();
   check("verify link → toast", !!toast && /verified/i.test(toast), toast?.replace(/\s+/g, " "));
   check("?verify= removed from the URL", !(await page.evaluate(`location.search.includes('verify')`)));
+  const step2 = await waitFor(gateStep, 8000);
+  check("verified without a password → Set your password", step2 === "password", step2);
+  await typeInto("#gatePassword", "bones-and-beats-42");
+  await page.evaluate(`document.querySelector('#gatePasswordSave').click()`);
+  check("password set → into the app", !!(await waitFor(`!document.querySelector('section.auth')`, 8000)));
   await sleep(2500);
   const side = await page.evaluate(`[...document.querySelectorAll('.App__library-name')].map(e => e.textContent.trim())`);
   check("sidebar: no starter playlists", !STARTERS.some((t) => side.some((x) => x.includes(t))), JSON.stringify(side));
-  const quick = await page.evaluate(`[...document.querySelectorAll('.App__quick-link')].map(e => e.innerText.trim())`);
+  const quick = await waitFor(`(() => { const t = [...document.querySelectorAll('.App__quick-link')].map(e => e.innerText.trim()); return t.length ? t : null; })()`);
   check("quick links: Liked Songs + Make a playlist", JSON.stringify(quick) === JSON.stringify(["Liked Songs", "Make a playlist"]), JSON.stringify(quick));
   await shot("3-home-verified-desktop");
   const lists = (await (await fetch(`${API}/library/playlists`, { headers: auth })).json()).playlists;
   check("server: no playlists after verifying", lists.length === 0, lists.map((p) => p.title).join(" "));
 
-  // 6. Settings: Verified; mobile screenshots
+  // 4. Profile: Verified
   await page.evaluate(`document.querySelector('.App__user').click()`);
   const verified = await waitFor(`document.querySelector('#profileEmail [data-verified="true"]') && (${EMAIL_TEXT})`, 8000);
-  check("settings: Verified", !!verified, verified?.replace(/\s+/g, " "));
-  await sleep(3800); // let the "saved to playlist" toast go
-  await showAccount();
-  await shot("5-settings-verified-desktop");
+  check("profile: Verified", !!verified, verified?.replace(/\s+/g, " "));
+  await sleep(3800);
+  await shot("5-profile-verified-desktop");
 
-  // 7. Wait out the 1/minute limit; "Send again" on a verified account isn't offered; change email → unverified + sent
+  // 5. Wait out the 1/minute limit; change email on Edit profile → unverified → the gate shows for the new address
   console.log("…waiting 61 s for the rate limit");
   await sleep(61000);
   await openEdit();
@@ -127,31 +123,29 @@ try {
   await waitFor(`document.querySelector('#accountEmail input[name=newEmail]')`);
   await typeInto("#accountEmail input[name=newEmail]", `new_${email}`);
   await page.evaluate(`document.querySelector('#accountEmail button[type=submit]').click()`);
-  const changed = await waitFor(`(() => { const t = ${EMAIL_TEXT}; return t && t.includes('new_${email}') && t.includes('Not verified') && t; })()`, 8000);
-  check("change email → not verified again", !!changed, changed?.replace(/\s+/g, " "));
-  const sentToast = await toastText();
-  check("change email → verification sent toast", !!sentToast && sentToast.includes(`new_${email}`), sentToast?.replace(/\s+/g, " "));
+  const step3 = await waitFor(`(${gateStep}) === 'code' && document.querySelector('#authGate')?.innerText`, 8000);
+  check("change email → the code gate for the new address, spam hint", !!step3 && step3.includes("ne•") && !!(await page.evaluate(`!!document.querySelector('#otpSpamHint')`)), step3?.split("\n").slice(0, 3).join(" "));
   const me = (await (await fetch(`${API}/auth/me`, { headers: auth })).json()).user;
-  check("server: emailVerified false after change", me.email === `new_${email}` && me.emailVerified === false);
+  check("server: emailVerified false after change", me.email === `new_${email}` && me.emailVerified === false && me.needsVerification === true);
+  await shot("6-gate-after-change-desktop");
 
-  // 8. Send again: limited now, works after a minute
-  await page.evaluate(`document.querySelector('#resendVerify').click()`);
-  const lim2 = await waitFor(`document.querySelector('#accountEmail .ytm-bad-text')?.innerText`, 8000);
-  check("Send again right after the change → rate-limited", !!lim2 && /per minute/i.test(lim2), lim2);
+  // 6. Send again: limited now, works after a minute (from the gate)
+  const r2 = await fetch(`${API}/auth/verify/resend`, { method: "POST", headers: auth });
+  check("Send again right after the change → rate-limited", r2.status === 429);
   console.log("…waiting 61 s for the rate limit");
   await sleep(61000);
-  await page.evaluate(`document.querySelector('#resendVerify').click()`);
-  const sent = await toastText();
-  const noErr = await page.evaluate(`!document.querySelector('#accountEmail .ytm-bad-text')`);
-  check("Send again after a minute → sent", !!sent && sent.includes(`new_${email}`) && noErr, sent?.replace(/\s+/g, " "));
+  await page.evaluate(`document.querySelector('#authGate .otp-link')?.click()`);
+  const sent = await waitFor(`document.querySelector('#authGate .otp-msg')?.innerText`, 8000);
+  check("gate: Resend code after a minute → sent", !!sent && /fresh code/i.test(sent), sent);
 
-  // 9. Verify the new email: no second set of starters
+  // 7. Verify the new email by link: the gate opens (password kept), still no playlists
   await page.goto(`${APP}?verify=${encodeURIComponent(tokenFor(user))}`);
   const t2 = await toastText();
+  const open2 = await waitFor(`!document.querySelector('section.auth')`, 8000);
   const lists2 = (await (await fetch(`${API}/library/playlists`, { headers: auth })).json()).playlists;
-  check("verifying again → still no playlists", !!t2 && /verified/i.test(t2) && lists2.length === 0, `${lists2.length} playlists, toast: ${t2?.replace(/\s+/g, " ")}`);
+  check("verifying again → into the app, still no playlists", !!open2 && !!t2 && lists2.length === 0, `${lists2.length} playlists, toast: ${t2?.replace(/\s+/g, " ")}`);
 
-  // 10. A broken link → themed failure toast
+  // 8. A broken link → themed failure toast
   await page.goto(`${APP}?verify=nope`);
   const bad = await toastText();
   check("bad link → failure toast", !!bad && /crumbled|grave stayed shut/i.test(bad), bad?.replace(/\s+/g, " "));

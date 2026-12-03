@@ -318,7 +318,7 @@ export class YtmViewComponent {
     this.authBusy.set(true);
     this.authError.set(null);
     try {
-      if (this.authTab() === 'signup') await this.account$.signup(this.authName(), this.authPass(), this.authEmail());
+      if (this.authTab() === 'signup') await this.account$.signup(this.authName(), this.authEmail()); // the gate takes over (code, then password)
       else await this.account$.login(this.authName(), this.authPass());
       this.authPass.set('');
       this.actions.refreshPlaylists();

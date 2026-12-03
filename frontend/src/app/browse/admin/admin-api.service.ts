@@ -57,6 +57,9 @@ export class AdminApiService {
   /** What is behind one number (services/admin_metrics.py): totals, a chart, full tables. `filter` = "name.value". */
   metric = (key: string, period: Period, filter = '') =>
     this.api.get<MetricPage>(`admin/metric/${key}`, filter ? { tz: tz(), period, filter } : { tz: tz(), period });
+  /** The Verified toggle (admin-verify.component.ts): -> the listener's new state + the overview's verified count. */
+  setVerified = (id: number | string, verified: boolean) =>
+    this.api.send<import('./admin-verify.component').VerifyResult>('POST', `admin/users/${id}/verify`, { verified });
   reports = (p: { status?: string; kind?: string; user?: number | string; q?: string; page?: number }) =>
     this.api.get<Page<any>>('admin/reports', p);
   report = (id: number | string) => this.api.get<any>(`admin/reports/${id}`);

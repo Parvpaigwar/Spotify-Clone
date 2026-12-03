@@ -57,6 +57,11 @@ const normalName = `e2e_admin_${Date.now().toString(36)}`;
 const normal = await api("auth/signup", { username: normalName, password: "bones-and-vinyl-42" });
 check("normal user signed up", normal.status === 201 || normal.status === 200, `status ${normal.status}`);
 const N = normal.data?.token;
+// every account must be verified to get past the gate (2026-12-03): the admin's Verified toggle, server side
+const nv = await api(`admin/users/${normal.data?.user?.id}/verify`, { verified: true }, A);
+check("server: admin verifies the normal user (own password kept)", nv.status === 200 && nv.data.verified && !nv.data.passwordSet, nv.data?.message);
+const nf = await api(`admin/users/${normal.data?.user?.id}/verify`, { verified: false }, N);
+check("server: admin/users/<id>/verify is 403 for a normal user", nf.status === 403, `status ${nf.status}`);
 // one listen for the normal user, sent twice with the same clientId (checkpoint + final): one row
 const track = { videoId: "e2eAdmSong1", title: "Skeleton Waltz", artists: [{ name: "Bone Band" }], durationS: 120 };
 const started = new Date(Date.now() - 5 * 60000).toISOString();
