@@ -148,8 +148,8 @@ public class MarrowIconPlugin extends Plugin {
     public void pinShortcut(PluginCall call) {
         final String url = call.getString("url");
         final String data = call.getString("data");
-        String l = call.getString("label", "Marrow");
-        final String label = l == null || l.trim().isEmpty() ? "Marrow" : l.trim();
+        String l = call.getString("label", "Marrow Music");
+        final String label = l == null || l.trim().isEmpty() ? "Marrow Music" : l.trim();
         new Thread(() -> {
             final Bitmap icon;
             try {

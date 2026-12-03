@@ -21,6 +21,9 @@ measure things (PERF lines → `ResearchTrace`, research panel, CSV export), kee
 and document findings (what YouTube blocks, from where, and why) in this file and `backend/README.md`.
 User decisions (2026-11-28): no "YouTube" wording anywhere in the UI (labels say "Full song", "Video", etc.;
 code comments/identifiers may name it). The website keeps the old official-API pipeline; the app uses SimpMusic's.
+Name decision (2026-12-03): the product is **"Marrow Music"** in brand places only (launcher name: strings.xml / capacitor
+`appName` / icon shortcut label; tab title + meta; top-bar logo text; notification / lock-screen app line); normal
+sentences, toasts, share texts and popups keep the short "Marrow". Identifiers, package id, URLs, storage keys unchanged.
 
 ## Architecture and flow (two modes, `frontend/src/app/core/mode.ts`)
 One Angular + Ionic codebase (`frontend/`) runs as the website and as the Capacitor app. `MODE` is decided once at

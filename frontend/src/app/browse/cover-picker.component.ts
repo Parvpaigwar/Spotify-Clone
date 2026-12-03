@@ -20,7 +20,7 @@ import { NavStackService } from '../core/nav-stack.service';
         @if (mode() === 'icon') {
           <span class="cp-icon-stage" aria-hidden="false">
             <span class="cp-icon-mask">@if (choice()) {<img [src]="choice()" alt="Your app icon picture" />} @else {<i class="fa-regular fa-image" aria-hidden="true"></i>}</span>
-            <span class="cp-icon-name">Marrow</span>
+            <span class="cp-icon-name">Marrow Music</span>
           </span>
         } @else {
           <span class="cover-picker-preview cover--art" [class]="coverClassFor(choice())"><img [src]="choice()" [alt]="mode() === 'avatar' ? 'Chosen profile picture' : 'Chosen cover'" /></span>
