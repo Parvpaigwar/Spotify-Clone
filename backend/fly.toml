@@ -16,6 +16,9 @@ primary_region = "sin"   # Singapore: closest to India (Mumbai "bom" no longer o
   SQLITE_PATH = "/data/db.sqlite3"
   FRONTEND_URL = "https://marrow.fly.dev/listen"   # the app: verification links = <FRONTEND_URL>/?verify=… ("/" is the landing page)
   EMAIL_ASSET_BASE = "https://marrow.fly.dev"       # email images stay at https://marrow.fly.dev/email/…
+  # "Continue with Google": the Web OAuth client id (public; Google Cloud project "Marrow music"). The Android app's
+  # Credential Manager asks for a token for this same id, so it is the only audience the server needs.
+  GOOGLE_CLIENT_IDS = "523436133937-fb800ioqlmhj659dhp6434fcaorllful.apps.googleusercontent.com"
   ALLOWED_HOSTS = "marrow-bones-api.fly.dev"
   CSRF_TRUSTED_ORIGINS = "https://marrow-bones-api.fly.dev"
   # CORS_ALLOWED_ORIGINS: defaults in settings.py (Netlify + local dev); the Capacitor origins are always allowed.
