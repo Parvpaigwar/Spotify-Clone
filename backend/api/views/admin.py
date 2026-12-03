@@ -126,3 +126,19 @@ def report_detail(request, pk: int):
             return error("BAD_REQUEST", "Send a JSON object {status?, reply?}", 400)
         return JsonResponse(report_service.admin_update(request.marrow_user, pk, body))
     return error("METHOD_NOT_ALLOWED", request.method, 405)
+
+
+@csrf_exempt
+@handle_errors
+@staff_only
+def user_verify(request, pk: int):
+    """POST {verified: true|false}: the admin's Verified toggle (admin_service.set_verified; 403 for non-admins)."""
+    if request.method != "POST":
+        return error("METHOD_NOT_ALLOWED", request.method, 405)
+    try:
+        body = json.loads(request.body or b"{}")
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("verified"), bool):
+        return error("BAD_REQUEST", "Send {verified: true|false}", 400)
+    return JsonResponse(admin_service.set_verified(pk, body["verified"]))

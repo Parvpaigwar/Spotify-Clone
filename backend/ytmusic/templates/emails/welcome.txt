@@ -5,4 +5,4 @@ of your own and dig through the crypt: it all follows you to every device.
 
 Open Marrow: {{ site }}
 
--- Marrow, music you feel in your bones
+-- Marrow Music, music you feel in your bones

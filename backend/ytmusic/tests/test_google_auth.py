@@ -57,7 +57,7 @@ class GoogleSignInTests(TestCase):
         me = get(self.client, f"{API}/auth/me", body["token"])
         self.assertEqual(me.json()["user"]["id"], u["id"])
         # no verification code email, only the welcome
-        self.assertFalse([m for m in mail.outbox if m.subject.startswith("Your Marrow code")])
+        self.assertFalse([m for m in mail.outbox if m.subject.startswith("Your Marrow Music code")])
 
     def test_second_sign_in_same_account(self):
         first = self.google().json()

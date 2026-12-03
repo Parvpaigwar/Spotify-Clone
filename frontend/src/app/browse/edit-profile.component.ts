@@ -70,7 +70,7 @@ import { ViewService } from './view.service';
           @if (!u.emailVerified && codeOpen()) {
             <div class="ytm-otp" id="settingsOtp">
               <p class="ytm-sub">Type the 6-digit code from the email we sent to <b>{{ u.email }}</b> (codes live 10 minutes).</p>
-              <div app-otp-code variant="inline" [showResend]="false" [autofocus]="!account.locked()" (verified)="codeVerified($event)"></div>
+              <div app-otp-code variant="inline" [showResend]="false" [spamHint]="!!account.codeSentTo()" [autofocus]="!account.locked()" (verified)="codeVerified($event)"></div>
             </div>
           }
           @if (!u.emailVerified) {<p class="ep-sub">Check your inbox (and spam): a verified email gets you back in if you forget your password.</p>}
@@ -157,7 +157,7 @@ export class EditProfileComponent {
   protected readonly emailBusy = signal(false);
   protected readonly emailError = signal<string | null>(null);
   private readonly codeToggle = signal(false);
-  protected readonly codeOpen = computed(() => this.codeToggle() || !!this.account.otpPending());
+  protected readonly codeOpen = computed(() => this.codeToggle());
 
   // password
   protected readonly pwOpen = signal(false);
@@ -203,14 +203,12 @@ export class EditProfileComponent {
   protected toggleCode(): void {
     const open = !this.codeOpen();
     this.codeToggle.set(open);
-    if (!open) this.account.finishOtp();
   }
 
   protected codeVerified(_: OtpVerified): void {
     this.actions.refreshPlaylists();
     this.toast.showToast('emailVerified');
     this.codeToggle.set(false);
-    this.account.finishOtp();
   }
 
   protected startEmailEdit(current: string): void {

@@ -607,3 +607,49 @@ button.adm-heat-cell:not(:disabled):hover, button.adm-heat-cell:focus-visible { 
   .adm-tr:not(.adm-th) .adm-td:not(.adm-td--main)::before { content: none; }
   .adm-tr:not(.adm-th) .adm-td--main { flex: none; }
 }
+
+/* ---------- the Verified toggle (browse/admin/admin-verify.component.ts, 2026-12-03) ---------- */
+.adm-verify {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  min-width: 58px;
+  padding: 4px 2px;
+}
+.adm-verify-label { font-size: 10.5px; color: var(--text-sub); white-space: nowrap; }
+.adm-verify.is-on .adm-verify-label { color: #3ee0d0; }
+.adm-verify-msg { font-size: 11px; line-height: 1.3; color: #9ff0bd; text-align: center; max-width: 120px; }
+.adm-verify-msg.is-bad { color: #ffb3c1; }
+.adm-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .16);
+  cursor: pointer;
+  transition: background .18s ease;
+}
+.adm-switch i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  transition: transform .18s ease;
+}
+.adm-verify.is-on .adm-switch { background: #18a999; }
+.adm-verify.is-on .adm-switch i { transform: translateX(18px); }
+.adm-switch:disabled { opacity: .6; cursor: progress; }
+.adm-switch:focus-visible { outline: 2px solid var(--ytm-accent); outline-offset: 2px; }
+/* on a listener's page: one line under the email */
+.adm-verify--page { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin-top: 8px; padding: 0; }
+.adm-verify--page .adm-verify-label { font-size: 13px; }
+.adm-verify--page .adm-verify-msg { font-size: 13px; max-width: none; text-align: left; flex-basis: 100%; }

@@ -3,6 +3,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ViewService } from '../view.service';
 import { AdminApiService, ago, errorText } from './admin-api.service';
 import { AdminStateService } from './admin-state.service';
+import { AdminVerifyComponent } from './admin-verify.component';
 
 const FILTERS = [
   { id: '', label: 'Everyone' }, { id: 'active7d', label: 'Active this week' }, { id: 'new7d', label: 'New this week' },
@@ -18,7 +19,7 @@ const SORTS = [
 @Component({
   selector: '[app-adm-listeners]',
   host: { class: 'adm-section adm-listeners' },
-  imports: [DatePipe, DecimalPipe],
+  imports: [DatePipe, DecimalPipe, AdminVerifyComponent],
   template: `
     <div class="adm-toolbar">
       <label class="adm-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
@@ -52,6 +53,8 @@ const SORTS = [
               </span>
               <span class="adm-num">{{ u.minutes | number }}<small> min</small><br /><small>{{ u.plays | number }} plays</small></span>
             </button>
+            <!-- the Verified toggle (admin-verify.component.ts): updates this row + the KPI in place -->
+            <span app-adm-verify [userId]="u.id" [verified]="u.verified" [label]="u.username"></span>
           </li>
         } @empty {<li><span class="adm-main"><small>Nobody matches.</small></span></li>}
       </ul>

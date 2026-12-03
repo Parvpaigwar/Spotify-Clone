@@ -48,11 +48,15 @@ export interface OtpVerified {
       }
     </form>
 
+    @if ((spamHint() || resent()) && !done()) {
+      <p class="otp-spam" id="otpSpamHint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Can't find it? Please check your Spam folder for the Marrow Music code.</p>
+    }
+
     @if (showResend() && !done()) {
       <p class="otp-resend">
-        Didn't get it?
+        {{ justSent() || resent() ? "Didn't get it?" : 'Need a code?' }}
         @if (countdown() > 0) {<span class="otp-wait">Resend code in <b>{{ countdown() }}s</b></span>}
-        @else {<button type="button" class="otp-link" [disabled]="sending()" (click)="resend()">Resend code</button>}
+        @else {<button type="button" class="otp-link" [disabled]="sending()" (click)="resend()">{{ justSent() || resent() ? 'Resend code' : 'Send a code' }}</button>}
       </p>
     }
   `,
@@ -67,6 +71,8 @@ export class OtpCodeComponent {
   readonly justSent = input(false);
   readonly showResend = input(true);
   readonly autofocus = input(true);
+  /** A code was just sent (signup / change email): show the spam hint under the boxes (also after "Resend code"). */
+  readonly spamHint = input(false);
   readonly verified = output<OtpVerified>();
 
   protected readonly digits = signal<string[]>(Array(LENGTH).fill(''));
@@ -79,6 +85,7 @@ export class OtpCodeComponent {
   protected readonly done = signal(false);
   protected readonly shaking = signal(false);
   protected readonly countdown = signal(0);
+  protected readonly resent = signal(false);
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
@@ -95,7 +102,7 @@ export class OtpCodeComponent {
 
   /** Clear the boxes and focus the first one (also after "Change email"). */
   reset(info: string | null = null, justSent = false): void {
-    this.digits.set(Array(LENGTH).fill(''));
+    this.clearBoxes();
     this.error.set(null);
     this.info.set(info);
     this.dead.set(false);
@@ -171,6 +178,15 @@ export class OtpCodeComponent {
     const next = [...this.digits()];
     next[index] = value;
     this.digits.set(next);
+    // write the box too: typing sets el.value directly, so the [value] binding may still hold its old '' and skip
+    // the DOM write when the digit goes back to '' (Backspace left the digits on screen; found 2026-12-03)
+    const el = this.boxes()[index]?.nativeElement;
+    if (el && el.value !== value) el.value = value;
+  }
+
+  private clearBoxes(): void {
+    this.digits.set(Array(LENGTH).fill(''));
+    this.boxes().forEach((b) => (b.nativeElement.value = ''));
   }
 
   private afterChange(): void {
@@ -212,7 +228,7 @@ export class OtpCodeComponent {
       }
       this.error.set(this.message(err));
       if (['TOO_MANY_ATTEMPTS', 'CODE_EXPIRED', 'NO_CODE', 'NO_EMAIL'].includes(err?.code)) this.dead.set(true);
-      this.digits.set(Array(LENGTH).fill(''));
+      this.clearBoxes();
       this.shake();
     } finally {
       this.busy.set(false);
@@ -248,7 +264,8 @@ export class OtpCodeComponent {
     this.sending.set(true);
     try {
       await this.account.resendVerification();
-      this.reset('A fresh code is on its way. Check your inbox (and spam).', true);
+      this.resent.set(true);
+      this.reset('A fresh code is on its way. Check your inbox.', true);
     } catch (e) {
       const err = e as ApiError;
       if (err?.code === 'ALREADY_VERIFIED') {

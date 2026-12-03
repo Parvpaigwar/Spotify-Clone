@@ -108,6 +108,7 @@ urlpatterns += [
     path("admin/badge", admin.badge),
     path("admin/users", admin.users),
     path("admin/users/<int:pk>", admin.user_detail),
+    path("admin/users/<int:pk>/verify", admin.user_verify),  # before <section>: the Verified toggle (POST)
     path("admin/users/<int:pk>/<str:section>", admin.user_section),
     path("admin/activity", admin.activity),
     path("admin/songs", admin.songs),

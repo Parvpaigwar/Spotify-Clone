@@ -135,6 +135,11 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
             ["The crypt knows your name", "Email verified."],
         ],
     },
+    // the gate closed (code / admin verified, password set): 2026-12-03
+    welcome: {
+        art: [theme("pinkskull"), theme("boombox"), theme("walkman")],
+        lines: [["Welcome to Marrow", "You're in. Dig up something good."], ["Welcome to Marrow", "Your bones are ready to rattle."]],
+    },
     emailVerifiedAgain: {
         art: [pin("sunglasses-headphones"), theme("skeleton")],
         lines: [

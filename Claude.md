@@ -132,6 +132,42 @@ Sign up (split skeleton art + form card; stacked on phones). `AccountService.loc
 production builds = website + app; in local dev only when the server refuses guests) and no token. PlaySongService
 refuses autoplay while locked; logging out stops playback and shows the screen again.
 
+**Signup = username + email, the code is MANDATORY (2026-12-03, developer request):**
+- Sign up asks only for a username + an email (Log in screen and the Profile page's form). `POST auth/signup
+  {username, email}` creates the account with an UNUSABLE password and emails the 6-digit code; `password` is still
+  accepted (v1.1.0 apps in the field send one until their OTA bundle arrives; then email stays optional). Same username
+  + same email of an account that is still unverified, has no password and no Google account = a half-finished signup:
+  200 `resumed: true`, logged back in, code sent again (1/minute limit: `codeSent: false`, the earlier code still works).
+  Every other clash stays `USERNAME_TAKEN` / `EMAIL_TAKEN`; a signup WITH a password never resumes.
+- The gate = `shell/auth-screen.component.ts`, driven by `AccountService.gate` ('email' | 'code' | 'password' | null)
+  from the user JSON (`needsVerification` = no `email_verified_at` and no Google account; older servers: `!emailVerified
+  && !google`). It is part of `AccountService.locked`, so the app is not rendered and nothing plays behind it; it shows
+  on the website AND in the app, also in local dev with guests allowed. Steps: 'email' (an older account without an
+  email: add one → `POST auth/email`) → 'code' (6 boxes, Resend with a 60 s countdown — "Send a code" when none was just
+  sent —, Change email, **Log out = the only way out, no Skip**; right after a code went out (signup / resend / change
+  email, `AccountService.codeSentTo`) the hint "Can't find it? Please check your Spam folder for the Marrow Music code.")
+  → 'password' ("Set your password": verified, no usable password, not a Google account; ≥ 6 characters, eye, optional
+  confirm; `POST auth/password` without `current`, which the server refuses with 403 `NOT_VERIFIED` before the code)
+  → the app with the toast "Welcome to Marrow" (app.ts: the gate closed while still logged in). Existing unverified
+  users get the same gate after login / at startup; Google accounts count as verified. While 'email' / 'code' shows,
+  `auth/me` is re-read every 15 s and on visibilitychange / focus (`AccountService.recheck`; a 401 logs out), so an
+  admin's Verified toggle lets the listener in without a reload. Changing the email on Edit profile unverifies the
+  account = the gate again.
+- Emails: subject "Your Marrow Music code: 123 456", sender name always "Marrow Music" (`services/emails.sender()`
+  replaces the display name of `DEFAULT_FROM_EMAIL`, so the Fly secret's address is kept and its name doesn't matter).
+- Old app copies (v1.1.0 web bundle) against this backend: signup still works (they send a password); they still show
+  "Skip for now" and can enter unverified (the gate is in the new web code only; the server does not block unverified
+  accounts' API calls). Once the OTA bundle arrives they get the gate. The new bundle against the OLD backend: signup
+  without a password fails ("username and password are required") until the backend deploy.
+- Many older e2e scripts sign up throwaway accounts WITHOUT an email via the API and open the app with that token:
+  those accounts are now gated ("Add your email"). Verify them first (`POST admin/users/<id>/verify` with an admin
+  token, as `admin.mjs` does now, or `email_verified_at` through `manage.py shell`).
+- Tests: backend `ytmusic/tests/test_signup_otp.py` (15); e2e `frontend/test/signup-otp.mjs` (desktop 1440 + phone 390,
+  throwaway `e2e_so_*`, ADMIN_USER / ADMIN_PASS of a VERIFIED staff account, admin in a second Chrome so the two
+  logins don't share localStorage; screenshots `test/out/signup-otp/`), plus the updated `otp.mjs`, `verify-email.mjs`,
+  `admin.mjs`. Fixed on the way: Backspace in the code boxes cleared the digit in the signal but left it on screen
+  (`otp-code.component.ts` writes the box itself now).
+
 **Continue with Google (2026-12-02, because verification emails land in spam):** a "Continue with Google" button on
 the Log in / Sign up screen (under the form, "or" line) and on the Profile page's sign-up form
 (`ui/google-button.component.ts`, `core/google-signin.ts`, `src/google-signin.css`). Website = Google Identity
@@ -175,7 +211,12 @@ DAU/WAU/MAU, REAL minutes, plays, listeners who played, min per session, verifie
 reports) → each opens `metric:` = who is behind the number (e.g. minutes per listener); 4 charts (new listeners,
 plays, minutes, listeners per day), weekday × hour heatmap, top songs / artists / searches / genres, website vs app,
 platforms, devices (login user agents), "How is this counted?" (`#admHow`, texts from the server's `HOW`).
-Listeners: search, filters, sort, pages → a listener's page (profile with full email, totals, last played, minutes
+Listeners: search, filters, sort, pages, a **Verified toggle per row and on the listener's page** (2026-12-03,
+`browse/admin/admin-verify.component.ts`, `POST admin/users/<id>/verify {verified}`: verifying sets `email_verified_at`;
+an account WITHOUT a usable password (and not Google) gets the password `123456` (developer's decision) and the admin
+sees "Verified. Password set to 123456."; an own password is never overwritten ("Verified."); un-verifying only
+clears the flag; the row / page and the overview KPI "verified emails" (`AdminStateService.applyVerified`, the
+server's `verifiedTotal`) update in place) → a listener's page (profile with full email, totals, last played, minutes
 chart, hours, top songs / artists, taste, devices, full history with real seconds (Load more), searches, likes,
 playlists with songs, opened-from-search, saved, follows, Blends, their reports, their activity). Activity: live feed
 (15 s while on screen) with kind chips, Load more. Songs: per period → a song's page (who played it, latest plays,
@@ -350,9 +391,9 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
   **6-digit code** (2026-11-29, user request; HMAC-only in `ytmusic.EmailCode`, 10 min, 5 wrong tries then dead;
   `POST auth/verify-code`) plus the old link `FRONTEND_URL/?verify=<token>` as a fallback (TimestampSigner, 3 days;
   resend 1/min). Frontend: `shell/otp-code.component.ts` (6 boxes, paste / one-time-code autofill, resend 60 s
-  countdown) on the Log in screen right after signup ("Check your inbox", `AccountService.otpPending` keeps the gate
-  up; Change email / Skip for now) and on Settings ("Enter code", also shown right after a Settings signup in dev).
-  Test: `frontend/test/otp.mjs` (plants a known code's hash through `manage.py shell`; forces the gate via CDP).
+  countdown) in the full-screen gate (see "Signup = username + email, the code is MANDATORY" below; the old "Skip for
+  now" and `AccountService.otpPending` are gone) and on Edit profile ("Enter code").
+  Test: `frontend/test/otp.mjs` (plants a known code's hash through `manage.py shell`; forces the Log in screen via CDP).
   **Starter playlists REMOVED 2026-12-02 (user decision):** verifying (code, link, Google) used to create 3 bone
   playlists once (Graveyard Shift / Bone Lounge / Skeleton Party, `LocalPlaylist.starter_key`); now it creates
   nothing (`services/starter_playlists.py`, `common/default_playlists.json`, `emails/_starters.html` deleted; the
