@@ -91,6 +91,27 @@ Netlify (https://parvspotify.netlify.app), untouched. The YouTube Data API key m
 songs/day (search = 100 units); when exhausted (429) web mode plays 30 s previews until midnight Pacific. Don't run
 web-mode tests against the real key; ask Google for more quota for real use.
 
+**LANDING PAGE RULE (user decision 2026-12-02, MANDATORY for every session):** whenever a new feature / USP / visible
+UI change ships, the landing page (`frontend/landing/`) MUST be updated in the same batch: a fresh screenshot (and a
+short screen recording when it moves) of the real, CURRENT app for that feature, phone AND desktop where both exist,
+placed in its own properly aligned section with a plain-English heading + 1–2 lines. Old screenshots showing changed
+or removed UI must be re-shot or deleted (e.g. the removed Bone Beats game). Style: clean, professional, easy to
+understand, Marrow's dark-purple look with little bone slang; fully mobile friendly (check 360–430 px and 1440 px,
+no horizontal scroll). Capture from a throwaway account in App mode (never play in Web mode: API quota), 1440×900 @
+DSF 1.25 for desktop (→ 1800×1125 webp), 393×852 @ DSF 2 for phones, `cwebp -q 82`; videos muted, looping, lazy,
+WebM + MP4 + poster. Never show research / YouTube wording, dev-only UI (Web | App switch, health box) or real users' data.
+Owner of `frontend/landing/*` coordinates with the other sessions before touching it.
+**v3 (live 2026-12-03):** every picture re-shot from the v1.1.0 app (demo accounts `marrow_demo` / `bone_buddy` on a DB
+copy; capture scripts + that DB in `../marrow-landing-wip/`, step list in its NOTES.md). Sections: hero, facts strip,
+Lyrics (phone video), "A home that's only yours" (desktop video), Bubbles (phone video of the finger magnify), Jam
+(desktop + phone), Android app (swipe video + 6-screen phone rail), "There's a lot in here" tabs (song page,
+visualizer + Dig through time videos, search, playlists, Blend, Browse), 12 feature cards, Download (version / size
+from the GitHub release), FAQ. Files: `d-*` desktop stills, `p-*` phone stills, `v-*` videos (+ `-poster.jpg`). No
+starter playlists, Bone Beats or research wording anywhere. `respond /landing/*.md 404` in the Caddyfile hides the
+notes. Test: `LANDING=<url> node --experimental-websocket test/landing-apk.mjs`.
+v2 (2026-12-02): clean redesign (hero + facts strip + feature rows with screenshots + feature grid + Download with
+APK version / size / SHA-256 and 3 install steps + FAQ); the old v1 description below is history.
+
 **Landing page (2026-11-29):** https://marrow.fly.dev/ = `frontend/landing/` (static index.html + landing.css +
 landing.js, no framework; Unbounded + Inter; CSS/canvas 3D skull vinyl, parallax pins, bone dust; real screenshots in
 device frames; 2 demo videos recorded from the app with CDP screencast + ffmpeg; features grid; "Two ways to listen";

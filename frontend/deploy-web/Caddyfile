@@ -21,6 +21,9 @@
 	header /landing/assets/* Cache-Control "public, max-age=604800"
 	header /landing/landing.* Cache-Control "public, max-age=600"
 
+	# the landing page's notes (CREDITS.md, DESIGN.md) are for the repo, not for visitors
+	respond /landing/*.md 404
+
 	# the nice URL stays on our domain; the file itself lives on GitHub Releases
 	redir /download/marrow.apk https://github.com/Parvpaigwar/Spotify-Clone/releases/latest/download/marrow.apk 302
 

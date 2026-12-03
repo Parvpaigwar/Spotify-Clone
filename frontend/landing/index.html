@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Marrow · music you feel in your bones</title>
-  <meta name="description" content="Marrow is a music player with a purple skeleton soul: full songs, synced karaoke lyrics, endless radio and skull-covered playlists. Open the web player or sideload the Android app." />
-  <meta name="theme-color" content="#08050d" />
-  <meta property="og:title" content="Marrow · music you feel in your bones" />
-  <meta property="og:description" content="Music you feel in your bones: synced lyrics, endless radio, skull playlists. Web player + Android app." />
-  <meta property="og:image" content="/landing/assets/shot-home-desktop.webp" />
+  <title>Marrow · Free music player for web and Android</title>
+  <meta name="description" content="Marrow is a free music player for your browser and Android phone. Play full songs, sing along with synced lyrics, and keep your playlists on every device. No ads." />
+  <meta name="theme-color" content="#0a0710" />
+  <meta property="og:title" content="Marrow · Free music player for web and Android" />
+  <meta property="og:description" content="Full songs, synced lyrics and your playlists on every device. Free, no ads." />
+  <meta property="og:image" content="https://marrow.fly.dev/landing/assets/d-home.webp" />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/nocturne-32.png" />
   <link rel="icon" type="image/png" sizes="64x64" href="/icons/nocturne-64.png" />
   <link rel="apple-touch-icon" href="/icons/nocturne-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@600;700;800;900&display=swap" />
-  <link rel="preload" as="image" href="/landing/assets/skull.webp" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@700&display=swap" />
+  <link rel="preload" as="image" href="/landing/assets/d-home.webp" />
   <link rel="stylesheet" href="/landing/landing.css" />
   <script type="module" src="/landing/landing.js"></script>
 </head>
@@ -24,429 +24,360 @@
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="nav" id="nav">
-    <a class="nav__brand" href="/" aria-label="Marrow home">
-      <img src="/landing/assets/logo.webp" alt="" width="36" height="36" />
-      <span>Marrow</span>
-    </a>
-    <nav class="nav__links" aria-label="Sections">
-      <a href="#tour">Tour</a>
-      <a href="#features">Features</a>
-      <a href="#get">Get it</a>
-      <a href="#playlists">Playlists</a>
-    </nav>
-    <a class="btn btn--small btn--primary" href="/listen">Open the web player</a>
+    <div class="nav__in">
+      <a class="brand" href="/" aria-label="Marrow home">
+        <img src="/landing/assets/logo.webp" alt="" width="32" height="32" />
+        <span>Marrow</span>
+      </a>
+      <nav class="nav__links" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#tour">Tour</a>
+        <a href="#download">Download</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="btn btn--light btn--sm" href="/listen">Open web player</a>
+    </div>
   </header>
 
   <main id="main">
     <!-- ============ HERO ============ -->
     <section class="hero" aria-labelledby="hero-title">
-      <canvas class="hero__dust" aria-hidden="true"></canvas>
-      <div class="hero__glow" aria-hidden="true"></div>
-
-      <div class="hero__copy">
-        <h1 id="hero-title" class="hero__title">
-          <span class="line"><span>Music you</span></span>
-          <span class="line"><span>feel in your</span></span>
-          <span class="line"><span class="grad">bones.</span></span>
-        </h1>
-        <p class="hero__sub hero__sub--long">Marrow digs up full songs, karaoke lyrics and radio that never runs dry, all wrapped in a purple crypt of headphone-wearing skeletons.</p>
-        <p class="hero__sub hero__sub--short">Full songs · karaoke lyrics · endless radio.<br />All wrapped in a purple crypt.</p>
-        <div class="hero__ctas">
-          <a class="btn btn--primary btn--big" href="/listen">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
-            Open the web player
-          </a>
-          <a class="btn btn--ghost btn--big" href="#get" data-apk-hero>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18a.4.4 0 00-.7-.4l-1.86 3.22A11.4 11.4 0 0012 8.1c-1.74 0-3.4.37-4.88 1.02L5.26 5.9a.4.4 0 00-.7.4L6.4 9.48A10.8 10.8 0 001 18h22a10.8 10.8 0 00-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z" fill="currentColor"/></svg>
-            Get the Android app
-          </a>
-        </div>
-        <p class="hero__note">Free account · no ads · dark mode only, because skeletons only come out at night.</p>
-      </div>
-
-      <div class="hero__stage" aria-hidden="true">
-        <div class="stage" data-tilt-hero>
-          <canvas class="stage__eq"></canvas>
-          <div class="vinyl">
-            <div class="vinyl__shadow"></div>
-            <div class="vinyl__edge"></div>
-            <div class="vinyl__disc">
-              <div class="vinyl__grooves"></div>
-              <div class="vinyl__label">
-                <img src="/landing/assets/skull.webp" alt="" width="210" height="210" />
-                <span class="vinyl__label-text">MARROW · SIDE B · BONES · </span>
-              </div>
-              <div class="vinyl__hole"></div>
-            </div>
-            <div class="vinyl__sheen"></div>
+      <div class="hero__bg" aria-hidden="true"></div>
+      <div class="wrap hero__in">
+        <div class="hero__copy">
+          <p class="pill"><span class="pill__dot"></span>Free music player · Web &amp; Android</p>
+          <h1 id="hero-title">Play any song.<br /><span class="grad">Sing every word.</span></h1>
+          <p class="hero__sub">Marrow is a free music player for your browser and your Android phone. Full songs, lyrics that follow along, and your playlists on every device.</p>
+          <div class="ctas">
+            <a class="btn btn--primary btn--lg" href="/listen">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+              Open web player
+            </a>
+            <a class="btn btn--ghost btn--lg" href="#download">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Get the Android app
+            </a>
           </div>
-          <svg class="tonearm" viewBox="0 0 120 260">
-            <defs>
-              <linearGradient id="armG" x1="0" x2="1"><stop offset="0" stop-color="#d9cdea"/><stop offset="1" stop-color="#8a7aa6"/></linearGradient>
-            </defs>
-            <circle cx="88" cy="30" r="22" fill="#1d1230" stroke="#3b2a5c" stroke-width="3"/>
-            <circle cx="88" cy="30" r="9" fill="url(#armG)"/>
-            <path d="M88 30 L74 170 Q72 190 58 206" stroke="url(#armG)" stroke-width="7" fill="none" stroke-linecap="round"/>
-            <rect x="38" y="200" width="30" height="20" rx="4" transform="rotate(35 53 210)" fill="#b07cff"/>
-          </svg>
+          <ul class="checks" aria-label="Good to know">
+            <li>Free</li><li>No ads</li><li>No install for the web</li>
+          </ul>
         </div>
-        <img class="float f1" data-depth="0.9" src="/theme/pins/red-headphones.webp" alt="" width="180" height="180" />
-        <img class="float f2" data-depth="0.5" src="/theme/pins/vinyl-hands.webp" alt="" width="180" height="180" />
-        <img class="float f3" data-depth="1.2" src="/theme/pins/sunglasses-headphones.webp" alt="" width="180" height="180" />
-        <img class="float f4" data-depth="0.7" src="/theme/pins/dancing.webp" alt="" width="180" height="180" />
-        <img class="float f5" data-depth="1.0" src="/theme/pins/flower-headphones.webp" alt="" width="180" height="180" />
-      </div>
 
-      <a class="scroll-cue" href="#tour" aria-label="Scroll to the tour"><span></span></a>
+        <div class="hero__shot">
+          <figure class="browser">
+            <div class="browser__bar" aria-hidden="true"><i></i><i></i><i></i><span>marrow.fly.dev/listen</span></div>
+            <img src="/landing/assets/d-home.webp" width="1800" height="1125" alt="Marrow in a desktop browser: your library on the left, playlists and song picks in the middle, and the song that's playing on the right." />
+          </figure>
+          <figure class="phone hero__phone">
+            <img src="/landing/assets/p-now.webp" width="786" height="1704" alt="Marrow on an Android phone: the song that's playing, with its cover, controls and lyrics." />
+          </figure>
+        </div>
+      </div>
     </section>
 
-    <!-- ============ MARQUEE ============ -->
-    <div class="ticker" aria-hidden="true">
-      <div class="ticker__track">
-        <span>Synced karaoke lyrics</span><i>✦</i><span>Endless radio</span><i>✦</i><span>Skull covers</span><i>✦</i><span>Playlist import</span><i>✦</i><span>Screen-off playback</span><i>✦</i><span>Graveyard shift</span><i>✦</i><span>Your style</span><i>✦</i><span>Starter playlists</span><i>✦</i>
-        <span>Synced karaoke lyrics</span><i>✦</i><span>Endless radio</span><i>✦</i><span>Skull covers</span><i>✦</i><span>Playlist import</span><i>✦</i><span>Screen-off playback</span><i>✦</i><span>Graveyard shift</span><i>✦</i><span>Your style</span><i>✦</i><span>Starter playlists</span><i>✦</i>
+    <!-- ============ QUICK FACTS ============ -->
+    <section class="facts" aria-label="What Marrow does">
+      <div class="wrap facts__in">
+        <div class="fact"><b>Full songs</b><span>Not 30-second previews</span></div>
+        <div class="fact"><b>Live lyrics</b><span>Line by line, as it's sung</span></div>
+        <div class="fact"><b>One account</b><span>Same library on web and phone</span></div>
+        <div class="fact"><b>Endless radio</b><span>Up next never runs out</span></div>
       </div>
-    </div>
+    </section>
 
-    <!-- ============ SHOWCASE ============ -->
-    <section class="section showcase" id="tour" aria-labelledby="tour-title">
-      <header class="section__head reveal">
-        <p class="kicker">The tour</p>
-        <h2 id="tour-title">Step inside the crypt.</h2>
-        <p class="lede">Real screens from the real app. No mock-ups, no makeup: just bones.</p>
-      </header>
-
-      <div class="tabs reveal" role="tablist" aria-label="Screens">
-        <button role="tab" aria-selected="true" aria-controls="screen-panel" data-shot="home">Home</button>
-        <button role="tab" aria-selected="false" aria-controls="screen-panel" data-shot="beats">Bone Beats</button>
-        <button role="tab" aria-selected="false" aria-controls="screen-panel" data-shot="song">Song page</button>
-        <button role="tab" aria-selected="false" aria-controls="screen-panel" data-shot="time">Dig through time</button>
-        <button role="tab" aria-selected="false" aria-controls="screen-panel" data-shot="grave">Graveyard</button>
-        <button role="tab" aria-selected="false" aria-controls="screen-panel" data-shot="browse">Browse</button>
+    <!-- ============ USP 1: lyrics (phone video) ============ -->
+    <section class="section usp" id="features" aria-labelledby="usp1-title">
+      <div class="wrap usp__in">
+        <div class="usp__text reveal">
+          <p class="kicker">Lyrics</p>
+          <h2 id="usp1-title">Every word,<br />right on time.</h2>
+          <p class="lede">Lyrics light up line by line as the song plays, word by word when the song has it. Tap a line to jump there.</p>
+        </div>
+        <figure class="phone usp__phone reveal">
+          <video class="lazy-video" muted loop playsinline preload="none" width="590" height="1278" poster="/landing/assets/v-lyrics-phone-poster.jpg" aria-label="Screen recording: synced lyrics lighting up on a phone as the song plays.">
+            <source data-src="/landing/assets/v-lyrics-phone.webm" type="video/webm" />
+            <source data-src="/landing/assets/v-lyrics-phone.mp4" type="video/mp4" />
+          </video>
+        </figure>
       </div>
+    </section>
 
-      <div class="devices" data-scroll-tilt>
-        <div class="devices__inner" data-tilt>
-          <figure class="browser">
-            <div class="browser__bar" aria-hidden="true">
-              <i></i><i></i><i></i>
-              <span class="browser__url"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 00-5 5v3H6a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2v-8a2 2 0 00-2-2h-1V7a5 5 0 00-5-5zm-3 8V7a3 3 0 016 0v3z" fill="currentColor"/></svg>marrow.fly.dev/listen</span>
-            </div>
-            <div class="browser__screen" id="screen-panel" role="tabpanel" aria-live="polite">
-              <img class="shot is-on" data-shot="home" src="/landing/assets/shot-home-desktop.webp" width="1800" height="1125" loading="lazy" alt="Marrow on a desktop: Home with skull playlists, the Bone Lounge strip, the Bone Beats tile, and the Now playing visualizer pulsing in the side panel." />
-              <img class="shot" data-shot="beats" src="/landing/assets/shot-beats-desktop.webp" width="1800" height="1125" loading="lazy" alt="Bone Beats, the rhythm game: comets fly in on the song's beats toward a glowing ring, with score, combo and accuracy." />
-              <img class="shot" data-shot="song" src="/landing/assets/shot-song-desktop.webp" width="1800" height="1125" loading="lazy" alt="The song page: big title, album cover on a vinyl, mood pills and synced lyrics." />
-              <img class="shot" data-shot="time" src="/landing/assets/shot-time-desktop.webp" width="1800" height="1125" loading="lazy" alt="Dig through time: a record you spin from decade to decade, with that decade's songs orbiting it." />
-              <img class="shot" data-shot="grave" src="/landing/assets/shot-grave-desktop.webp" width="1800" height="1125" loading="lazy" alt="Back from the grave: songs you stopped playing, as headstones under the moon." />
-              <img class="shot" data-shot="browse" src="/landing/assets/shot-browse-desktop.webp" width="1800" height="1125" loading="lazy" alt="The Browse page: Dig by mood and genre, with tiles illustrated by old skeleton etchings." />
-            </div>
-            <figcaption class="sr-only">Marrow in a desktop browser</figcaption>
+    <!-- ============ USP 2: personal home (desktop video) ============ -->
+    <section class="section section--alt usp usp--wide" aria-labelledby="usp2-title">
+      <div class="wrap">
+        <header class="head reveal">
+          <p class="kicker">Made for you</p>
+          <h2 id="usp2-title">A home that's only yours.</h2>
+          <p class="lede">Songs you keep coming back to, more like the one you just played, and the ones you forgot. It learns from every play.</p>
+        </header>
+        <figure class="browser reveal">
+          <div class="browser__bar" aria-hidden="true"><i></i><i></i><i></i><span>marrow.fly.dev/listen</span></div>
+          <video class="lazy-video" muted loop playsinline preload="none" width="1280" height="800" poster="/landing/assets/v-home-desktop-poster.jpg" aria-label="Screen recording: scrolling through a personal Marrow home with picks, a record to travel through decades, and old favourites.">
+            <source data-src="/landing/assets/v-home-desktop.webm" type="video/webm" />
+            <source data-src="/landing/assets/v-home-desktop.mp4" type="video/mp4" />
+          </video>
+        </figure>
+        <ul class="pills reveal" aria-label="On your home">
+          <li>Listen again</li><li>Because you played…</li><li>Dig through time</li><li>Back from the grave</li><li>Your top songs</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ USP 2b: Bubbles (phone video) ============ -->
+    <section class="section usp" aria-labelledby="usp2b-title">
+      <div class="wrap usp__in usp__in--flip">
+        <div class="usp__text reveal">
+          <p class="kicker">Bubbles</p>
+          <h2 id="usp2b-title">Play with<br />your music.</h2>
+          <p class="lede">Switch Home to Bubbles and every row becomes a cloud of covers. Hold and slide your finger to magnify them, let go to play.</p>
+        </div>
+        <figure class="phone usp__phone reveal">
+          <video class="lazy-video" muted loop playsinline preload="none" width="590" height="1278" poster="/landing/assets/v-bubbles-phone-poster.jpg" aria-label="Screen recording: a finger sliding over a cloud of song bubbles on a phone, the bubbles growing under it like a dock.">
+            <source data-src="/landing/assets/v-bubbles-phone.webm" type="video/webm" />
+            <source data-src="/landing/assets/v-bubbles-phone.mp4" type="video/mp4" />
+          </video>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============ USP 3: Jam ============ -->
+    <section class="section section--alt usp" aria-labelledby="usp3-title">
+      <div class="wrap usp__in usp__in--flip">
+        <div class="usp__text reveal">
+          <p class="kicker">Jam</p>
+          <h2 id="usp3-title">Listen together,<br />in sync.</h2>
+          <p class="lede">Start a Jam, send the link, and everyone hears the same song at the same second. Anyone can add to the queue.</p>
+        </div>
+        <div class="duo reveal">
+          <figure class="browser duo__desk">
+            <div class="browser__bar" aria-hidden="true"><i></i><i></i><i></i></div>
+            <img src="/landing/assets/d-jam.webp" width="1800" height="1125" loading="lazy" alt="A Jam on the desktop: two listeners, the song playing for both, and the shared queue." />
           </figure>
-          <figure class="phone phone--left">
-            <div class="phone__screen"><img src="/landing/assets/shot-home-phone.webp" width="786" height="1704" loading="lazy" alt="Marrow on a phone: Speed dial with skull playlist tiles and song mixes." /></div>
-            <figcaption class="sr-only">Phone home screen</figcaption>
-          </figure>
-          <figure class="phone phone--right">
-            <div class="phone__screen"><img src="/landing/assets/shot-beats-phone.webp" width="786" height="1704" loading="lazy" alt="Bone Beats on a phone: comets flying in toward the ring on the beat." /></div>
-            <figcaption class="sr-only">Bone Beats on a phone</figcaption>
-          </figure>
+          <figure class="phone duo__phone"><img src="/landing/assets/p-jam.webp" width="786" height="1704" loading="lazy" alt="The same Jam on a phone." /></figure>
         </div>
       </div>
+    </section>
 
-      <!-- phones: a swipeable set of phone screens instead of the laptop frame -->
-      <div class="pcar" aria-roledescription="carousel" aria-label="Marrow on a phone">
-        <ul class="pcar__track snap-track" data-carousel>
-          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-home-phone.webp" width="786" height="1704" loading="lazy" alt="Phone home: your skull playlists on Speed dial, the Bone Lounge and Quick picks." /></div></figure><p class="pslide__cap"><b>Home</b> Your skulls on speed dial</p></li>
-          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-song-phone.webp" width="786" height="1704" loading="lazy" alt="The Now playing sheet: the cover on a spinning record, title, mood pill, play controls, and the lyrics card below." /></div></figure><p class="pslide__cap"><b>Now playing</b> One scroll: song, lyrics, more</p></li>
-          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-beats-phone.webp" width="786" height="1704" loading="lazy" alt="Bone Beats on a phone: comets fly in on the beat toward the ring." /></div></figure><p class="pslide__cap"><b>Bone Beats</b> Tap when the comets hit the ring</p></li>
-          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-lyrics-phone.webp" width="786" height="1704" loading="lazy" alt="Further down the Now playing sheet: karaoke lyrics lighting up, then songs recommended after it." /></div></figure><p class="pslide__cap"><b>Lyrics</b> Lighting up as they're sung</p></li>
-          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-viz-phone.webp" width="786" height="1704" loading="lazy" alt="The Now playing visualizer: a spectrum sweeping around the record, with a countdown in the middle." /></div></figure><p class="pslide__cap"><b>Visualizer</b> The song, drawn as it plays</p></li>
-          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-time-phone.webp" width="786" height="1704" loading="lazy" alt="Dig through time: spin the record to travel through the decades." /></div></figure><p class="pslide__cap"><b>Dig through time</b> Spin the record, change the decade</p></li>
-          <li class="pslide"><figure class="phone phone--slide"><div class="phone__screen"><img src="/landing/assets/shot-playlist-phone.webp" width="786" height="1704" loading="lazy" alt="The Graveyard Shift playlist with a pink skull cover." /></div></figure><p class="pslide__cap"><b>Playlists</b> Every one gets a skull</p></li>
+    <!-- ============ USP 4: the phone app (swipe video + stills) ============ -->
+    <section class="section usp" aria-labelledby="usp4-title">
+      <div class="wrap usp__in">
+        <div class="usp__text reveal">
+          <p class="kicker">Android app</p>
+          <h2 id="usp4-title">Built for your thumb.</h2>
+          <p class="lede">Swipe to skip, drag to seek, control it from the lock screen or your earbuds. It keeps playing with the screen off.</p>
+          <ul class="ticks">
+            <li>Swipe left or right to change songs</li>
+            <li>Controls on the lock screen and notification</li>
+            <li>Plays in your pocket, screen off</li>
+            <li>Updates itself inside the app</li>
+          </ul>
+        </div>
+        <figure class="phone usp__phone reveal">
+          <video class="lazy-video" muted loop playsinline preload="none" width="590" height="1278" poster="/landing/assets/v-swipe-phone-poster.jpg" aria-label="Screen recording: swiping left and right on the phone song page to change songs.">
+            <source data-src="/landing/assets/v-swipe-phone.webm" type="video/webm" />
+            <source data-src="/landing/assets/v-swipe-phone.mp4" type="video/mp4" />
+          </video>
+        </figure>
+      </div>
+      <div class="strip reveal" aria-label="More phone screens">
+        <ul class="strip__track snap-track" data-carousel>
+          <li><figure class="phone"><img src="/landing/assets/p-home.webp" width="786" height="1704" loading="lazy" alt="Home on a phone." /></figure><p>Home</p></li>
+          <li><figure class="phone"><img src="/landing/assets/p-now.webp" width="786" height="1704" loading="lazy" alt="The song playing, on a phone." /></figure><p>Now playing</p></li>
+          <li><figure class="phone"><img src="/landing/assets/p-queue.webp" width="786" height="1704" loading="lazy" alt="Up next queue on a phone." /></figure><p>Up next</p></li>
+          <li><figure class="phone"><img src="/landing/assets/p-library.webp" width="786" height="1704" loading="lazy" alt="Your Library drawer on a phone." /></figure><p>Your library</p></li>
+          <li><figure class="phone"><img src="/landing/assets/p-search.webp" width="786" height="1704" loading="lazy" alt="Search on a phone." /></figure><p>Search</p></li>
+          <li><figure class="phone"><img src="/landing/assets/p-playlist.webp" width="786" height="1704" loading="lazy" alt="A playlist on a phone." /></figure><p>Playlists</p></li>
         </ul>
         <div class="dots" data-dots></div>
       </div>
     </section>
 
-    <!-- ============ VIDEOS ============ -->
-    <section class="section motion" aria-labelledby="motion-title">
-      <header class="section__head reveal">
-        <p class="kicker">In motion</p>
-        <h2 id="motion-title">It moves like it means it.</h2>
-        <p class="lede">Two short recordings of Marrow doing its thing. Muted, looping, no tricks.</p>
-      </header>
-      <div class="motion__grid">
-        <figure class="clip clip--wide reveal">
-          <div class="browser browser--flat">
-            <div class="browser__bar" aria-hidden="true"><i></i><i></i><i></i></div>
-            <video class="lazy-video" muted loop playsinline preload="none" width="1280" height="800" poster="/landing/assets/demo-desktop-poster.jpg" aria-label="Screen recording: the Dig through time record turning back through the decades, its songs orbiting, with the visualizer pulsing beside it.">
-              <source data-src="/landing/assets/demo-desktop.webm" type="video/webm" />
-              <source data-src="/landing/assets/demo-desktop.mp4" type="video/mp4" />
-            </video>
+    <!-- ============ SHOWCASE: one screen at a time ============ -->
+    <section class="section section--alt" id="tour" aria-labelledby="tour-title">
+      <div class="wrap">
+        <header class="head reveal">
+          <p class="kicker">Take a look</p>
+          <h2 id="tour-title">There's a lot in here.</h2>
+          <p class="lede">Pick a screen.</p>
+        </header>
+        <div class="tour reveal">
+          <div class="tabs" role="tablist" aria-label="Screens">
+            <button role="tab" aria-selected="true" aria-controls="tour-panel" data-shot="song">Song page</button>
+            <button role="tab" aria-selected="false" aria-controls="tour-panel" data-shot="viz">Visualizer</button>
+            <button role="tab" aria-selected="false" aria-controls="tour-panel" data-shot="time">Dig through time</button>
+            <button role="tab" aria-selected="false" aria-controls="tour-panel" data-shot="search">Search</button>
+            <button role="tab" aria-selected="false" aria-controls="tour-panel" data-shot="playlist">Playlists</button>
+            <button role="tab" aria-selected="false" aria-controls="tour-panel" data-shot="blend">Bone Blend</button>
+            <button role="tab" aria-selected="false" aria-controls="tour-panel" data-shot="browse">Browse</button>
           </div>
-          <figcaption><strong>Travel in time.</strong> Spin the record back through the decades. Each one's songs orbit it while the visualizer pulses along.<span class="clip__more"><strong>Catch the beat.</strong> On the phone: Bone Beats throws comets on the beat. Tap when they hit the ring.</span></figcaption>
-        </figure>
-        <figure class="clip clip--tall reveal">
-          <div class="phone phone--solo">
-            <div class="phone__screen">
-              <video class="lazy-video" muted loop playsinline preload="none" width="392" height="852" poster="/landing/assets/demo-phone-poster.jpg" aria-label="Screen recording: playing Bone Beats on a phone, comets hitting the ring on the beat.">
-                <source data-src="/landing/assets/demo-phone.webm" type="video/webm" />
-                <source data-src="/landing/assets/demo-phone.mp4" type="video/mp4" />
-              </video>
+          <figure class="browser tour__screen">
+            <div class="browser__bar" aria-hidden="true"><i></i><i></i><i></i><span>marrow.fly.dev/listen</span></div>
+            <div class="tour__panel" id="tour-panel" role="tabpanel" aria-live="polite">
+              <div class="shot is-on" data-shot="song"><img src="/landing/assets/d-song.webp" width="1800" height="1125" loading="lazy" alt="The song page: big cover and title, controls, lyrics, the artist and what to play next." /></div>
+              <div class="shot" data-shot="viz"><video class="lazy-video" muted loop playsinline preload="none" width="1280" height="800" poster="/landing/assets/v-viz-desktop-poster.jpg" aria-label="Screen recording: the visualizer reacting to the song."><source data-src="/landing/assets/v-viz-desktop.webm" type="video/webm" /><source data-src="/landing/assets/v-viz-desktop.mp4" type="video/mp4" /></video></div>
+              <div class="shot" data-shot="time"><video class="lazy-video" muted loop playsinline preload="none" width="1280" height="800" poster="/landing/assets/v-time-desktop-poster.jpg" aria-label="Screen recording: spinning a record back through the decades, each decade's songs orbiting it."><source data-src="/landing/assets/v-time-desktop.webm" type="video/webm" /><source data-src="/landing/assets/v-time-desktop.mp4" type="video/mp4" /></video></div>
+              <div class="shot" data-shot="search"><img src="/landing/assets/d-search.webp" width="1800" height="1125" loading="lazy" alt="Search results: top result, songs, artists, albums and playlists." /></div>
+              <div class="shot" data-shot="playlist"><img src="/landing/assets/d-playlist.webp" width="1800" height="1125" loading="lazy" alt="A playlist with its own cover, play and shuffle, and its songs." /></div>
+              <div class="shot" data-shot="blend"><img src="/landing/assets/d-blend.webp" width="1800" height="1125" loading="lazy" alt="A Bone Blend: one playlist mixed from two friends' taste, with whose taste each song came from." /></div>
+              <div class="shot" data-shot="browse"><img src="/landing/assets/d-browse.webp" width="1800" height="1125" loading="lazy" alt="Browse by mood and genre." /></div>
             </div>
-          </div>
-          <figcaption><strong>Catch the beat.</strong> Bone Beats throws comets on the song's beats. Tap when they hit the ring.</figcaption>
-        </figure>
+          </figure>
+          <p class="tour__cap" data-tour-cap>The full song page: cover, controls, lyrics, the artist and what to play next.</p>
+        </div>
       </div>
     </section>
 
-    <!-- ============ BENTO ============ -->
-    <section class="section features" id="features" aria-labelledby="features-title">
-      <header class="section__head reveal">
-        <p class="kicker">Features</p>
-        <h2 id="features-title">Everything rattles.</h2>
-        <p class="lede">The small things that make a music player feel alive, or at least undead.</p>
-      </header>
-
-      <div class="bento snap-track" data-carousel>
-        <article class="tile tile--lyrics reveal" data-glow>
-          <div class="tile__text">
-            <h3>Karaoke lyrics</h3>
-            <p>Synced lines that scroll with the song, and word-by-word glow when the song has it. Nudge the timing if a singer rushes.</p>
-          </div>
-          <div class="karaoke" aria-hidden="true">
-            <p class="k-line">We dance where the moonlight is thin</p>
-            <p class="k-line is-now"><span>Bones in the bass, the beat under skin</span></p>
-            <p class="k-line">The graveyard's awake and it hums along</p>
-            <p class="k-line">Every skeleton here knows this song</p>
-          </div>
-        </article>
-
-        <article class="tile tile--beats reveal" data-glow>
-          <div class="tile__text">
-            <span class="tag">New · rhythm game</span>
-            <h3>Bone Beats</h3>
-            <p>Comets spiral in on the beats of whatever you're playing. Tap, click or hit Space when they reach the ring. Easy, Normal or Hard.</p>
-          </div>
-          <div class="tile__shot"><img src="/landing/assets/tile-beats.webp" width="720" height="551" loading="lazy" alt="Bone Beats in play: comets flying toward the ring, a Perfect hit, score and combo." /></div>
-        </article>
-
-        <article class="tile tile--viz reveal" data-glow>
-          <div class="tile__shot tile__shot--tall"><img src="/landing/assets/tile-viz.webp" width="440" height="760" loading="lazy" alt="The Now playing visualizer: a spectrum sweeping around a record with a countdown." /></div>
-          <div class="tile__text">
-            <span class="tag">New</span>
-            <h3>See the song</h3>
-            <p>The visualizer draws every song as it plays: grooves, a spectrum sweeping round the record, ripples on the beat.</p>
-          </div>
-        </article>
-
-        <article class="tile tile--ride reveal" data-glow>
-          <div class="tile__text">
-            <h3>Ride with the song</h3>
-            <p>A skeleton drives along the bottom of the screen as the song plays. Every vibe gets its own ride. Drag it to jump in the track.</p>
-          </div>
-          <div class="ride" aria-hidden="true">
-            <div class="ride__road"><span class="ride__lit"></span></div>
-            <div class="ride__car">
-              <svg viewBox="0 0 64 40" overflow="visible"><defs><linearGradient id="rideBeam" x1="0" x2="1"><stop offset="0" stop-color="#fff6c8" stop-opacity=".75"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></linearGradient></defs>
-                <polygon points="61,24 92,17 92,33 61,26" fill="url(#rideBeam)"/>
-                <path d="M27 20 L28 12" stroke="#0d0714" stroke-width="3.8" stroke-linecap="round"/><path d="M27 20 L28 12" stroke="#ebe5f2" stroke-width="2.2" stroke-linecap="round"/>
-                <path d="M3 29 Q3 23 10 22 L22 21 Q26 21 28 19 L38 19 L44 13 L46 13 L42 20 Q52 21 58 23 Q62 24 62 28 L62 30 Q62 32 60 32 L56.5 32 A6.5 6.5 0 0 0 43.5 32 L21.5 32 A6.5 6.5 0 0 0 8.5 32 L5 32 Q3 32 3 30 Z" fill="#ff4fa3" stroke="#0d0714" stroke-width="1.3" stroke-linejoin="round"/>
-                <path d="M8 26.5 L58 27.5" stroke="#fff" stroke-width=".9" opacity=".65"/>
-                <path d="M21 21 L22 14 Q23 12 25 13 L26 20" fill="#2b1840" stroke="#0d0714"/>
-                <path d="M38.5 19 L44 13" stroke="#9feaff" stroke-width="1.6"/>
-                <path d="M28 15 L33 18 L38 17" stroke="#0d0714" stroke-width="3.8" fill="none" stroke-linecap="round"/><path d="M28 15 L33 18 L38 17" stroke="#ebe5f2" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-                <rect x="3" y="24" width="2" height="3" rx=".6" fill="#ff3b3b"/>
-                <g class="wheel" style="transform-origin:15px 31px"><circle cx="15" cy="31" r="6" fill="#0d0714" stroke="#3a3346" stroke-width="1.2"/><circle cx="15" cy="31" r="3.7" fill="#cfc9dc"/><path d="M10.2 31 L19.8 31 M15 26.2 L15 35.8" stroke="#6d6480"/></g>
-                <g class="wheel" style="transform-origin:50px 31px"><circle cx="50" cy="31" r="6" fill="#0d0714" stroke="#3a3346" stroke-width="1.2"/><circle cx="50" cy="31" r="3.7" fill="#cfc9dc"/><path d="M45.2 31 L54.8 31 M50 26.2 L50 35.8" stroke="#6d6480"/></g>
-              </svg>
-              <img class="ride__rider" src="/theme/pins/sunglasses-headphones.webp" alt="" width="60" height="60" loading="lazy" />
-            </div>
-            <div class="ride__moods"><span>Convertible · Night Drive</span><span>Party Van · Bone Party</span><span>Scooter · Moonlit</span><span>Bicycle · Lo-fi Rain</span><span>Chopper · Hellfire</span></div>
-          </div>
-        </article>
-
-        <article class="tile tile--covers reveal" data-glow>
-          <div class="covers" aria-hidden="true">
-            <img src="/landing/assets/pinkskull.webp" alt="" width="200" height="200" loading="lazy" />
-            <img src="/theme/pins/vinyl-skull.webp" alt="" width="200" height="200" loading="lazy" />
-            <img src="/landing/assets/boombox.webp" alt="" width="200" height="200" loading="lazy" />
-            <img src="/landing/assets/walkman.webp" alt="" width="200" height="200" loading="lazy" />
-            <span class="covers__face"><img src="/landing/assets/avatar.webp" alt="" width="96" height="96" loading="lazy" /></span>
-          </div>
-          <div class="tile__text">
-            <h3>Skull covers &amp; faces</h3>
-            <p>Every playlist gets a skull: pick one of 25 or upload your own picture. Your profile can wear one too.</p>
-          </div>
-        </article>
-
-        <article class="tile tile--import reveal" data-glow>
-          <div class="import" aria-hidden="true">
-            <div class="import__file"><b>{ }</b> Playlist1.json</div>
-            <div class="import__rows">
-              <span style="--i:0">Graveyard Shift</span>
-              <span style="--i:1">Bone Lounge</span>
-              <span style="--i:2">Skeleton Party</span>
-            </div>
-          </div>
-          <div class="tile__text">
-            <h3>Bring your bones</h3>
-            <p>Paste a public Spotify playlist link or drop your Spotify data export. Each song is matched and saved.</p>
-          </div>
-        </article>
-
-        <article class="tile tile--radio reveal" data-glow>
-          <div class="radio" aria-hidden="true">
-            <div class="radio__belt">
-              <img src="/theme/browse/jazz.webp" alt="" loading="lazy" /><img src="/theme/browse/party.webp" alt="" loading="lazy" /><img src="/theme/browse/edm.webp" alt="" loading="lazy" /><img src="/theme/browse/chill.webp" alt="" loading="lazy" /><img src="/theme/browse/hip-hop.webp" alt="" loading="lazy" /><img src="/theme/browse/romance.webp" alt="" loading="lazy" />
-              <img src="/theme/browse/jazz.webp" alt="" loading="lazy" /><img src="/theme/browse/party.webp" alt="" loading="lazy" /><img src="/theme/browse/edm.webp" alt="" loading="lazy" /><img src="/theme/browse/chill.webp" alt="" loading="lazy" /><img src="/theme/browse/hip-hop.webp" alt="" loading="lazy" /><img src="/theme/browse/romance.webp" alt="" loading="lazy" />
-            </div>
-            <span class="radio__inf">∞</span>
-          </div>
-          <div class="tile__text">
-            <h3>Endless radio</h3>
-            <p>Start from one song and Marrow keeps digging. Up next never runs dry.</p>
-          </div>
-        </article>
-
-        <article class="tile tile--pocket reveal" data-glow>
-          <div class="pocket" aria-hidden="true">
-            <div class="pocket__phone">
-              <span class="pocket__lock">12:00</span>
-              <div class="pocket__eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-              <span class="pocket__now">Still playing</span>
-            </div>
-          </div>
-          <div class="tile__text">
-            <span class="tag">Android app</span>
-            <h3>Plays with the screen off</h3>
-            <p>Lock the phone, pocket it, walk home through the cemetery. The music keeps going.</p>
-          </div>
-        </article>
-
-        <article class="tile tile--style reveal" data-glow>
-          <div class="tile__text">
-            <span class="tag">Make it yours</span>
-            <h3>Your style</h3>
-            <p>Pick your ride and your colours, or let every song choose its own mood. The whole crypt changes with you.</p>
-          </div>
-          <div class="styles" aria-hidden="true">
-            <span style="--c:#b07cff">Moonlit</span>
-            <span style="--c:#ff5caa">Night drive</span>
-            <span style="--c:#53e0c3">Rain</span>
-            <span style="--c:#ffb84d">Party</span>
-            <span style="--c:#7aa2ff">Drive</span>
-          </div>
-        </article>
-      </div>
-      <div class="dots dots--phone" data-dots></div>
-    </section>
-
-    <!-- ============ GET IT ============ -->
-    <section class="section get" id="get" aria-labelledby="get-title">
-      <header class="section__head reveal">
-        <p class="kicker">Get it</p>
-        <h2 id="get-title">Two ways to listen.</h2>
-        <p class="lede">Same crypt, same account, same playlists. Pick your door.</p>
-      </header>
-      <div class="ways">
-        <article class="way reveal" data-glow>
-          <img class="way__art" src="/landing/assets/walkman.webp" alt="" width="200" height="250" loading="lazy" />
-          <p class="way__kicker">In your browser</p>
-          <h3>The web player</h3>
-          <ul>
-            <li>Nothing to install, works on desktop and phone browsers</li>
-            <li>Songs, synced lyrics, playlists, likes and your listening stats</li>
-            <li>Free Marrow account: your library follows you everywhere</li>
-          </ul>
-          <a class="btn btn--primary btn--big" href="/listen">Open the web player</a>
-        </article>
-        <article class="way way--app reveal" data-glow>
-          <img class="way__art" src="/landing/assets/boombox.webp" alt="" width="200" height="250" loading="lazy" />
-          <p class="way__kicker">On your phone</p>
-          <h3>The Android app</h3>
-          <ul>
-            <li>The full catalog: albums, artists, endless radio, playlist import</li>
-            <li>Keeps playing with the screen off</li>
-            <li>The app fetches music on the phone itself, over your own connection</li>
-          </ul>
-          <a class="btn btn--pink btn--big apk" href="/download/marrow.apk" data-apk>
-            <span class="apk__ready"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> <span data-apk-label>Download the APK</span></span>
-            <span class="apk__soon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h11l-2 3H6zM9 13v3M6 19h9M14 10l6-3v6l-6-3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Coming soon · the APK is being forged</span>
-          </a>
-          <div class="apk-meta" data-apk-meta hidden>
-            <span data-apk-ver></span>
-            <span class="apk-meta__sum" data-apk-sum hidden><code></code><button type="button" aria-label="Copy the full SHA-256 checksum">Copy</button></span>
-          </div>
-          <p class="fine">Android 6.0 or newer. Sideload only: not on the Play Store yet. Your phone may ask you to allow installs from your browser.</p>
-        </article>
+    <!-- ============ AND MUCH MORE ============ -->
+    <section class="section" aria-labelledby="more-title">
+      <div class="wrap">
+        <header class="head reveal">
+          <p class="kicker">And much more</p>
+          <h2 id="more-title">Small things, done right.</h2>
+        </header>
+        <ul class="cards reveal">
+          <li class="card card--shot"><div class="card__pic card__pic--end"><img src="/landing/assets/p-newplaylist.webp" width="786" height="1704" loading="lazy" alt="" /></div><b>Playlists your way</b><span>Pick a cover or upload your own, drag songs into order.</span></li>
+          <li class="card card--shot"><div class="card__pic"><img src="/landing/assets/p-blend.webp" width="786" height="1704" loading="lazy" alt="" /></div><b>Bone Blend</b><span>One playlist from you and your friends' taste.</span></li>
+          <li class="card card--shot"><div class="card__pic"><img src="/landing/assets/p-appicon.webp" width="786" height="1704" loading="lazy" alt="" /></div><b>Your app icon</b><span>Choose a skull, or use your own picture.</span></li>
+          <li class="card card--shot"><div class="card__pic"><img src="/landing/assets/p-login.webp" width="786" height="1704" loading="lazy" alt="" /></div><b>One account</b><span>Likes, playlists and history on every device.</span></li>
+          <li class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h12M12 6l6 6-6 6M20 4v16"/></svg><b>Import from Spotify</b><span>Paste a public playlist link or upload your export.</span></li>
+          <li class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg><b>Share by link</b><span>Send any playlist, friends open it in one tap.</span></li>
+          <li class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0114-5.3M20 12a8 8 0 01-14 5.3M18 3v4h-4M6 21v-4h4"/></svg><b>Endless radio</b><span>Start from one song, it keeps going.</span></li>
+          <li class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18.5 14.5A6.5 6.5 0 0121.5 20"/></svg><b>Friends</b><span>Follow friends and see what they're playing.</span></li>
+          <li class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><b>Your stats</b><span>What you played most, this week and all time.</span></li>
+          <li class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg><b>Your style</b><span>Colours and moods that follow the song, or your pick.</span></li>
+          <li class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l-4 8 4 8M17 4l4 8-4 8"/></svg><b>Repeat &amp; shuffle</b><span>Repeat one or all, and Back walks your whole history.</span></li>
+          <li class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><b>Recent searches</b><span>Saved to your account, one tap to search again.</span></li>
+        </ul>
       </div>
     </section>
 
-    <!-- ============ STARTER PLAYLISTS ============ -->
-    <section class="section starters" id="playlists" aria-labelledby="starters-title">
-      <header class="section__head reveal">
-        <p class="kicker">Your first night</p>
-        <h2 id="starters-title">Three playlists rise from the grave.</h2>
-        <p class="lede">Make an account, verify your email, and these are waiting in your library. Rename them, reorder them, fill them with your own songs.</p>
-      </header>
-      <div class="starters__grid snap-track" data-carousel>
-        <article class="starter reveal" data-glow style="--c:#ff5caa">
-          <img src="/theme/pinkskull.png" alt="" width="200" height="200" loading="lazy" />
-          <h3>Graveyard Shift</h3>
-          <p>Late-night and dark. For when the lights are off and you're not.</p>
-        </article>
-        <article class="starter reveal" data-glow style="--c:#b07cff">
-          <img src="/theme/walkman.png" alt="" width="200" height="200" loading="lazy" />
-          <h3>Bone Lounge</h3>
-          <p>Lo-fi and chill. Slow beats for slower bones.</p>
-        </article>
-        <article class="starter reveal" data-glow style="--c:#c6ff4d">
-          <img src="/theme/boombox.png" alt="" width="200" height="200" loading="lazy" />
-          <h3>Skeleton Party</h3>
-          <p>Loud and upbeat. Rattle until sunrise.</p>
-        </article>
+    <!-- ============ DOWNLOAD ============ -->
+    <section class="section section--alt" id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <header class="head reveal">
+          <p class="kicker">Get Marrow</p>
+          <h2 id="download-title">Two ways to listen.</h2>
+          <p class="lede">One free account works on both. Your likes and playlists sync between them.</p>
+        </header>
+
+        <div class="ways">
+          <article class="way reveal">
+            <div class="way__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></div>
+            <h3>Web player</h3>
+            <p class="way__sub">Any browser, desktop or phone</p>
+            <ul class="list">
+              <li>Nothing to install</li>
+              <li>Songs, lyrics, playlists and likes</li>
+              <li>Sign up in a few seconds</li>
+            </ul>
+            <a class="btn btn--primary btn--lg btn--block" href="/listen">Open web player</a>
+          </article>
+
+          <article class="way way--app reveal">
+            <div class="way__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17.6 9.48l1.84-3.18a.4.4 0 00-.7-.4l-1.86 3.22A11.4 11.4 0 0012 8.1c-1.74 0-3.4.37-4.88 1.02L5.26 5.9a.4.4 0 00-.7.4L6.4 9.48A10.8 10.8 0 001 18h22a10.8 10.8 0 00-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z" fill="currentColor" stroke="none"/></svg></div>
+            <h3>Android app</h3>
+            <p class="way__sub">Android 6.0 or newer</p>
+            <ul class="list">
+              <li>The full catalog: albums, artists and radio</li>
+              <li>Keeps playing with the screen off</li>
+              <li>Updates itself inside the app</li>
+            </ul>
+            <a class="btn btn--pink btn--lg btn--block apk" href="/download/marrow.apk" data-apk>
+              <span class="apk__ready"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> <span data-apk-label>Download APK</span></span>
+              <span class="apk__soon">Coming soon</span>
+            </a>
+            <div class="apk-meta" data-apk-meta hidden>
+              <span data-apk-ver></span>
+              <span class="apk-meta__sum" data-apk-sum hidden><code></code><button type="button" aria-label="Copy the full SHA-256 checksum">Copy</button></span>
+            </div>
+            <p class="note" data-ios-note hidden>On an iPhone? There's no iPhone app. Use the web player in Safari.</p>
+          </article>
+        </div>
+
+        <div class="steps reveal" aria-labelledby="steps-title">
+          <h3 id="steps-title">Installing the Android app</h3>
+          <ol>
+            <li><b>Download</b><span>Tap <em>Download APK</em> on your phone. It's about 20 MB.</span></li>
+            <li><b>Allow the install</b><span>Android may ask to let your browser install apps. Tap <em>Settings</em>, turn it on, go back.</span></li>
+            <li><b>Open and sign in</b><span>Tap <em>Install</em>, open Marrow, log in with your account. Done.</span></li>
+          </ol>
+          <p class="note">Marrow isn't on the Play Store yet, so it installs from the file. New versions update right inside the app.</p>
+        </div>
       </div>
-      <div class="dots dots--phone" data-dots></div>
+    </section>
+
+    <!-- ============ FAQ ============ -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="wrap wrap--narrow">
+        <header class="head reveal">
+          <p class="kicker">FAQ</p>
+          <h2 id="faq-title">Questions, answered.</h2>
+        </header>
+        <div class="faq reveal">
+          <details>
+            <summary>Is Marrow really free?</summary>
+            <p>Yes. No subscription, no ads, no trial. You only need a free account.</p>
+          </details>
+          <details>
+            <summary>Do I need an account?</summary>
+            <p>Yes, a free one with a username and password. It keeps your likes, playlists and history, and lets you pick up on another device where you left off.</p>
+          </details>
+          <details>
+            <summary>What's the difference between the web player and the app?</summary>
+            <p>The web player runs in any browser with nothing to install. The Android app has the full catalog (albums, artists, radio, playlist import) and keeps playing when your screen is off.</p>
+          </details>
+          <details>
+            <summary>Is there an iPhone app?</summary>
+            <p>Not yet. On an iPhone or iPad, open the web player in Safari. You can add it to your Home Screen from the Share menu.</p>
+          </details>
+          <details>
+            <summary>Why isn't the app on the Play Store?</summary>
+            <p>It isn't published there yet, so you install it from the APK file. Every release is signed with the same key, and the checksum is shown next to the download so you can check the file.</p>
+          </details>
+          <details>
+            <summary>How do I get updates?</summary>
+            <p>The app checks for new versions by itself and installs them from inside the app. Smaller changes arrive automatically the next time you open it.</p>
+          </details>
+        </div>
+      </div>
     </section>
 
     <!-- ============ FINAL CTA ============ -->
     <section class="final" aria-labelledby="final-title">
-      <img class="final__art final__art--l" src="/landing/assets/skeleton.webp" alt="" width="400" height="495" loading="lazy" />
-      <img class="final__art final__art--r" src="/theme/pins/headphones-rock.webp" alt="" width="300" height="300" loading="lazy" />
-      <div class="final__copy reveal">
-        <h2 id="final-title">The crypt is open.</h2>
-        <p>Grab your headphones. The graveyard shift starts now.</p>
-        <div class="hero__ctas">
-          <a class="btn btn--primary btn--big" href="/listen">Open the web player</a>
-          <a class="btn btn--ghost btn--big" href="#get">Get the Android app</a>
+      <div class="wrap final__in reveal">
+        <img class="final__art" src="/landing/assets/skeleton.webp" alt="" width="400" height="495" loading="lazy" />
+        <div>
+          <h2 id="final-title">Press play.</h2>
+          <p>Music you feel in your bones. Free, on the web and on Android.</p>
+          <div class="ctas">
+            <a class="btn btn--primary btn--lg" href="/listen">Open web player</a>
+            <a class="btn btn--ghost btn--lg" href="#download">Get the Android app</a>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
   <footer class="footer">
-    <div class="footer__brand">
-      <img src="/landing/assets/logo.webp" alt="" width="40" height="40" loading="lazy" />
-      <div><strong>Marrow</strong><span>Music you feel in your bones.</span></div>
+    <div class="wrap footer__in">
+      <a class="brand" href="/" aria-label="Marrow home">
+        <img src="/landing/assets/logo.webp" alt="" width="28" height="28" loading="lazy" />
+        <span>Marrow</span>
+      </a>
+      <nav class="footer__links" aria-label="Footer">
+        <a href="/listen">Web player</a>
+        <a href="#download">Android app</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <p class="footer__fine">Album artwork shown in screenshots belongs to its owners.</p>
     </div>
-    <nav class="footer__links" aria-label="Footer">
-      <a href="/listen">Web player</a>
-      <a href="#get">Android app</a>
-      <a href="#playlists">Playlists</a>
-    </nav>
-    <details class="credits">
-      <summary>Credits</summary>
-      <p>Skeleton artwork: Marrow's own purple skeleton logo; headphone skeleton illustrations used with their artists' permission; Browse-page calaveras and etchings from Wikimedia Commons (José Guadalupe Posada, Wellcome Collection, The Met and others; public domain, CC0 and CC BY 4.0), recoloured to Marrow's bone duotone. Full list: <a href="/landing/CREDITS.md">credits</a>.</p>
-      <p>Screenshots show music catalog artwork belonging to its owners, shown as it appears inside the app.</p>
-    </details>
   </footer>
 
-  <!-- phones: a sticky "open the player" bar once the hero has scrolled away -->
-  <div class="dock" id="dock">
-    <img src="/landing/assets/logo.webp" alt="" width="34" height="34" loading="lazy" />
-    <span class="dock__text"><b>Marrow</b> Music you feel in your bones</span>
-    <a class="btn btn--primary" href="/listen" tabindex="-1">Open the web player</a>
+  <!-- phones: a small sticky "Open web player" bar once the hero has scrolled away -->
+  <div class="dock" id="dock" aria-hidden="true">
+    <img src="/landing/assets/logo.webp" alt="" width="30" height="30" loading="lazy" />
+    <span class="dock__text"><b>Marrow</b> Free music player</span>
+    <a class="btn btn--primary btn--sm" href="/listen" tabindex="-1">Open</a>
   </div>
 </body>
 </html>
