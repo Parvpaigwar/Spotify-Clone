@@ -342,3 +342,22 @@
 }
 .App__search-clear:hover { color: var(--text); background: var(--hover); }
 #searchInput::-webkit-search-cancel-button { display: none; }
+
+/* ---------- results: Top results as big covers (user 2026-12-05), then the Songs list ---------- */
+.sp-big-head { margin-top: 4px; }
+.sp-big {
+  display: flex !important;
+  gap: 8px;
+  margin: 6px 0 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.sp-big::-webkit-scrollbar { display: none; }
+.sp-big > .App__section-grid-item { flex: 0 0 190px; padding: 8px; scroll-snap-align: start; }
+.sp-big .songName, .sp-big .songSinger { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.sp-big .songBadge { display: none; }
+@media (max-width: 768px) {
+  .sp-big { margin: 6px -16px 18px; padding: 0 10px; scroll-padding: 0 10px; gap: 4px; }
+  .sp-big > .App__section-grid-item { flex: 0 0 160px; padding: 6px; }
+}

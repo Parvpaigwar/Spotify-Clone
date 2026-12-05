@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { SearchService } from './search.service';
+import { SearchGroup, SearchService } from './search.service';
+import { isWeb } from '../core/mode';
 import { RecentItem, SearchHistoryService } from './search-history.service';
 import { SongCardComponent } from './song-card.component';
 import { CollectionCardComponent } from './collection-card.component';
@@ -24,6 +25,9 @@ const LONG_PRESS_MS = 550;
 //  - Enter / a row: the result groups (Songs / Artists / Albums / Playlists) in #searchResults.
 // One back-stack entry (app.ts): Back / ← closes it. A page opened from a result covers it; Back returns here.
 // History per user: SearchHistoryService (server when logged in, this browser otherwise).
+/** How many search results show as big covers above the list. */
+const BIG = 6;
+
 @Component({
   selector: 'section[app-search-page]',
   imports: [SongCardComponent, CollectionCardComponent],
@@ -106,7 +110,7 @@ const LONG_PRESS_MS = 550;
               </li>
             }
           </ul>
-          @if (top().songs.length || top().collections.length) {
+          @if (!webResults && (top().songs.length || top().collections.length)) {
             <div class="sp-section-head sp-top-head"><h2>Top results</h2></div>
             <div class="sp-top sp-songs">
               @for (item of top().collections; track item.browseId) {<div app-collection-card [item]="item" (click)="history.addCollection(item)" (keydown.enter)="history.addCollection(item)"></div>}
@@ -118,17 +122,25 @@ const LONG_PRESS_MS = 550;
       }
 
       <div id="searchResults" class="App__search-results sp-results" [hidden]="search.resultsHidden()">
+        <!-- Top results as big covers (user 2026-12-05: "big icon for some songs, then the list"); "Your songs" is
+             no longer a group of its own: Marrow's own matches lead these covers -->
+        @if (big().length) {
+          <div class="sp-section-head sp-big-head"><h2>Top results</h2></div>
+          <div class="App__section-grid-container songRow sp-big">@for (song of big(); track song.id) {<div app-song-card [song]="song" (click)="history.addSong(song)"></div>}</div>
+        }
         @for (group of search.groups(); track group) {
+          @if (group.title !== 'Your songs') {
           <div class="App__search-group sp-group" [attr.data-group]="group.title">
             <div class="App__section-header"><h3>{{ group.title }}</h3><span class="App__search-note">{{ group.note }}</span></div>
             @if (group.songs().length) {
-              <div class="sp-songs">@for (song of group.songs(); track $index) {<div app-song-card [song]="song" [download]="true" (click)="history.addSong(song)"></div>}</div>
+              <div class="sp-songs">@for (song of listSongs(group); track $index) {<div app-song-card [song]="song" [download]="true" (click)="history.addSong(song)"></div>}</div>
             }
             @if (group.collections().length) {
               <div class="App__section-grid-container songRow sp-cards">@for (item of group.collections(); track item.browseId) {<div app-collection-card [item]="item" (click)="history.addCollection(item)" (keydown.enter)="history.addCollection(item)"></div>}</div>
             }
-            <p class="App__search-status" [class.is-empty]="group.statusEmpty()" [hidden]="group.statusHidden()">{{ group.status() }}</p>
+            <p class="App__search-status" [class.is-empty]="group.statusEmpty() && !big().length" [hidden]="group.statusHidden() || (group.statusEmpty() && big().length > 0)">{{ group.status() }}</p>
           </div>
+          }
         }
       </div>
     </div>
@@ -164,6 +176,26 @@ export class SearchPageComponent {
     const seen = new Set<string>();
     return { songs: songs.filter((s) => !seen.has(String(s.id)) && seen.add(String(s.id))).slice(0, 4), collections };
   });
+
+  /** The website has no type-ahead, so typing already shows the full results (not just 4 top songs). */
+  protected readonly webResults = isWeb;
+
+  /** Results: the first songs (Marrow's own matches first) as big covers above the list. */
+  protected readonly big = computed(() => {
+    if (this.search.resultsHidden()) return [];
+    const seen = new Set<string>();
+    const out: SongData[] = [];
+    for (const g of this.search.groups()) {
+      if (g.title !== 'Your songs' && g.title !== 'Songs') continue;
+      for (const s of g.songs()) if (!seen.has(String(s.id)) && seen.add(String(s.id))) out.push(s);
+    }
+    return out.slice(0, BIG);
+  });
+  /** The Songs list under the big covers: the rest, so no song shows twice. */
+  protected listSongs(group: SearchGroup): SongData[] {
+    const ids = new Set(this.big().map((s) => String(s.id)));
+    return group.songs().filter((s) => !ids.has(String(s.id)));
+  }
 
   // Voice search (Web Speech API where the browser has it: Chrome desktop / Android Chrome). NOT in the native app:
   // Android's WebView defines webkitSpeechRecognition but it never starts (no mic permission / speech service), so the

@@ -13,7 +13,7 @@ import { SearchHistoryService } from './search-history.service';
 // bar's #searchInput (desktop) or the page's own box (phones) call onInput / onSubmit; empty box = recent searches,
 // typing = suggestions + top results, Enter = the groups below in #searchResults.
 
-const LIMIT = 12;
+const LIMIT = 25; // (was 12: the website showed too few songs, user 2026-12-05)
 
 const SEARCHING = ['Digging through the graveyard…', 'Rattling the crates…', 'Asking the bones…', 'Dusting off old records…'];
 const EMPTY = ['Nothing here but bones 🦴', 'Dug deep, found nothing. Try another name.', 'Not even a rattle. Try a different spelling.'];
@@ -100,7 +100,8 @@ export class SearchService {
   });
 
   /** #searchResults [hidden]: only the results phase shows the groups. */
-  readonly resultsHidden = computed(() => !this.isOpen() || !this.submitted());
+  // (the website has no type-ahead: typing shows the full results right away, user 2026-12-05)
+  readonly resultsHidden = computed(() => !this.isOpen() || !(this.submitted() || (isWeb && !!this.query().trim())));
   /** Groups of the latest search (also feed the "Top results" while typing). */
   readonly groups = signal<SearchGroup[]>([]);
 
