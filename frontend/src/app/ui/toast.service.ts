@@ -265,6 +265,21 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
         art: [pin("vinyl-skull")],
         lines: [["Saved", "{name}"]],
     },
+    // Sleep timer (playback/sleep-timer): the music was paused / the timer was set
+    sleep: {
+        art: [pin("moon-guitar"), pin("hooded-headphones")],
+        lines: [
+            ["Sleep tight", "The bones stopped the music. Play picks it up where it left off."],
+            ["Lights out", "The skeleton turned the music down for the night."],
+            ["Rest those bones", "Music paused. Sweet dreams."],
+        ],
+    },
+    sleepSet: {
+        art: [pin("moon-guitar")],
+        lines: [
+            ["Sleep timer on", "{name}"],
+        ],
+    },
     error: {
         art: [pin("headache-headphones"), pin("vinyl-skull")],
         lines: [

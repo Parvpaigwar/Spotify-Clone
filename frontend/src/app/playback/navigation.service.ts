@@ -31,6 +31,10 @@ export class NavigationService {
    *  (it follows the shared song, or takes the Jam queue), so nothing happens locally. */
   private jamGate: ((action: 'next' | 'previous' | 'ended') => boolean) | null = null;
   setJamGate = (gate: ((action: 'next' | 'previous' | 'ended') => boolean) | null) => (this.jamGate = gate);
+  /** Sleep timer "End of this song" (playback/sleep-timer): called first when a song ends. true = it paused the
+   *  music, so no next song, no repeat-one replay and no Jam follow-up starts. */
+  private sleepGate: ((info?: { error?: boolean }) => boolean) | null = null;
+  setSleepGate = (gate: ((info?: { error?: boolean }) => boolean) | null) => (this.sleepGate = gate);
 
   // Next song:
   //  1. "Play next" songs, then the active playlist queue (e.g. Liked Songs) — PlayQueueService
@@ -132,6 +136,7 @@ export class NavigationService {
     // (also after a song that failed to load — PlayerService stops after 3 broken songs in a row)
     // Repeat one: the same song again (not after a load error: that one skips as usual).
     this.player.onEnded((info) => {
+      if (this.sleepGate?.(info)) return;
       if (this.jamGate?.('ended')) return;
       if (!info?.error) this.taste.recordTaste(this.currentSong(), 'finish'); // listened to the end
       if (!info?.error && this.ui.repeat() === 'one') return this.player.replay();

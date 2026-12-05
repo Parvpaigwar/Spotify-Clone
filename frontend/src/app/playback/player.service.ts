@@ -54,6 +54,7 @@ export class PlayerService {
   private engine: 'audio' | 'youtube' = 'audio';
   private playToken = 0; // bumps on every new track, so late async work for an old track is ignored
   private volume = 1;
+  private fade = 1; // sleep timer fade-out (playback/sleep-timer): multiplies the listener's volume, never saved
   private youtubeFallback: (() => any) | null = null;
   private pollTimer: any = null;
 
@@ -466,7 +467,7 @@ export class PlayerService {
     // CORS mode first (core/audio-route.ts): lets the visualizer read the sound without ever silencing it
     prepareCrossOrigin(audio, new URL(url, location.href).href);
     audio.src = url;
-    audio.volume = this.volume;
+    audio.volume = this.volume * this.fade;
     audio.load();
     if (startAt > 0) {
       const token = this.playToken;
@@ -509,7 +510,7 @@ export class PlayerService {
     try {
       const yt = await this.getYouTubePlayer();
       if (token !== this.playToken) return; // another song was picked meanwhile
-      yt.setVolume(this.volume * 100);
+      yt.setVolume(this.volume * this.fade * 100);
       yt.loadVideoById({ videoId, startSeconds: start });
       // Watchdog: the video never started (still unstarted / cued: a phone, or a browser that refuses to start a new
       // video in a background tab) → ask it to play once more, then the song's fallback (preview, through <audio>,
@@ -690,8 +691,35 @@ export class PlayerService {
   // value: 0..1
   setVolume = (value: number) => {
     this.volume = value;
-    this.audio.volume = value;
-    this.ytPlayer?.setVolume?.(value * 100);
+    this.applyVolume();
+  };
+
+  /** Sleep timer fade (playback/sleep-timer): 0..1 on top of the listener's volume (the slider never moves).
+   *  1 = back to normal. Applies to whichever engine plays now and to every song started while it is set. */
+  setFade = (factor: number) => {
+    const f = Math.max(0, Math.min(1, Number.isFinite(factor) ? factor : 1));
+    if (f === this.fade) return;
+    this.fade = f;
+    this.applyVolume();
+  };
+  private applyVolume() {
+    const v = this.volume * this.fade;
+    this.audio.volume = v;
+    this.ytPlayer?.setVolume?.(Math.round(v * 100));
+  }
+
+  /** Pause whichever player is active (sleep timer). Keeps the song and its position: Play continues it.
+   *  Unlike toggle() it never starts anything, and the start / resume watchdogs stand down (wantPlay = false). */
+  pause = () => {
+    if (this.engine === 'youtube') {
+      this.ytWanted = false;
+      this.ytPlayer?.pauseVideo?.();
+      return;
+    }
+    this.cancelResume();
+    this.wantPlay = false;
+    if (!this.audio.paused) this.audio.pause();
+    this.emit('loading', false);
   };
 
   private isPhone = () => window.matchMedia('(max-width: 768px)').matches;

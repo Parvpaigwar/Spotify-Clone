@@ -1,0 +1,243 @@
+/* Sleep timer (playback/sleep-timer/*): the picker (reuses the "New playlist" sheet's .cp-* look: centred dialog on
+   desktop, bottom sheet with a grip on phones), the player-bar badge (desktop) and the phone Now Playing moon.
+   Colours: Marrow's purple glass + the song's vibe colour (--mood-accent) for "on" states. */
+
+.st-root { --st-accent: var(--mood-accent, #b07cff); z-index: 905; }
+.st-sheet { width: min(420px, 100%); gap: 16px; }
+.st-head { align-items: center; justify-content: flex-start; }
+.st-head > div { flex: 1; min-width: 0; }
+.st-head h2 { font-size: 20px; }
+.st-moon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.16), rgba(164, 91, 255, 0.18) 60%);
+  box-shadow: 0 0 0 1px rgba(164, 91, 255, 0.35), 0 0 22px rgba(164, 91, 255, 0.25);
+  color: #efe6ff;
+  font-size: 18px;
+}
+
+/* running timer: ring + copy + extend / off */
+.st-now {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--cp-line, #3a2156);
+}
+.st-ring {
+  --st-p: 1;
+  flex: none;
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #1b0f2a 82%, transparent 84%),
+    conic-gradient(var(--st-accent) calc(var(--st-p) * 360deg), rgba(255, 255, 255, 0.1) 0);
+}
+.st-ring span {
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.st-ring i { color: var(--st-accent); font-size: 20px; }
+.st-now.is-fading .st-ring { animation: st-breathe 2.4s ease-in-out infinite; }
+@keyframes st-breathe { 50% { opacity: 0.55; } }
+.st-now-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.st-now-copy b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.st-now-copy small { font-size: 12.5px; color: var(--text-sub); }
+.st-now-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.st-pill {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.st-pill:hover { background: rgba(255, 255, 255, 0.12); }
+.st-off { border-color: transparent; background: transparent; color: var(--text-sub); text-decoration: underline; text-underline-offset: 3px; }
+.st-off:hover { color: var(--text); background: transparent; }
+
+/* choices */
+.st-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.st-chip {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: var(--cp-field, rgba(255, 255, 255, 0.06));
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.st-chip:hover { background: rgba(255, 255, 255, 0.11); }
+.st-chip:active { transform: scale(0.97); }
+.st-chip.is-on,
+.st-custom-toggle.is-open {
+  border-color: var(--st-accent);
+  background: color-mix(in srgb, var(--st-accent) 18%, transparent);
+}
+.st-chip i { margin-right: 6px; color: var(--text-sub); }
+.st-chip.is-on i { color: var(--st-accent); }
+/* desktop 4 columns: 7 presets + Custom = two even rows, "End of this song" across the bottom */
+.st-wide { grid-column: 1 / -1; }
+
+.st-custom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--cp-line, #3a2156);
+}
+.st-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.st-step button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  cursor: pointer;
+}
+.st-step button:disabled { opacity: 0.35; cursor: default; }
+.st-step label { display: flex; align-items: baseline; gap: 3px; min-width: 0; }
+.st-step input {
+  width: 2.6ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  -moz-appearance: textfield;
+}
+.st-step input::-webkit-outer-spin-button,
+.st-step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.st-step input:focus { outline: 2px solid var(--st-accent); outline-offset: 2px; border-radius: 4px; }
+.st-step span { font-size: 13px; color: var(--text-sub); }
+.st-start {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--st-accent);
+  color: #0d0714;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.st-start:disabled { opacity: 0.4; cursor: default; }
+
+/* phones: bottom sheet (the .cp-* rules make it one); 3 columns read better on 360–430 px */
+@media (max-width: 768px) {
+  .st-sheet { gap: 14px; }
+  .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* phones 3 columns: … 2 hours + Custom (2 wide), then "End of this song" */
+  .st-custom-toggle { grid-column: span 2; }
+  .st-head { touch-action: none; }
+}
+@media (max-width: 380px) {
+  .st-now { gap: 12px; padding: 12px; }
+  .st-ring { width: 64px; height: 64px; }
+  .st-ring span { font-size: 13px; }
+  .st-step button { width: 32px; height: 32px; }
+}
+
+/* ---------- player bar badge (desktop) ---------- */
+.App__sleep-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-right: 6px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--mood-accent, #b07cff) 55%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mood-accent, #b07cff) 14%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.App__sleep-badge i { color: var(--mood-accent, #b07cff); font-size: 12px; }
+.App__sleep-badge:hover { background: color-mix(in srgb, var(--mood-accent, #b07cff) 24%, transparent); }
+.App__sleep-badge.is-fading,
+.App__np-sleep.is-fading { animation: st-breathe 2.4s ease-in-out infinite; }
+/* phones: the player bar has no room (the badge lives on the Now Playing page) */
+@media (max-width: 768px) {
+  .App__sleep-badge { display: none; }
+}
+
+/* equalizer-bars menu + song ⋯ menu entries */
+.App__now-menu-sleep small { font-variant-numeric: tabular-nums; }
+.App__song-menu-note {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* ---------- phone Now Playing page: moon (+ countdown) in the small tools row ---------- */
+.App__np-sleep { display: none; }
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__np-sleep { display: grid; }
+  .App__np-tools .App__np-sleep.is-on {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    height: 32px;
+    padding: 0 12px;
+    margin-left: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--mood-accent, #b07cff) 16%, transparent);
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .App__np-tools .App__np-sleep.is-on span { color: var(--text); font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-now.is-fading .st-ring, .App__sleep-badge.is-fading, .App__np-sleep.is-fading { animation: none; }
+}
