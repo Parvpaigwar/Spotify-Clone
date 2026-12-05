@@ -266,20 +266,22 @@ for (const mode of MODES) {
   await waitFor(`document.querySelectorAll('#podcastRows section:not([hidden]) [app-episode-card]').length`, 30000);
   await sleep(800);
   await snap(`${mode}-podcasts-phone`);
-  // on phones What's new and Friends are rows on the Profile page; Browse is the folder inside the search bar
+  // on phones What's new and Friends are tiles in the features hub (home "Features" chip, 2026-12-05); Browse is the folder inside the search bar
   const reach = [];
-  for (const [label, name, marker] of [["What's new", "whatsnew", "[app-whats-new-page]"], ["Friend activity", "friends", "[app-friends-page]"], ["Browse", "browse", "[app-browse-page]"]]) {
+  for (const [tile, name, marker] of [["whats-new", "whatsnew", "[app-whats-new-page]"], ["friends", "friends", "[app-friends-page]"], ["browse", "browse", "[app-browse-page]"]]) {
     if (name === "browse") await page.evaluate(`document.querySelector('.App__search-form #searchNavButton').click()`);
     else {
-      await page.evaluate(`document.querySelector('.App__user').click()`);
-      await waitFor(`!!document.querySelector('#profileMore')`, 8000);
-      await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row')].find(b => b.textContent.includes(${js(label)}))?.click()`);
+      await page.evaluate(`document.querySelector('#logoHome').click()`);
+      await waitFor(`!!document.querySelector('#featuresChip')`, 8000);
+      await page.evaluate(`document.querySelector('#featuresChip').click()`);
+      await waitFor(`!!document.querySelector('#featuresHub [data-feature=${js(tile)}]')`, 4000);
+      await page.evaluate(`document.querySelector('#featuresHub [data-feature=${js(tile)}]')?.click()`);
     }
     if (await waitFor(`!!document.querySelector('${marker}')`, 8000)) reach.push(name);
     await sleep(name === "browse" ? 4000 : 2500);
     await snap(`${mode}-${name}-phone`);
   }
-  check(`${mode}: phone: What's new, friends (Profile) and Browse (search bar) reachable`, reach.length === 3, reach.join(", "));
+  check(`${mode}: phone: What's new, friends (features hub) and Browse (search bar) reachable`, reach.length === 3, reach.join(", "));
   await page.evaluate(`document.querySelector('.App__user').click()`);
   await waitFor(`!!document.querySelector('#styleSetting')`, 8000);
   await page.evaluate(`document.querySelector('#styleSetting').scrollIntoView({ block: 'start' })`);

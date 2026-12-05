@@ -1,0 +1,83 @@
+// The features hub's tiles (browse/features/*, 2026-12-05, user: "show these somewhere easier to reach").
+// ONE typed list used by the hub sheet (features-hub.component.ts), the "Your tools" strip in Your Library
+// (features-strip.component.ts) and the Profile page's "All features" row. Same in Web and App mode.
+//
+// Adding a tile = one entry here: an id (also `data-feature` on the tile, for tests), a Font Awesome icon, a short
+// label (+ an optional longer `sub` for screen readers / the title tooltip), the action (gets the app Injector, so
+// any service can be reached: `inj.get(MyService).open()`), and optionally `show` (hide it, e.g. admins only),
+// `badge` (a dot = true, a number, or nothing) and `busy`. Tiles keep their order; `strip: true` also puts the tile
+// in the Your Library strip.
+import { Injector } from '@angular/core';
+import { ViewService } from '../view.service';
+import { AccountService } from '../../core/account.service';
+import { WhatsNewService } from '../whats-new.service';
+import { BlendEntryService } from '../blend/blend-entry.service';
+import { JamService } from '../../jam/jam.service';
+import { ReportsService } from '../reports/reports.service';
+import { AdminApiService } from '../admin/admin-api.service';
+
+export interface FeatureTile {
+  id: string;
+  /** Font Awesome classes, e.g. 'fa-solid fa-chart-bar'. */
+  icon: string;
+  label: string | ((inj: Injector) => string);
+  /** One line about it (tooltip + aria-label). */
+  sub?: string;
+  action: (inj: Injector) => void;
+  /** Shown only when this answers true (default: always). Read inside a template: signals are tracked. */
+  show?: (inj: Injector) => boolean;
+  /** true = a dot, a number > 0 = a count badge, falsy = nothing. */
+  badge?: (inj: Injector) => boolean | number;
+  /** The action is running (the tile is disabled meanwhile). */
+  busy?: (inj: Injector) => boolean;
+  /** Also in the compact Your Library strip. */
+  strip?: boolean;
+}
+
+const views = (inj: Injector) => inj.get(ViewService);
+
+export const FEATURE_TILES: FeatureTile[] = [
+  {
+    id: 'stats', icon: 'fa-solid fa-chart-bar', label: 'Stats', sub: 'What you really listened to', strip: true,
+    action: (inj) => views(inj).open({ kind: 'stats' }),
+  },
+  {
+    id: 'import', icon: 'fa-solid fa-file-import', label: 'Import', sub: 'Bring your playlists over', strip: true,
+    action: (inj) => views(inj).open({ kind: 'import' }),
+  },
+  {
+    id: 'whats-new', icon: 'fa-regular fa-bell', label: "What's new", sub: 'New releases from artists you play',
+    action: (inj) => views(inj).open({ kind: 'whats-new' }),
+    badge: (inj) => inj.get(WhatsNewService).hasNew(),
+  },
+  {
+    id: 'blend', icon: 'fa-solid fa-bone', label: 'Bone Blend', sub: "One playlist from your taste and your friends'", strip: true,
+    action: (inj) => void inj.get(BlendEntryService).create(),
+    busy: (inj) => inj.get(BlendEntryService).busy(),
+  },
+  {
+    id: 'jam', icon: 'fa-solid fa-headphones', label: (inj) => (inj.get(JamService).inJam() ? 'Your Jam' : 'Jam'),
+    sub: 'Listen together with friends, in real time', strip: true,
+    action: (inj) => void inj.get(JamService).start(),
+    busy: (inj) => inj.get(JamService).busy(),
+  },
+  {
+    id: 'friends', icon: 'fa-solid fa-user-group', label: 'Friends', sub: 'What your friends are playing', strip: true,
+    action: (inj) => views(inj).open({ kind: 'friends' }),
+  },
+  {
+    id: 'report', icon: 'fa-solid fa-bug', label: 'Report a bug', sub: 'Report a bug or suggest something to the people who build Marrow',
+    action: (inj) => inj.get(ReportsService).open(),
+  },
+  {
+    id: 'my-reports', icon: 'fa-regular fa-envelope', label: 'My reports', sub: 'Status and our answers',
+    action: (inj) => inj.get(ReportsService).openMine(),
+    badge: (inj) => inj.get(ReportsService).unreadReplies() > 0,
+  },
+  {
+    id: 'admin', icon: 'fa-solid fa-skull', label: 'Admin', sub: "Who joined and what's happening in Marrow",
+    action: (inj) => views(inj).open({ kind: 'admin' }),
+    show: (inj) => !!inj.get(AccountService).user()?.isAdmin,
+    badge: (inj) => inj.get(AdminApiService).newReports(),
+  },
+];

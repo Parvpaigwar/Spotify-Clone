@@ -16,6 +16,7 @@ import { playlistCover } from '../core/skulls';
 import { YtMusicApi } from '../core/ytmusic';
 import { LibraryActionsService } from './library-actions.service';
 import { CreatePlaylistService } from './create-playlist.service';
+import { FeaturesHubService } from './features/features-hub.service';
 import { MHomeComponent } from './m-home/m-home.component';
 import { isApp } from '../core/mode';
 import { DeviceMusic } from '../core/device/device-music.service';
@@ -77,6 +78,7 @@ export class MainViewComponent {
   private readonly mixes = inject(MixesService);
   protected readonly actions = inject(LibraryActionsService);
   private readonly createSheet = inject(CreatePlaylistService);
+  protected readonly features = inject(FeaturesHubService);
   private readonly api = inject(YtMusicApi);
   readonly home = inject(HomeSongsService);
   readonly search = inject(SearchService);

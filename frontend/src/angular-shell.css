@@ -32,6 +32,8 @@
 @import "./blend.css";
 /* "New playlist" sheet + "Save to playlist" pop-over (browse/create-playlist.*, browse/playlist-picker.component.ts) */
 @import "./create-playlist.css";
+/* Features hub: grid sheet + entry buttons + Your Library "Your tools" strip (browse/features/*) */
+@import "./features-hub.css";
 /* Toasts: compact glass pill at the bottom, enter / exit motion (ui/toast.service.ts) */
 @import "./toast.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:

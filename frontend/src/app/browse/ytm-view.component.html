@@ -67,6 +67,7 @@
         <!-- ================= Your Library (everything, as a grid) ================= -->
         <h1 class="App__greeting">Your Library</h1>
         <p class="App__tagline">Everything you've dug up, kept in one crypt <i class="fa-solid fa-bone" aria-hidden="true"></i></p>
+        <div app-features-strip place="page" id="libraryTools"></div>
 
         <div class="lib-page-tools">
           <div class="App__chips ytm-chips lib-page-chips" role="toolbar" aria-label="Show only">
@@ -269,12 +270,9 @@
           <section class="App__section ytm-shelf ytm-settings pf-card" id="profileMore">
             <div class="App__section-header"><h2>More</h2></div>
             <nav class="pf-links" aria-label="More">
-              <button class="pf-row" type="button" (click)="views.open({ kind: 'stats' })"><span class="pf-row-main"><i class="fa-solid fa-chart-bar" aria-hidden="true"></i><span><b>Listening stats</b><small>What you really listened to</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-              <button class="pf-row" type="button" (click)="views.open({ kind: 'import' })"><span class="pf-row-main"><i class="fa-solid fa-file-import" aria-hidden="true"></i><span><b>Import playlists</b><small>Bring your playlists over</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-              <button class="pf-row" type="button" (click)="views.open({ kind: 'whats-new' })"><span class="pf-row-main"><i class="fa-regular fa-bell" aria-hidden="true"></i><span><b>What's new</b><small>New releases from artists you play</small></span></span>@if (news.hasNew()) {<span class="mw-dot mw-dot--row" aria-label="New"></span>} @else {<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>}</button>
-              <button class="pf-row" type="button" id="blendProfileRow" (click)="blendEntry.create()" [disabled]="blendEntry.busy()"><span class="pf-row-main"><i class="fa-solid fa-bone" aria-hidden="true"></i><span><b>Start a Bone Blend</b><small>One playlist from your taste and your friends'</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-              <button class="pf-row" type="button" id="jamProfileRow" (click)="jam.start()" [disabled]="jam.busy()"><span class="pf-row-main"><i class="fa-solid fa-headphones" aria-hidden="true"></i><span><b>{{ jam.inJam() ? 'Your Jam' : 'Start a Jam' }}</b><small>Listen together with friends, in real time</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-              <button class="pf-row" type="button" (click)="views.open({ kind: 'friends' })"><span class="pf-row-main"><i class="fa-solid fa-user-group" aria-hidden="true"></i><span><b>Friend activity</b><small>What your friends are playing</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+              <!-- Stats, Import, What's new, Bone Blend, Jam, Friends… live in the features hub since 2026-12-05
+                   (browse/features/*: top bar grid button, phone home chip, Your Library "Your tools") -->
+              <button class="pf-row" type="button" id="featuresProfileRow" aria-haspopup="dialog" (click)="features.open()"><span class="pf-row-main"><i class="fa-solid fa-grip" aria-hidden="true"></i><span><b>All features</b><small>Stats, Import, Bone Blend, Jam, Friends…</small></span></span>@if (news.hasNew()) {<span class="mw-dot mw-dot--row" aria-label="New"></span>} @else {<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>}</button>
               <button class="pf-row" type="button" id="reportProfileRow" (click)="reports.open()"><span class="pf-row-main"><i class="fa-solid fa-bug" aria-hidden="true"></i><span><b>Report a bug / Suggest something</b><small>Tell the people who build Marrow</small></span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
               <button class="pf-row" type="button" id="myReportsProfileRow" (click)="reports.openMine()"><span class="pf-row-main"><i class="fa-regular fa-envelope" aria-hidden="true"></i><span><b>My reports</b><small>Status and our answers</small></span></span>@if (reports.unreadReplies()) {<span class="mw-dot mw-dot--row" aria-label="New answer"></span>} @else {<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>}</button>
               @if (account$.user()?.isAdmin) {

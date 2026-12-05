@@ -11,7 +11,7 @@ const MOBILE = process.env.MOBILE === "1";
 const BLOCK = ["*googleapis.com/youtube*", "*itunes.apple.com*"];
 const INIT = `try { localStorage.setItem('marrowModeLS', 'app'); } catch {}`;
 
-const b = await launch(MOBILE ? 9412 : 9411);
+const b = await launch(Number(process.env.CDP_PORT) || (MOBILE ? 9412 : 9411));
 const p = await openPage(b.port, MOBILE ? { width: 400, height: 850, mobile: true, block: BLOCK, init: INIT } : { width: 1440, height: 900, block: BLOCK, init: INIT });
 let pass = 0, fail = 0;
 const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"} ${name}${extra ? "  " + extra : ""}`); };

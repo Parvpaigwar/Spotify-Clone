@@ -772,6 +772,28 @@ SimpMusic's `SearchScreen.kt` (history / suggestions / results states). Files: `
   locked after 10 px (vertical = normal scrolling). State = `ui.libraryDrawerOpen` (Back stack entry as before).
 - Test: `frontend/test/profile-edit.mjs` (phone 390, App mode, throwaway `e2e_pe_*`; PY / SQLITE_PATH like otp.mjs).
 
+## Features hub (2026-12-05, user: "show these somewhere easier to reach, like a grid")
+The extras that used to hide in the Profile page's "More" card (Stats, Import, What's new, Bone Blend, Jam, Friends,
+Report a bug, My reports, Admin for admins) are one grid of icon tiles: `browse/features/` (`features.ts` = the
+tile list, `features-hub.service.ts` = open / close / run, `features-hub.component.ts` = the sheet, mounted in
+`app.html`; `features-strip.component.ts` = "Your tools" row), styles `src/features-hub.css`. Same in Web and App mode.
+- Sheet: phones (≤768px) = bottom sheet (grip, drag down: `ui/sheet-drag.ts`; 4 columns, 3 under 380px), desktop =
+  centred panel (5 columns). Tiles stagger in (transform / opacity, off with reduced motion). ✕ / Escape / backdrop /
+  Back close it (NavStack overlay `features`); a tile closes it and runs the same call its old Profile row made, so
+  Back from that page = Home. Opening it closes the phone Library drawer and refreshes the My reports / Admin dots.
+- Entry points: desktop top bar grid button `#featuresButton` (left of the bell; hidden on phones with the other
+  top-bar icons), phone home chips row "Features" chip `#featuresChip` (after the → Library chip), Your Library
+  sidebar / phone drawer strip (All + Stats, Import, Bone Blend, Jam, Friends) above the chips, the Your Library page
+  (`#libraryTools`: All + every tile), Profile → More → "All features" `#featuresProfileRow`. Profile's More keeps
+  only All features, Report a bug (`#reportProfileRow`), My reports (`#myReportsProfileRow`) and Admin
+  (`#adminProfileRow`, admins). Tiles carry `data-feature="<id>"`.
+- **Add a tile** = one entry in `FEATURE_TILES` (`features.ts`): `{ id, icon: 'fa-solid fa-…', label, sub?, action:
+  (inj) => inj.get(SomeService).open(), show?, badge?, busy?, strip? }` (`label` may be a function; `show` / `badge`
+  read signals, so they stay live). Order in the array = order on screen. Planned: Equalizer, Sleep timer.
+- Test: `test/features-hub.mjs` (USER_TOKEN = verified listener, ADMIN_TOKEN = is_staff, made with manage.py shell on
+  a DB copy; 40 checks phone 390 / 360 + desktop 1440; screenshots `test/out/features-hub/`). profile / home /
+  ytmusic / accounts-import / share-blend tests now reach Stats / Import / What's new / Friends / Blend via the hub.
+
 ## Smooth animations rule
 Anything that moves continuously (ride lane, lyrics, visualizers) runs in requestAnimationFrame OUTSIDE Angular
 (NgZone.runOutsideAngular), reads the exact time each frame (PlayerService.getPlaybackTime), and animates only

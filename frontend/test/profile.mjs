@@ -88,7 +88,7 @@ async function run(mobile, mode, port) {
     check(`${tag}: big picture + name + Change picture first`, hero.pic >= 90 && hero.name === "Not logged in" && hero.change, JSON.stringify(hero));
     check(`${tag}: log in / sign up on the Profile`, await page.evaluate(`!!document.querySelector('#accountSection .ytm-auth input[name=username]') && document.querySelectorAll('#accountSection .ytm-modes--page button').length === 2`));
     const more = await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row b')].map(b => b.textContent.trim())`);
-    check(`${tag}: More = stats, import, What's new, friends`, ["Listening stats", "Import playlists", "What's new", "Friend activity"].every((x) => more.includes(x)), more.join(", "));
+    check(`${tag}: More = All features (stats, import, What's new, friends… in the hub) + reports`, ["All features", "My reports"].every((x) => more.includes(x)), more.join(", "));
     check(`${tag}: dev Mode switch on the Profile (dev server)`, await page.evaluate(`document.querySelector('#modeSetting .ytm-modes button.is-active')?.textContent.trim().toLowerCase() === '${mode}'`));
     check(`${tag}: lyrics timing slider`, await page.evaluate(`!!document.querySelector('#lyricsTiming input[type=range]')`));
     const leaks = await page.evaluate(`(document.body.innerText.match(${RESEARCH}g) || [])`);
@@ -105,7 +105,7 @@ async function run(mobile, mode, port) {
     check(`${tag}: …and snaps back`, !!(await waitFor(page, `!document.body.classList.contains('is-sunburnt')`, 3000)));
 
     // Listening stats from the Profile (a page opened from the More list)
-    await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row')].find((r) => /Listening stats/.test(r.textContent)).click()`);
+    await page.evaluate(`(async () => { document.querySelector('#featuresProfileRow').click(); await new Promise((r) => setTimeout(r, 400)); document.querySelector('#featuresHub [data-feature="stats"]').click(); })()`); // Profile → All features (hub) → Stats
     check(`${tag}: Listening stats opens from the Profile`, !!(await waitFor(page, `document.querySelector('.ytm-view')?.dataset.view === 'stats'`, 5000)));
 
     // logo = Home closes the page

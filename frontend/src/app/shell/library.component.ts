@@ -8,6 +8,7 @@ import { LibraryActionsService } from '../browse/library-actions.service';
 import { LibraryFilter, LibraryItemsService } from '../browse/library-items.service';
 import { CreatePlaylistService } from '../browse/create-playlist.service';
 import { ShareService } from '../browse/share/share.service';
+import { FeaturesStripComponent } from '../browse/features/features-strip.component';
 
 // Left: Your Library (old index.html lines 69-169). Host = <nav class="App__nav-bar" aria-label="Your Library">.
 // Chips filter the list (Playlists / Artists / Albums / Podcasts), the magnifier filters it by text, the sort
@@ -18,6 +19,7 @@ import { ShareService } from '../browse/share/share.service';
 @Component({
   selector: 'nav[app-library]',
   host: { class: 'App__nav-bar', 'aria-label': 'Your Library', '[class.is-drawer-open]': 'ui.libraryDrawerOpen()', '(document:keydown.escape)': 'ui.libraryDrawerOpen.set(false)' },
+  imports: [FeaturesStripComponent],
   templateUrl: './library.component.html',
 })
 export class LibraryComponent {

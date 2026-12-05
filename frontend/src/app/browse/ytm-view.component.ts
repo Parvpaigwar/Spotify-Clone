@@ -39,6 +39,8 @@ import { GoogleButtonComponent } from '../ui/google-button.component';
 import { ReportsService } from './reports/reports.service';
 import { ReportPageComponent } from './reports/report-page.component';
 import { AdminApiService } from './admin/admin-api.service';
+import { FeaturesStripComponent } from './features/features-strip.component';
+import { FeaturesHubService } from './features/features-hub.service';
 
 interface PageData {
   header?: YtHeader;
@@ -57,7 +59,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -77,6 +79,7 @@ export class YtmViewComponent {
   private readonly share = inject(ShareService);
   protected readonly reports = inject(ReportsService);
   protected readonly adminApi = inject(AdminApiService);
+  protected readonly features = inject(FeaturesHubService);
 
   // Mode (core/mode.ts): the switch is a development tool
   protected readonly mode = MODE;

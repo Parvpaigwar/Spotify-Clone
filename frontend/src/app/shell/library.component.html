@@ -10,6 +10,9 @@
   </div>
 </div>
 
+<!-- "Your tools": Stats, Import, Bone Blend, Jam, Friends + All = the features hub (browse/features/*) -->
+<div app-features-strip></div>
+
 <div class="App__chips lib-chips" role="toolbar" aria-label="Show only">
   @if (lib.filter()) {
     <button class="sidebuttons chip lib-chip-clear" (click)="lib.filter.set(null)" aria-label="Show everything"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -50,7 +53,7 @@
           @case ('artists') {No artists yet. Follow one on their page.}
           @case ('albums') {No albums yet. Save one on its page.}
           @case ('podcasts') {No episodes yet. Save one from Podcasts on Home.}
-          @default {Nothing here yet. Make a playlist with +, like songs, or import one (⚙️ menu).}
+          @default {Nothing here yet. Make a playlist with +, like songs, or import one (Your tools above).}
         }
       }
     </li>

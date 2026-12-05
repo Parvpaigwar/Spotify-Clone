@@ -161,9 +161,9 @@ try {
   // ================= 2. Bone Blend =================
   console.log("\n== Bone Blend (desktop) ==");
   await pa.evaluate(`document.querySelector('.App__user').click()`);
-  await waitFor(pa, `document.querySelector('#blendProfileRow')`);
-  await pa.evaluate(`document.querySelector('#blendProfileRow').click()`);
-  check("A: Profile → “Start a Bone Blend” opens the Blend page", await waitFor(pa, `document.querySelector('.bb-page .ytm-kicker')?.textContent.trim() === 'Bone Blend'`));
+  await waitFor(pa, `document.querySelector('#featuresProfileRow')`);
+  await pa.evaluate(`(async () => { document.querySelector('#featuresProfileRow').click(); await new Promise((r) => setTimeout(r, 400)); document.querySelector('#featuresHub [data-feature="blend"]').click(); })()`); // Profile → All features → Bone Blend (2026-12-05)
+  check("A: Profile → All features → “Bone Blend” opens the Blend page", await waitFor(pa, `document.querySelector('.bb-page .ytm-kicker')?.textContent.trim() === 'Bone Blend'`));
   check("A: alone → invite prompt, no score yet", await waitFor(pa, `!document.querySelector('[data-bb-score]') && document.querySelector('.bb-description')?.textContent.includes('Invite')`));
   check("A: the Blend is in A's sidebar", await waitFor(pa, `!!document.querySelector('[data-lib-key^="blend:"]')`));
   const n0 = await pa.evaluate(`window.__copied.length`);
