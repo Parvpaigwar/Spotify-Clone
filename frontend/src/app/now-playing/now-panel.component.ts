@@ -1,3 +1,4 @@
+import { EqualizerService } from '../playback/equalizer/equalizer.service';
 import { Component, DestroyRef, ElementRef, Injector, NgZone, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { attachSheetDrag } from '../ui/sheet-drag';
 import { UiStateService } from '../core/ui-state.service';
@@ -149,6 +150,7 @@ import { installSongSwipe } from './song-swipe';
           @if (meta().artist?.view) {<button type="button" role="menuitem" (click)="openPage(meta().artist.view)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to artist</button>}
           @if (meta().albumView) {<button type="button" role="menuitem" (click)="openPage(meta().albumView)"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Go to album</button>}
           <button type="button" role="menuitem" class="App__song-menu-jam" (click)="openJam()"><i class="fa-solid fa-headphones" aria-hidden="true"></i> {{ jam.inJam() ? 'Your Jam' : 'Start a Jam' }}</button>
+          <button type="button" role="menuitem" class="App__song-menu-eq" (click)="openEqualizer()"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Equalizer</button>
           <button type="button" role="menuitem" (click)="share()"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Share · copy link' }}</button>
         </div>
       }
@@ -350,6 +352,13 @@ export class NowPanelComponent {
     this.menuOpen.set(false);
     this.view.setSize('half');
     this.jam.start();
+  }
+
+  private readonly equalizer = inject(EqualizerService);
+  /** The Equalizer sheet opens above everything (the song page / phone page stay as they are). */
+  protected openEqualizer(): void {
+    this.menuOpen.set(false);
+    this.equalizer.open();
   }
 
   protected menuPlayNext(): void {

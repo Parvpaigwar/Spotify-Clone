@@ -1284,3 +1284,39 @@ endpoint table, transport choice and research notes in `backend/README.md` "Jam"
   seek / song change / Jam queue, control rules, phone page, End; measured drift 10–120 ms, pause reaches the other
   browser in ~110 ms). Run on a COPY of the DB (Django `SQLITE_PATH=<copy> runserver 8012`, dev server
   `MARROW_API_URL=http://localhost:8012/api/v1 npx ng serve --port 4298 --live-reload false --hmr false`).
+
+## Equalizer (2026-12-05, user: "an equalizer like the Flow Equalizer app")
+Same feature set as that app, in Marrow's look (no name / logo / art copied): 5 / 10 / 12 bands (±12 dB), independent
+switches for Bands, Bass boost, Virtualizer (3D / wider stereo), Volume boost and Limiter (threshold, ratio, attack,
+release, post gain), 15 genre presets + the listener's own saved presets, auto-apply a preset when headphones / a
+speaker connect (and another for the phone speaker; best effort: `devicechange` + output count), backup / restore
+(JSON file) + the account copy. Entry points: player-bar equalizer-bars menu → "Equalizer", song page ⋯ menu →
+"Equalizer" (phones too); `EqualizerService.open()` for anything else (features hub).
+- Files: `playback/equalizer/` = `equalizer.service.ts` (state, persistence, routing, source hook, dev hook
+  `window.__marrowEq`), `eq-model.ts` (bands, presets as log-frequency curves, sanitize), `eq-graph.ts` (Web Audio
+  chain), `byte-stream.ts` (MediaSource feeder), `equalizer-sheet.component.ts` (overlay `equalizer` in the back
+  stack; phones = full-height bottom sheet, desktop = dialog) + `src/equalizer.css`. Shared graph in
+  `core/audio-route.ts` (`routeElement`: element → source → input → [EQ chain] → output → speakers; the visualizer's
+  analyser taps `output`). `PlayerService.setSourceHook / restartSource / currentUrl`. Settings: localStorage
+  `marrowEqLS` + preferences key `eq` (backend ALLOWED_KEYS), applied before the first song.
+- **OTA, no new APK (finding 2026-12-05).** Web Audio on the one `<audio>` element everywhere. googlevideo sends CORS
+  only to YouTube's own origins (curl with Origin music.youtube.com / www.youtube.com → `Access-Control-Allow-Origin`;
+  https://localhost (the app's WebView), capacitor://localhost, http://localhost:4301, https://marrow.fly.dev, null →
+  no header; OPTIONS → 400), so a direct catalog URL routed into Web Audio would go silent in the app. Fix in web code:
+  with the EQ on (or once routed) the app fetches the song's bytes over CapacitorHttp (the phone's IP, no CORS) in
+  512 KB ranges and appends them to a MediaSource (itag 140 = fragmented MP4 with a sidx box; webm/opus works
+  sequentially); the element plays a same-origin `blob:` URL, which can be routed. Whole song fetched ahead (keeps
+  playing with the screen off), long episodes 7 min ahead + old parts removed, sidx-based jumps for far seeks, a
+  failed range → `endOfStream('network')` → the player's normal fresh-link recovery. Turning the EQ on mid-song
+  reloads the song at the same second through the MediaSource. Rejected: a native `android.media.audiofx` plugin
+  (needs an APK; session 0 is deprecated and the WebView doesn't publish its audio session), Capacitor's built-in
+  `/_capacitor_http_interceptor_` proxy (needs `CapacitorHttp.enabled` in the APK's config + patches every fetch).
+- EQ off (default) = the element is NOT routed at all (playback exactly as before). Browsers can't undo a routing:
+  switching off later bypasses the chain (input → output) until the next launch / reload.
+- Web mode's video player (cross-origin iframe) can't be tuned: the sheet shows a gentle note; previews are tuned.
+- Test: `frontend/test/equalizer.mjs` (App mode; `marrowEqBytesLS=1` forces the MediaSource path in a browser so the
+  app's path is tested end to end through the dev proxy). Screenshots `frontend/test/out/equalizer/`.
+- Untested without a phone: AudioContext + MediaSource with the screen off on Android (the context is resumed on
+  `play` / `statechange` / visibility; a system-suspended context = silence until resumed), CapacitorHttp throughput
+  for the ranges (the visualizer already uses the same transport), auto-apply on Android WebView (output devices may
+  not be listed).

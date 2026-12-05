@@ -10,6 +10,7 @@
 //   appIcon        string                                      — chosen app / tab icon id (core/app-icons.ts; 'custom' = appIconCustom)
 //   appIconCustom  string (server-only, POST me/app-icon)      — the listener's own icon picture URL (never PATCHed)
 //   homeStyle      'classic' | 'bubbles'                        — home look (browse/bubbles/home-style.service.ts)
+//   eq             EqSettings                                  — equalizer + the listener's presets (playback/equalizer/eq-model.ts)
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { AccountService } from './account.service';
 import { YtMusicApi } from './ytmusic';

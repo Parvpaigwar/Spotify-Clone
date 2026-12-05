@@ -1,3 +1,4 @@
+import { EqualizerService } from '../playback/equalizer/equalizer.service';
 import { AfterViewInit, Component, DOCUMENT, ElementRef, NgZone, OnDestroy, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { UiStateService } from '../core/ui-state.service';
 import { NavigationService } from '../playback/navigation.service';
@@ -80,6 +81,9 @@ import { NavStackService } from '../core/nav-stack.service';
         @if (item.tab === 'queue' && queueCount()) {<small>{{ queueCount() }}</small>}
       </button>
     }
+    <button type="button" role="menuitem" class="App__now-menu-item" data-tab="equalizer" (click)="openEqualizer()">
+      <i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Equalizer</span>@if (eq.settings().on) {<small>On</small>}
+    </button>
   </div>
 }`,
 })
@@ -130,6 +134,12 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
 
   protected closeMenu(): void {
     this.menuOpen.set(false);
+  }
+
+  protected readonly eq = inject(EqualizerService);
+  protected openEqualizer(): void {
+    this.menuOpen.set(false);
+    this.eq.open();
   }
 
   protected pickTab(tab: NowTab): void {
