@@ -1398,6 +1398,12 @@ speaker connect (and another for the phone speaker; best effort: `devicechange` 
   browser App mode: the dev proxy `/__yt/gv` or the Marrow bridge; without the device engine → `NO_DEVICE`, never
   Django). A 401/403/404/410 = expired / refused link → `invalidateAudio` (next player client) and resolve again,
   keeping the bytes already fetched when itag + size match.
+- **Marrow's own songs (2026-12-05, user tested "Night Changes"):** numeric ids download too, key `own:<n>` (catalog
+  = `yt:<videoId>`, unchanged): the song's own file (`songAudio`, Cloudinary mp3; a CORS CDN, not our server) in the
+  same ranges, mime from the extension (`audio/mpeg`), no device resolve / client blame. They play back under their
+  numeric id (`toSong` uses the songsLS record), offline from blob: like the rest (PlaySongService's own-file branch +
+  warmNext). iTunes 30 s previews (`itunes:<n>`) stay NOT downloadable. A download that comes back empty / short /
+  not the advertised size is a failure (410 → fresh link), never stored.
 - **Storage = IndexedDB inside the WebView** (db `marrowDownloads`: `meta` index, `audio` = one Blob per song,
   `covers` = small cover Blob; written in ONE transaction). `navigator.storage.persist()` at the first download;
   the page shows `storage.estimate()`. Files belong to the DEVICE (logout keeps them, whoever is logged in sees them).

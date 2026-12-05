@@ -9,8 +9,11 @@
 // asked once at the first download).
 
 export interface DownloadMeta {
-  id: string; // the song id ("yt:<videoId>")
-  videoId: string;
+  id: string; // the download key: "yt:<videoId>" (catalog) or "own:<n>" (Marrow's own files)
+  videoId: string; // '' for Marrow's own songs
+  /** Marrow's own songs: the song's id in songsLS (a number) and the file it was downloaded from */
+  songId?: string | number;
+  url?: string;
   name: string;
   singer: string;
   artists?: { name: string; browseId: string | null }[];

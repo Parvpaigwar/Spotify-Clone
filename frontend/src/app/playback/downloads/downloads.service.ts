@@ -20,6 +20,7 @@ import { SongData, SongId, StoredSong } from '../../core/models';
 import { MODE_SWITCH, isApp } from '../../core/mode';
 import { StorageService } from '../../core/storage.service';
 import { YtMusicApi, videoIdOf } from '../../core/ytmusic';
+import { imageUrl, songUrl } from '../../core/media';
 import { ToastService } from '../../ui/toast.service';
 import { ViewService } from '../../browse/view.service';
 import { DownloadMeta, store } from './download-store';
@@ -36,8 +37,11 @@ export interface DlState {
 
 /** What the queue keeps about a song (enough to download it and list it offline). */
 export interface DlSong {
-  id: string; // "yt:<videoId>"
-  videoId: string;
+  id: string; // "yt:<videoId>" or "own:<n>"
+  videoId: string; // '' for Marrow's own songs
+  /** Marrow's own songs: the numeric id and the file (Cloudinary / /songs/…) to download */
+  songId?: string | number;
+  url?: string;
   name: string;
   singer: string;
   image: string;
@@ -68,16 +72,31 @@ const readJson = <T>(key: string, fallback: T): T => {
   }
 };
 
-/** The song any card / row / stored song points at, as a download key ("yt:<videoId>"), or null (not a catalog song). */
+/** Marrow's own songs have numeric ids (data/*.json; the files live on Cloudinary / public/songs). */
+const isOwnId = (id: unknown) => /^\d+$/.test(String(id ?? ''));
+
+/** The song any card / row / stored song points at, as a download key, or null (can't be downloaded):
+ *  "yt:<videoId>" = a catalog song, "own:<n>" = one of Marrow's own songs (a plain file on a CORS CDN).
+ *  iTunes cards ("itunes:<n>", 30 s previews) are never downloadable. */
 export const dlKey = (song: unknown): string | null => {
   if (song == null) return null;
   if (typeof song !== 'object') {
     const v = videoIdOf(song);
-    return v ? `yt:${v}` : null;
+    if (v) return `yt:${v}`;
+    if (String(song).startsWith('own:')) return String(song);
+    return isOwnId(song) ? `own:${song}` : null;
   }
   const s = song as any;
   const v = s.videoId || videoIdOf(s.id);
-  return v && /^[A-Za-z0-9_-]{11}$/.test(v) ? `yt:${v}` : null;
+  if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return `yt:${v}`;
+  if (isOwnId(s.id) && (s.songAudio || s.song || s.url)) return `own:${s.id}`;
+  return null;
+};
+
+/** The audio file type from a file address (Marrow's own songs are MP3s). */
+const mimeOf = (url: string) => {
+  const ext = (/\.([a-z0-9]{2,4})(?:[?#]|$)/i.exec(url)?.[1] || '').toLowerCase();
+  return ({ mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', wav: 'audio/wav', flac: 'audio/flac' } as Record<string, string>)[ext] || 'audio/mpeg';
 };
 
 /** Small cover address (catalog thumbnails carry their size in the URL). */
@@ -406,15 +425,23 @@ export class DownloadsService {
     const at = list.findIndex((m) => m.id === key);
     const next = list[(at + 1) % list.length];
     if (list.length === 1 && at === 0) return undefined; // only the song that just ended
-    this.storage.saveSong(this.toSong(next));
-    return next.id;
+    const song = this.toSong(next);
+    this.storage.saveSong(song);
+    return song.id;
   }
 
   /** A downloaded song as a Marrow card (songsLS shape via saveSong). */
   toSong(m: DownloadMeta): SongData {
+    if (!m.videoId) {
+      // Marrow's own song: its full songsLS record when it's there (mood / genre / album stay as they were)
+      const id = Number(m.songId ?? m.id.slice(4));
+      const s = this.storage.getSongsFromLS().find((x) => String(x.id) === String(id));
+      if (s) return { id: s.id, name: s.songName, singer: s.songSinger, image: s.songImage, song: s.songAudio || m.url || '', genre: s.genre, mood: s.mood, duration: s.duration ?? m.duration, artists: s.artists, album: s.album ?? null };
+    }
     return {
-      id: m.id, name: m.name, singer: m.singer, image: m.image, song: '', duration: m.duration, videoId: m.videoId,
-      artists: m.artists, album: m.album ?? null,
+      // Marrow's own songs play back under their original numeric id (likes, history, the library copy all match)
+      id: m.videoId ? m.id : Number(m.songId ?? m.id.slice(4)), name: m.name, singer: m.singer, image: m.image, song: m.url || '',
+      duration: m.duration, ...(m.videoId ? { videoId: m.videoId } : {}), artists: m.artists, album: m.album ?? null,
     };
   }
 
@@ -458,20 +485,29 @@ export class DownloadsService {
     const parts: (ArrayBuffer | undefined)[] = [];
     let stream: { href: string; mimeType: string; itag: number; contentLength: number | null } | null = null;
     let lastPaint = 0;
+    const progress = (received: number, total: number) => {
+      const now = performance.now();
+      if (now - lastPaint < 150 && received < total) return; // a few repaints per second are enough
+      lastPaint = now;
+      this.zone.run(() => this.setState(id, { status: 'downloading', progress: total ? received / total : 0, received, total }));
+    };
     try {
-      for (let attempt = 0; ; attempt++) {
+      if (!videoId) {
+        // Marrow's own song: its file straight from the CDN (Cloudinary sends CORS; the phone uses CapacitorHttp)
+        const href = new URL(song.url || '', location.href).href;
+        if (!song.url) throw new Error('No file for this song');
+        await downloadRanges(href, parts, 0, ctrl.signal, progress);
+        stream = { href, mimeType: mimeOf(href), itag: 0, contentLength: null };
+      }
+      let fetched = !!stream; // (own songs: done above)
+      for (let attempt = 0; !fetched; attempt++) {
         const s = await this.api.deviceStream(videoId);
         if (ctrl.signal.aborted) return;
         if (stream && (s.itag !== stream.itag || s.contentLength !== stream.contentLength)) parts.length = 0; // other file: start over
         stream = s;
         try {
-          await downloadRanges(s.href, parts, s.contentLength || 0, ctrl.signal, (received, total) => {
-            const now = performance.now();
-            if (now - lastPaint < 150 && received < total) return; // a few repaints per second are enough
-            lastPaint = now;
-            this.zone.run(() => this.setState(id, { status: 'downloading', progress: total ? received / total : 0, received, total }));
-          });
-          break;
+          await downloadRanges(s.href, parts, s.contentLength || 0, ctrl.signal, progress);
+          fetched = true;
         } catch (e: any) {
           // the link expired / was refused: blame its player client (like a failed playback) and resolve again
           if (e?.name !== 'AbortError' && [401, 403, 404, 410].includes(e?.status) && attempt < 2) {
@@ -484,10 +520,11 @@ export class DownloadsService {
       if (ctrl.signal.aborted || !stream) return;
       const mime = (stream.mimeType || 'audio/mp4').split(';')[0].trim() || 'audio/mp4';
       const audio = new Blob(parts as ArrayBuffer[], { type: mime });
+      if (audio.size < 20_000 || (stream.contentLength && audio.size !== stream.contentLength)) throw new Error(`The file came back incomplete (${audio.size} of ${stream.contentLength ?? '?'} bytes, ${parts.filter(Boolean).length} parts)`);
       const cover = await fetchCoverAny([smallCover(song.image), song.image], ctrl.signal);
       if (ctrl.signal.aborted) return;
       const meta: DownloadMeta = {
-        id, videoId, name: song.name, singer: song.singer, artists: song.artists, album: song.album ?? null,
+        id, videoId, songId: song.songId, url: song.url, name: song.name, singer: song.singer, artists: song.artists, album: song.album ?? null,
         duration: song.duration, image: song.image, size: audio.size, coverSize: cover?.size || 0, mime, itag: stream.itag, at: Date.now(),
       };
       await store.put(meta, audio, cover);
@@ -564,10 +601,12 @@ export class DownloadsService {
     if (!key) return null;
     const name = song.name ?? song.songName ?? 'Song';
     const singer = song.singer ?? song.songSinger ?? '';
-    const image = song.image ?? song.songImage ?? '';
+    const image = imageUrl(song.image ?? song.songImage ?? '');
+    const own = key.startsWith('own:');
     return {
-      id: key, videoId: key.slice(3), name, singer, image, artists: song.artists, album: song.album ?? null,
+      id: key, videoId: own ? '' : key.slice(3), name, singer, image, artists: song.artists, album: song.album ?? null,
       duration: song.duration || undefined,
+      ...(own ? { songId: Number(song.id), url: songUrl(song.songAudio ?? song.song ?? song.url ?? '') } : {}),
     };
   }
 

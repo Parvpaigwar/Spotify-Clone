@@ -77,7 +77,7 @@ p.on(async (m) => {
   } else await p.send("Fetch.continueRequest", { requestId }).catch(() => {});
 });
 
-const ids = await p.evaluate(`[...document.querySelectorAll('#searchResults .sp-songs [data-song-id]')].filter((c) => c.querySelector('.cardDl')).slice(0, 3).map((c) => c.dataset.songId)`);
+const ids = await p.evaluate(`[...document.querySelectorAll('#searchResults .sp-songs [data-song-id^="yt:"]')].filter((c) => c.querySelector('.cardDl')).slice(0, 3).map((c) => c.dataset.songId)`);
 for (const id of ids) await js(`document.querySelector('#searchResults .sp-songs [data-song-id="${id}"] .cardDl').click()`);
 const ringSeen = await waitFor(`document.querySelector('#searchResults .cardDl[data-dl="downloading"] .dl-ring-fill') && [...document.querySelectorAll('#searchResults .cardDl')].map((b) => b.dataset.dl).join(',')`, 20000);
 check("progress ring while downloading (2 at a time, 3rd queued)", !!ringSeen && /downloading/.test(ringSeen), ringSeen || "");
@@ -223,6 +223,41 @@ await js(`document.querySelector('.dl-wifi').click()`);
 await js(`document.querySelector('.App__main-view')?.scrollTo({ top: 99999 })`);
 await sleep(300);
 await shot("10-downloads-settings");
+
+// ---------- Marrow's own songs (numeric id, a file on Cloudinary / public/songs) ----------
+const own = await p.evaluate(`(() => { const s = JSON.parse(localStorage.getItem('songsLS') || '[]').find((x) => String(x.id) === '1'); return s && { id: s.id, audio: s.songAudio }; })()`);
+check("startup library has song 1", !!own?.audio, JSON.stringify(own));
+check("own songs are downloadable, iTunes previews are not", await p.evaluate(`${DL}.canDownload(JSON.parse(localStorage.getItem('songsLS')).find((x) => String(x.id) === '1')) && !${DL}.canDownload({ id: 'itunes:123', name: 'x', singer: 'y', image: '', song: 'https://audio-ssl.itunes.apple.com/x.m4a' })`));
+// the real button: play song 1 (from Liked Songs), then the Now Playing download button
+await js(`localStorage.setItem('likedsongDataLS', JSON.stringify([1]))`);
+await p.goto(APP);
+await waitFor(`!!${DL} && ${DL}.ready()`, 20000);
+if (MOBILE) { await js(`document.querySelector('.m-lib-open')?.click()`); await sleep(500); }
+await js(`document.querySelector('[data-lib-key="mix:liked"]').click()`);
+await waitFor(`!!document.querySelector('.ytm-view[data-view="mix"] .ytm-track[data-song-id="1"]')`, 15000);
+await js(`document.querySelector('.ytm-view[data-view="mix"] .ytm-track[data-song-id="1"]').click()`);
+await waitFor(`(() => { const s = ${AUDIO}; return s.id === '1' && !s.paused && s.t > 0.3; })()`, 20000);
+const BTN = `document.querySelector('${MOBILE ? "[app-download-button].App__np-dl" : "[app-download-button].App__song-dl"}')`;
+const ownBtn = await p.evaluate(`(() => { const b = ${BTN}; return b && !b.classList.contains('is-na') && b.dataset.dl; })()`);
+check("Now Playing shows the download button for an own song", ownBtn === "none", String(ownBtn));
+check("the Liked Songs Download pill counts the own song", await p.evaluate(`!!document.querySelector('.ytm-view[data-view="mix"] [app-download-all]')`));
+await js(`${BTN}.click()`);
+const ownDone = await waitFor(`${DL}.isDownloaded(1)`, 60000);
+const ownMeta = await p.evaluate(`JSON.stringify(${DL}.items().find((m) => m.id === 'own:1') || null)`);
+check("own song downloaded (own:1, mp3 file)", !!ownDone && /"mime":"audio\/mpeg"/.test(ownMeta) && JSON.parse(ownMeta).size > 300000, ownMeta.slice(0, 220));
+check("the own song's file came from the CDN / own files, not Django", requests.some((u) => u === own.audio || u.startsWith(own.audio.split('?')[0])) && !requests.some((u) => u.startsWith(API_ORIGIN) && /\.mp3/.test(u)));
+await js(`window.__marrowDownloads.open()`);
+const ownRow = await waitFor(`!!document.querySelector('.dl-track[data-song-id="own:1"]')`, 8000);
+check("own song on the Downloads page", !!ownRow);
+await p.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+await waitFor(`navigator.onLine === false`, 5000);
+await js(`document.querySelector('.dl-track[data-song-id="own:1"]').click()`);
+const ownPlay = await waitFor(`(() => { const s = ${AUDIO}; return s.id === '1' && s.src.startsWith('blob:') && !s.paused && s.t > 1 && s; })()`, 20000);
+check("offline: the own song plays from blob: under its own id (1)", !!ownPlay, JSON.stringify(ownPlay || (await p.evaluate(AUDIO))));
+check("its row shows as playing", await p.evaluate(`!!document.querySelector('.dl-track.is-current[data-song-id="own:1"]')`));
+await shot("10b-own-song-offline");
+await p.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+await waitFor(`navigator.onLine === true`, 5000);
 
 check("no audio request ever went to Django", djangoAudio().length === 0, djangoAudio().slice(0, 3).join(" "));
 check("downloads came through the local proxy (this device)", requests.some((u) => u.includes("/__yt/gv/")));

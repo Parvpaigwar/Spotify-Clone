@@ -109,8 +109,8 @@ const time = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s %
       } @else if (dl.count()) {
         <ol class="ytm-tracks pl-tracks dl-tracks">
           @for (m of dl.sorted(); track m.id; let i = $index) {
-            <li class="ytm-track dl-track" [class.is-current]="isCurrent(m.id)" [attr.data-song-id]="m.id" tabindex="0" (click)="play(i)" (keydown.enter)="play(i)">
-              <span class="ytm-track-index"><span class="pl-num">@if (isCurrent(m.id)) {<i class="fa-solid fa-volume-high" aria-hidden="true"></i>} @else {{{ i + 1 }}}</span></span>
+            <li class="ytm-track dl-track" [class.is-current]="isCurrent(m)" [attr.data-song-id]="m.id" tabindex="0" (click)="play(i)" (keydown.enter)="play(i)">
+              <span class="ytm-track-index"><span class="pl-num">@if (isCurrent(m)) {<i class="fa-solid fa-volume-high" aria-hidden="true"></i>} @else {{{ i + 1 }}}</span></span>
               <img class="ytm-track-cover" [src]="covers()[m.id] || m.image || fallback" alt="" loading="lazy" (error)="$any($event.target).src = fallback" />
               <span class="ytm-track-main">
                 <b>{{ m.name }}</b>
@@ -192,7 +192,9 @@ export class DownloadsPageComponent {
     const h = this.storage.getPlaysongData();
     return String(h[h.length - 1] ?? '');
   });
-  protected isCurrent = (id: string) => id === this.currentId();
+  /** Catalog songs play as "yt:<id>", Marrow's own songs under their numeric id. */
+  protected isCurrent = (m: { id: string; videoId: string; songId?: string | number }) =>
+    (m.videoId ? m.id : String(m.songId ?? m.id.slice(4))) === this.currentId();
 
   constructor() {
     this.dl.refreshStorage();

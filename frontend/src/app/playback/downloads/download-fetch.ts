@@ -94,6 +94,8 @@ export async function downloadRanges(
   const received = () => parts.reduce((n, p) => n + (p?.byteLength || 0), 0);
   if (!total || !parts[0]) {
     const first = await get(url, 0, CHUNK - 1, signal);
+    // an empty answer is never a song (seen once from the media servers): treat it like a dead link
+    if (!first.bytes.byteLength) throw new DownloadHttpError(410, 'empty answer');
     if (first.status === 200) {
       // the server ignored the range: that was the whole file
       parts.length = 0;
@@ -122,12 +124,21 @@ export async function downloadRanges(
   const todo: number[] = [];
   for (let i = 0; i < count; i++) if (!parts[i]) todo.push(i);
   onProgress(received(), total);
+  let failed = false; // one range failed: the other worker stops too (no late writes into `parts`)
   const worker = async () => {
-    for (let i = todo.shift(); i !== undefined; i = todo.shift()) {
+    for (let i = todo.shift(); i !== undefined && !failed; i = todo.shift()) {
       if (signal.aborted) throw aborted();
       const from = i * CHUNK;
       const to = Math.min(total, from + CHUNK) - 1;
-      const part = await get(url, from, to, signal);
+      const part = await get(url, from, to, signal).catch((e) => {
+        failed = true;
+        throw e;
+      });
+      if (failed) return;
+      if (part.bytes.byteLength < to - from + 1) {
+        failed = true;
+        throw new DownloadHttpError(410, 'short answer');
+      }
       parts[i] = part.bytes.byteLength > to - from + 1 ? part.bytes.slice(0, to - from + 1) : part.bytes;
       onProgress(received(), total);
     }

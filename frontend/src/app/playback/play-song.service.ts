@@ -226,7 +226,14 @@ export class PlaySongService {
 
     this.nowPanel.setNowSource('library');
     if (!resuming) this.lyrics.showLyrics(existingsong, { synced: true });
-    this.player.playAudio(existingsong.songAudio, { autoplay, startAt });
+    // Marrow's own song downloaded on this device: the stored file (offline too); it failing → the CDN file once
+    const own = await this.downloads.localUrl(existingsong);
+    if (myRequest !== this.request) return;
+    this.player.playAudio(own || existingsong.songAudio, {
+      autoplay,
+      startAt,
+      fallback: own ? () => myRequest === this.request && this.player.playAudio(existingsong.songAudio, { autoplay: true, startAt: this.player.resumePosition() }) : null,
+    });
     this.afterStart();
   };
 
@@ -300,6 +307,6 @@ export class PlaySongService {
       );
       return;
     }
-    if (!online) this.player.preloadNext(target.songAudio);
+    if (!online) this.downloads.localUrl(target).then((own) => String(this.queue.peekQueue()) === String(id) && this.player.preloadNext(own || target.songAudio));
   };
 }
