@@ -264,6 +264,7 @@
             </button>
             <div app-home-style-setting></div>
             <div app-app-icon-picker></div>
+            <div app-download-settings></div>
           </section>
 
           <section class="App__section ytm-shelf ytm-settings pf-card" id="profileMore">
@@ -302,6 +303,11 @@
         </div>
       }
 
+      @case ('downloads') {
+        <!-- ================= Songs stored on this device (playback/downloads/) ================= -->
+        <section app-downloads-page></section>
+      }
+
       @case ('edit-profile') {
         <!-- ================= Edit profile (browse/edit-profile.component.ts) ================= -->
         <div app-edit-profile></div>
@@ -329,6 +335,7 @@
               <button class="ytm-play" (click)="playFrom(d.songs, 0)" [disabled]="busy()" [class.is-busy]="busy()" [attr.aria-busy]="busy()" aria-label="Play"><i [class]="busy() ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
               <button class="ytm-pill" (click)="playFrom(d.songs, 0, true)" [disabled]="busy(true)" [class.is-busy]="busy(true)" [attr.aria-busy]="busy(true)"><i [class]="busy(true) ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-shuffle'" aria-hidden="true"></i> Shuffle</button>
               <button class="ytm-pill" (click)="actions.openPicker($event, d.songs)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save all</button>
+              <button app-download-all [songs]="d.songs"></button>
               @if (view()?.kind === 'playlist') {<button class="ytm-pill ytm-share" (click)="shareCollection()"><i class="fa-solid fa-link" aria-hidden="true"></i> Share</button>}
             }
             <button class="ytm-pill ytm-follow" [class.is-on]="isSaved()" [attr.aria-pressed]="isSaved()" (click)="toggleSave()">@if (isSaved()) {<i class="fa-solid fa-check" aria-hidden="true"></i> In Your Library} @else {<i class="fa-regular fa-bookmark" aria-hidden="true"></i> Save {{ view()?.kind === 'album' ? 'album' : 'playlist' }}}</button>

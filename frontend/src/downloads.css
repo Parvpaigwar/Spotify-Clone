@@ -1,0 +1,334 @@
+/* Offline downloads (playback/downloads/, 2026-12-05): the Download button + its progress ring, the "Download"
+   pill of playlist / album pages, the downloaded badge, the Downloads page, the website's "in the app" sheet and
+   the offline banner on Home. Marrow's dark purple; motion = transform / opacity / stroke only. */
+
+/* ---------- the Download button (one song) ---------- */
+.dl-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dl-btn.is-na { display: none !important; }
+.dl-btn:hover { color: var(--text); }
+.dl-btn.is-done,
+.dl-btn.is-busy { color: var(--mood-accent, var(--ytm-accent, #b07cff)); }
+.dl-btn.is-error { color: #ff8a8a; }
+.dl-btn > i:not(.dl-ring-icon) { font-size: 1em; line-height: 1; }
+.dl-ring {
+  width: 1.05em;
+  height: 1.05em;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+.dl-ring circle { fill: none; stroke-width: 2.6; }
+.dl-ring-track { stroke: rgba(255, 255, 255, 0.16); }
+.dl-ring-fill {
+  stroke: currentColor;
+  stroke-dasharray: 59.7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s linear;
+}
+.dl-ring--wait circle {
+  stroke: currentColor;
+  stroke-dasharray: 3.2 3.4;
+  opacity: 0.8;
+}
+.dl-ring--wait { animation: dlSpin 3s linear infinite; }
+@keyframes dlSpin { to { transform: rotate(270deg); } }
+.dl-btn > .dl-ring-icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.42em;
+}
+.dl-btn > .dl-ring-stop { font-size: 0.34em; }
+.dl-btn.is-confirm {
+  width: auto !important;
+  min-width: 40px;
+  padding: 0 10px;
+  border: 1px solid #ff8a8a !important;
+  border-radius: 999px;
+  color: #ff8a8a;
+}
+.dl-confirm { font-size: 12px; font-weight: 700; white-space: nowrap; line-height: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .dl-ring--wait { animation: none; }
+  .dl-ring-fill { transition: none; }
+}
+
+/* Now Playing: song page row (next to + / like) and the phone page's title row */
+.App__song-action.dl-btn { width: 40px; height: 40px; font-size: 22px; border-radius: 50%; }
+.App__song-action.dl-btn.is-confirm { height: 34px; align-self: center; }
+.App__np-icon.dl-btn.is-done,
+.App__np-icon.dl-btn.is-busy { color: var(--mood-accent, var(--green)); }
+
+/* ---------- downloaded badge (track rows, cards) ---------- */
+.dl-badge {
+  color: var(--mood-accent, var(--ytm-accent, #b07cff));
+  font-size: 0.85em;
+  margin-right: 2px;
+}
+.cardDlBadge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(13, 7, 20, 0.78);
+  color: var(--mood-accent, var(--ytm-accent, #b07cff));
+  font-size: 13px;
+  pointer-events: none;
+}
+/* search result rows: the Download button at the row's end */
+.sp-songs > .App__section-grid-item:has(.cardDl) { grid-template-columns: 52px minmax(0, 1fr) 40px; }
+.sp-songs .cardDl {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  align-self: center;
+  justify-self: end;
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  border-radius: 50%;
+}
+.sp-songs .cardDl:hover { background: rgba(255, 255, 255, 0.08); }
+.sp-songs .cardDl.is-confirm { width: auto; }
+/* menu item state */
+.dl-menuitem[data-dl='done'] i,
+.dl-menuitem[data-dl='downloading'] i,
+.dl-menuitem[data-dl='queued'] i { color: var(--mood-accent, var(--ytm-accent, #b07cff)); }
+
+/* ---------- "Download" for a whole list ---------- */
+.ytm-pill.dl-all { gap: 6px; }
+.ytm-pill.dl-all.is-on { color: var(--mood-accent, var(--ytm-accent, #b07cff)); border-color: currentColor; }
+.pl-actions .dl-all { white-space: nowrap; }
+
+/* ---------- Downloads page ---------- */
+.dl-cover { position: relative; }
+.dl-cover-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--ytm-accent, #b07cff);
+  color: #0d0714;
+  font-size: 24px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.dl-stats { flex-wrap: wrap; }
+.dl-actions { flex-wrap: wrap; row-gap: 12px; }
+.dl-sort {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--ytm-line, rgba(255, 255, 255, 0.14));
+  border-radius: 999px;
+  color: var(--text-sub);
+  font-size: 13px;
+}
+.dl-sort select {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 170px;
+}
+.dl-sort select option { background: #1b1027; color: var(--text); }
+.dl-remove-all { margin-left: auto; }
+.dl-confirm-all {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+.dl-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(176, 124, 255, 0.1);
+  color: var(--text);
+  font-size: 14px;
+}
+.dl-note i { color: var(--ytm-accent, #b07cff); }
+.dl-note--offline { background: rgba(255, 138, 138, 0.1); }
+.dl-note--offline i { color: #ff8a8a; }
+
+/* what's still downloading */
+.dl-pending { margin: 4px 0 22px; }
+.dl-pending-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.dl-pending-head h2 { font-size: 18px; font-weight: 800; }
+.dl-pending-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.dl-pending-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.dl-pending-row img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; }
+.dl-pending-main { display: grid; gap: 3px; min-width: 0; }
+.dl-pending-main b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-pending-main small { font-size: 12px; color: var(--text-sub); font-variant-numeric: tabular-nums; }
+.dl-err { color: #ff8a8a; }
+.dl-bar { display: block; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.dl-bar i { display: block; height: 100%; background: var(--ytm-accent, #b07cff); transform-origin: left; transition: transform 0.25s linear; }
+
+/* the downloaded songs: # | cover | title | size | remove | time */
+.dl-tracks .ytm-track,
+.pl-tracks.dl-tracks:has(.ytm-track-cover):not(:has(.ytm-track-album)) .ytm-track:not(.ytm-track--static) {
+  grid-template-columns: 44px auto minmax(0, 1fr) 80px auto 52px;
+}
+.dl-size { color: var(--text-sub); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.dl-size-inline { display: none; }
+.dl-tracks .ytm-track-actions { opacity: 1; display: flex; align-items: center; gap: 6px; }
+.dl-remove-yes { height: 30px; padding: 0 12px; font-size: 13px; }
+.dl-tracks .dl-remove { color: var(--text-sub); }
+.dl-tracks .dl-remove:hover { color: #ff8a8a; }
+.dl-empty i { color: var(--ytm-accent, #b07cff); }
+
+.dl-settings {
+  margin: 28px 0 8px;
+  padding: 6px 4px;
+  border-top: 1px solid var(--ytm-line, rgba(255, 255, 255, 0.1));
+  max-width: 640px;
+}
+.dl-storage { display: grid; gap: 6px; padding: 10px 12px 4px; }
+.dl-storage small { color: var(--text-sub); font-size: 12px; line-height: 1.4; }
+.dl-storage-bar { height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.dl-storage-bar i { display: block; height: 100%; min-width: 4px; border-radius: 6px; background: var(--ytm-accent, #b07cff); }
+
+/* switches that are on (Wi-Fi only) */
+.pf-row.is-on .App__switch { background: var(--mood-accent, var(--ytm-accent, #b07cff)); }
+.pf-row.is-on .App__switch i { transform: translateX(16px); background: #fff; }
+.dl-settings .pf-row { width: 100%; }
+
+/* website: the app pitch on the page */
+.dl-app-pitch {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  max-width: 720px;
+  margin: 8px 0 24px;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(107, 43, 217, 0.28), rgba(30, 14, 48, 0.6));
+  border: 1px solid rgba(176, 124, 255, 0.22);
+}
+.dl-app-pitch img { width: 110px; height: auto; flex: none; filter: drop-shadow(0 10px 24px rgba(107, 43, 217, 0.5)); }
+.dl-app-pitch h2 { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+.dl-app-pitch p { color: var(--text-sub); font-size: 14px; line-height: 1.5; margin-bottom: 14px; }
+.dl-apk { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; height: 40px; padding: 0 18px; font-weight: 700; }
+
+/* ---------- website: "Downloads live in the Marrow app" sheet ---------- */
+.dl-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(5, 2, 10, 0.6);
+  animation: dlFade 0.18s ease-out;
+}
+.dl-sheet {
+  position: fixed;
+  z-index: 71;
+  left: 50%;
+  top: 50%;
+  width: min(420px, calc(100vw - 32px));
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 26px 24px 20px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #2a1544, #160b24);
+  border: 1px solid rgba(176, 124, 255, 0.25);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  animation: dlPop 0.22s ease-out;
+}
+.dl-sheet .cp-grip { display: none; }
+.dl-sheet-art { width: 120px; height: auto; margin-top: -4px; filter: drop-shadow(0 10px 24px rgba(107, 43, 217, 0.5)); }
+.dl-sheet h2 { font-size: 20px; font-weight: 800; }
+.dl-sheet p { color: var(--text-sub); font-size: 14px; line-height: 1.5; }
+.dl-sheet .dl-apk { width: 100%; justify-content: center; height: 46px; margin-top: 6px; font-size: 15px; }
+.dl-sheet-close { width: 100%; justify-content: center; height: 40px; }
+@keyframes dlFade { from { opacity: 0; } }
+@keyframes dlPop { from { opacity: 0; transform: translate(-50%, -46%); } }
+
+/* ---------- Home: offline banner ---------- */
+.dl-offline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 4px 0 18px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(107, 43, 217, 0.3), rgba(40, 16, 60, 0.7));
+  border: 1px solid rgba(176, 124, 255, 0.25);
+}
+.dl-offline > i { font-size: 22px; color: #ff8a8a; }
+.dl-offline > span { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.dl-offline b { font-size: 15px; }
+.dl-offline small { color: var(--text-sub); font-size: 13px; }
+.dl-offline .ytm-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+
+.lib-chip-downloads i { margin-right: 4px; font-size: 0.9em; }
+
+/* ===================== Phones ===================== */
+@media (max-width: 768px) {
+  .dl-tracks .ytm-track,
+  .pl-tracks.dl-tracks:has(.ytm-track-cover):not(:has(.ytm-track-album)) .ytm-track:not(.ytm-track--static) {
+    grid-template-columns: 22px auto minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 4px 0;
+  }
+  .dl-size,
+  .dl-tracks .ytm-track-time { display: none; }
+  .dl-size-inline { display: inline; }
+  .dl-cover-badge { width: 38px; height: 38px; font-size: 20px; right: 8px; bottom: 8px; }
+  .dl-remove-all,
+  .dl-confirm-all { margin-left: 0; }
+  .dl-confirm-all { flex-basis: 100%; }
+  .dl-app-pitch { flex-direction: column; text-align: center; padding: 18px 16px; }
+  .dl-app-pitch img { width: 90px; }
+  .dl-sheet {
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    transform: translateX(-50%);
+    border-radius: 22px 22px 0 0;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    animation: dlUp 0.24s ease-out;
+  }
+  .dl-sheet .cp-grip { display: block; }
+  .dl-offline { flex-wrap: wrap; }
+  .dl-offline .ytm-pill { margin-left: 36px; }
+}
+@keyframes dlUp { from { transform: translate(-50%, 100%); } }

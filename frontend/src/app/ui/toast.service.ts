@@ -182,6 +182,57 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
         art: [pin("headache-headphones")],
         lines: [["Couldn't copy the link", "Copy it by hand: {name}"]],
     },
+    // Offline downloads (playback/downloads/)
+    dlQueued: {
+        art: [pin("vinyl-hands"), theme("walkman")],
+        lines: [
+            ["Digging it up", "{name} is downloading to this phone."],
+            ["Into the crypt it goes", "{name} is on its way for offline."],
+        ],
+    },
+    dlManyQueued: {
+        art: [pin("vinyl-hands"), theme("boombox")],
+        lines: [["Shovels out", "{name} are downloading, 2 at a time."]],
+    },
+    dlWaiting: {
+        art: [pin("hoodie-coffee"), pin("candle-turntable")],
+        lines: [["Queued for later", "Downloads start when you're back on Wi-Fi or online."]],
+    },
+    dlDone: {
+        art: [pin("dancing-earbuds"), pin("red-headphones")],
+        lines: [
+            ["Buried safe on your phone", "{name} plays without internet now."],
+            ["Yours, offline", "{name} is downloaded."],
+        ],
+    },
+    dlManyDone: {
+        art: [pin("dancing"), pin("dancing-earbuds")],
+        lines: [["All dug up", "{name} play without internet now."]],
+    },
+    dlAllDone: {
+        art: [pin("sunglasses-headphones")],
+        lines: [["Already in the crypt", "These songs are downloaded or on their way."]],
+    },
+    dlRemoved: {
+        art: [pin("headache-headphones"), theme("walkman")],
+        lines: [["Back to the dust", "{name} is off this phone."]],
+    },
+    dlRemovedAll: {
+        art: [pin("headache-headphones")],
+        lines: [["Crypt swept clean", "Every download is off this phone."]],
+    },
+    dlFailed: {
+        art: [pin("headache-headphones")],
+        lines: [["That one wouldn't come up", "{name} couldn't download. Try again in a bit."]],
+    },
+    dlCant: {
+        art: [pin("headache-headphones")],
+        lines: [["Can't take this one with you", "Only full songs from the catalog can be downloaded."]],
+    },
+    dlFull: {
+        art: [pin("headache-headphones")],
+        lines: [["The crypt is full", "No space left on this phone. Remove some downloads first."]],
+    },
     sharedSaved: {
         art: [pin("red-headphones"), pin("vinyl-skull")],
         lines: [["Saved to your library", "{name} is one of your playlists now."]],

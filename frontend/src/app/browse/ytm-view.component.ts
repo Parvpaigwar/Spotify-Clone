@@ -39,6 +39,9 @@ import { GoogleButtonComponent } from '../ui/google-button.component';
 import { ReportsService } from './reports/reports.service';
 import { ReportPageComponent } from './reports/report-page.component';
 import { AdminApiService } from './admin/admin-api.service';
+import { DownloadsPageComponent } from '../playback/downloads/downloads-page.component';
+import { DownloadAllComponent } from '../playback/downloads/download-all.component';
+import { DownloadSettingsComponent } from '../playback/downloads/download-settings.component';
 
 interface PageData {
   header?: YtHeader;
@@ -57,7 +60,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, DecimalPipe, NgTemplateOutlet],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -188,6 +191,7 @@ export class YtmViewComponent {
         case 'admin':
         case 'reports':
         case 'edit-profile':
+        case 'downloads':
           this.data.set({});
           break;
       }

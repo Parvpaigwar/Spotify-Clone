@@ -1,3 +1,4 @@
+import { DownloadButtonComponent } from '../playback/downloads/download-button.component';
 import { Component, DestroyRef, ElementRef, Injector, NgZone, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { attachSheetDrag } from '../ui/sheet-drag';
 import { UiStateService } from '../core/ui-state.service';
@@ -40,7 +41,7 @@ import { installSongSwipe } from './song-swipe';
 // Phones: the expanded sheet is the full view.
 @Component({
   selector: 'aside[app-now-panel]',
-  imports: [QueueComponent, SongDetailsComponent, VisualizerComponent, SeekBarComponent],
+  imports: [QueueComponent, SongDetailsComponent, VisualizerComponent, SeekBarComponent, DownloadButtonComponent],
   encapsulation: ViewEncapsulation.None,
   host: {
     id: 'youtubeBox',
@@ -138,6 +139,7 @@ import { installSongSwipe } from './song-swipe';
     <button type="button" class="App__song-play" [class.is-loading]="ui.isLoading()" [attr.aria-label]="ui.isPlaying() ? 'Pause' : 'Play'" [title]="ui.isPlaying() ? 'Pause' : 'Play'" (click)="navigation.pauseButton()"><i [class]="ui.isPlaying() || ui.isLoading() ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
     <button type="button" class="App__song-action App__song-save" (click)="actions.addCurrentToPlaylist($event)" aria-label="Save to a playlist" title="Save to a playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
     <button type="button" class="App__song-action" [class.is-liked]="liked()" (click)="likeClick()" [attr.aria-pressed]="liked()" [attr.aria-label]="liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" [title]="liked() ? 'In Liked Songs' : 'Add to Liked Songs'"><i [class]="liked() ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" aria-hidden="true"></i></button>
+    @if (ui.nowSong(); as cur) {<button app-download-button class="App__song-action App__song-dl" [song]="cur"></button>}
     <button type="button" class="App__song-action App__song-viz" [class.is-on]="ui.vizHero()" (click)="ui.vizHero.set(!ui.vizHero())" [attr.aria-pressed]="ui.vizHero()" aria-label="Visualizer" title="Visualizer"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
     <div class="App__song-menu-wrap">
       <button type="button" class="App__song-action App__song-dots" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-label="More options" title="More options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
@@ -161,6 +163,7 @@ import { installSongSwipe } from './song-swipe';
     <div class="App__np-title">
       <div><b>{{ ui.nowSong()?.songName }}</b><span>{{ ui.nowSong()?.songSinger }}</span></div>
       <button type="button" class="App__np-icon" (click)="actions.addCurrentToPlaylist($event)" aria-label="Save to a playlist" title="Save to a playlist"><i class="fa-solid fa-circle-plus" aria-hidden="true"></i></button>
+      @if (ui.nowSong(); as cur) {<button app-download-button class="App__np-icon App__np-dl" [song]="cur"></button>}
       <button type="button" class="App__np-icon" [class.is-on]="liked()" (click)="likeClick()" [attr.aria-pressed]="liked()" [attr.aria-label]="liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'"><i [class]="liked() ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" aria-hidden="true"></i></button>
     </div>
     <div app-seek-bar></div>

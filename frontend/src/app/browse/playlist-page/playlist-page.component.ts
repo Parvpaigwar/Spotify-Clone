@@ -11,6 +11,7 @@ import { CoverPickerComponent } from '../cover-picker.component';
 import { coverClassFor, playlistCover, skullFor } from '../../core/skulls';
 import { SharedPlaylist, ShareService } from '../share/share.service';
 import { NavStackService } from '../../core/nav-stack.service';
+import { DownloadAllComponent } from '../../playback/downloads/download-all.component';
 
 /** "1 hr 12 min" / "34 min 10 sec" */
 export const totalTime = (seconds: number): string => {
@@ -39,7 +40,7 @@ const moved = <T,>(list: T[], { from, to }: TrackMove): T[] => {
 @Component({
   selector: 'div[app-playlist-page]',
   host: { class: 'pl-page', '(document:keydown)': 'findKey($event)' },
-  imports: [TrackListComponent, CoverPickerComponent],
+  imports: [TrackListComponent, CoverPickerComponent, DownloadAllComponent],
   templateUrl: './playlist-page.component.html',
 })
 export class PlaylistPageComponent {

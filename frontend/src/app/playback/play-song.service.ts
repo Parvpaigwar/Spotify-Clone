@@ -28,6 +28,7 @@ import { MediaSessionService } from './media-session.service';
 import { RadioService } from './radio.service';
 import { PlaybackExtrasService } from './playback-extras.service';
 import { SessionHistoryService } from './session-history.service';
+import { DownloadsService } from './downloads/downloads.service';
 
 @Injectable({ providedIn: 'root' })
 export class PlaySongService {
@@ -49,6 +50,7 @@ export class PlaySongService {
   private readonly radio = inject(RadioService);
   private readonly extras = inject(PlaybackExtrasService);
   private readonly session = inject(SessionHistoryService);
+  private readonly downloads = inject(DownloadsService);
 
   private request = 0; // latest playSong call; older lookups are ignored
   /** The song the player actually holds (its link / video was handed to the player); null while one is being found. */
@@ -171,8 +173,12 @@ export class PlaySongService {
       const videoId = existingsong.videoId;
       this.player.markLookup(); // until the link arrives: no old song in the player, Play retries a hung lookup
       let url: string;
+      // Downloaded on this device (playback/downloads): the stored file as a blob: URL, no network at all
+      const local = await this.downloads.localUrl(existingsong);
+      if (myRequest !== this.request) return;
+      const fromDisk = !!local;
       try {
-        url = await this.api.audioUrl(videoId, this.quality());
+        url = local || (await this.api.audioUrl(videoId, this.quality()));
       } catch (error) {
         if (myRequest !== this.request) return;
         console.warn('No audio for', videoId, error.message);
@@ -192,7 +198,7 @@ export class PlaySongService {
           if (!retried && url) {
             retried = true;
             const at = this.player.resumePosition();
-            if (reason !== 'timeout') this.api.invalidateAudio(videoId);
+            if (reason !== 'timeout' && !fromDisk) this.api.invalidateAudio(videoId); // (a stored file failing: try the network)
             this.api.audioUrl(videoId, this.quality()).then(
               (fresh) =>
                 myRequest === this.request &&
@@ -288,7 +294,7 @@ export class PlaySongService {
     const online = String(target.id).startsWith('itunes:') || String(target.id).startsWith('yt:');
     if (isWeb) return online ? undefined : this.player.preloadNext(target.songAudio); // the IFrame player can't be warmed
     if (target.videoId) {
-      this.api.audioUrl(target.videoId, this.quality()).then(
+      this.downloads.localUrl(target).then((local) => (local ? local : this.api.audioUrl(target.videoId, this.quality()))).then(
         (url) => String(this.queue.peekQueue()) === String(id) && this.player.preloadNext(url),
         () => {},
       );

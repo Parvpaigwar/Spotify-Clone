@@ -1284,3 +1284,40 @@ endpoint table, transport choice and research notes in `backend/README.md` "Jam"
   seek / song change / Jam queue, control rules, phone page, End; measured drift 10–120 ms, pause reaches the other
   browser in ~110 ms). Run on a COPY of the DB (Django `SQLITE_PATH=<copy> runserver 8012`, dev server
   `MARROW_API_URL=http://localhost:8012/api/v1 npx ng serve --port 4298 --live-reload false --hmr false`).
+
+## Offline downloads (2026-12-05, user: "a Download button in the app; nothing may load our server, the website must stay proper")
+`frontend/src/app/playback/downloads/` (`downloads.service.ts` = `DownloadsService`: `open()`, `download(song)`,
+`downloadMany(songs)`, `remove(id)`, `toggle`, `cancel`, `state(song)` / `isDownloaded` signals; `download-store.ts`,
+`download-fetch.ts`, `download-button.component.ts`, `download-all.component.ts`, `downloads-page.component.ts`,
+`download-sheet.component.ts`, `download-settings.component.ts`, `offline-banner.component.ts`), `src/downloads.css`.
+- **Zero server load, OTA only (no APK needed):** no endpoint, no table, no native plugin / permission / npm plugin.
+  The device resolves the audio link itself (`YtMusicApi.deviceStream` → `core/device/player.ts`, AAC itag 140 first)
+  and fetches it in 1 MB ranges, 2 at a time, straight from googlevideo (phone: CapacitorHttp, base64 bodies decoded;
+  browser App mode: the dev proxy `/__yt/gv` or the Marrow bridge; without the device engine → `NO_DEVICE`, never
+  Django). A 401/403/404/410 = expired / refused link → `invalidateAudio` (next player client) and resolve again,
+  keeping the bytes already fetched when itag + size match.
+- **Storage = IndexedDB inside the WebView** (db `marrowDownloads`: `meta` index, `audio` = one Blob per song,
+  `covers` = small cover Blob; written in ONE transaction). `navigator.storage.persist()` at the first download;
+  the page shows `storage.estimate()`. Files belong to the DEVICE (logout keeps them, whoever is logged in sees them).
+  Queue in localStorage `marrowDlQueueLS` (resumes after a restart; waits while offline), Wi-Fi only `marrowDlWifiLS`
+  (`navigator.connection.type === 'cellular'`; unknown type = downloads run), sort `marrowDlSortLS`.
+- **Playback:** `PlaySongService` asks `downloads.localUrl(song)` first → a blob: URL into `<audio>` (also for
+  `warmNext`), so autoplay, queue, resume, Jam, visualizer (ranged blob fetch works) and lock screen are unchanged; a
+  stored file that errors falls back to the network once (nobody blamed). Offline (`offlineMode`): NavigationService
+  only takes downloaded songs from the queue (`playableOffline`), then the next song of Downloads (`nextOffline`).
+- **UI:** download button (arrow → dashed ring queued → progress ring → check; tap on done asks "Remove?" inline,
+  3 s) on the Now Playing song page + phone page and on search result rows; "Download / Downloaded / 3 of 10" pill on
+  playlist / album / Liked Songs pages; ⋮ item in track lists + the home song menu; badge on downloaded rows / cards;
+  Downloads page (view kind `'downloads'`, pinned in the sidebar under Liked Songs + a library chip + Profile →
+  Settings row with the Wi-Fi switch); Home "You're offline · Downloads" banner.
+- **Website (Web mode):** the same buttons (ONE UI) open "Downloads live in the Marrow app" with the APK link
+  (`/download/marrow.apk`); nothing is fetched (full songs there are a cross-origin video player that can't be saved).
+- Limits / risks: the browser may evict non-persistent storage under pressure; whole songs are held in memory while
+  they download (≈4–8 MB each, 2 at a time); covers can fail with 429 from the image hosts (retried, and backfilled
+  from the Downloads page); googlevideo links expire after ~6 h (resolved right before each download); the native
+  CapacitorHttp path is tested only with a mock (`test/downloads-native.mjs`), not yet on a phone; Font Awesome and
+  web fonts come from a CDN, so an offline COLD start may show missing icons (the WebView cache usually has them).
+- Tests: `frontend/test/downloads.mjs` (App mode, desktop 47 checks, `MOBILE=1` 390 / `WIDTH=360` 48: progress
+  ring, 403 re-resolve, page + sizes, CDP offline playback from blob:, offline autoplay, remove, reload + queue
+  resume, Download all, no audio request to Django, Web-mode sheet without requests; screenshots
+  `test/out/downloads/`), `node test/downloads-native.mjs` (12, mocked CapacitorHttp).

@@ -6,6 +6,7 @@ import { UiStateService } from '../core/ui-state.service';
 import { LibraryActionsService } from './library-actions.service';
 import { ViewService } from './view.service';
 import { NavStackService } from '../core/nav-stack.service';
+import { DownloadsService, dlMenuIcon, dlMenuLabel } from '../playback/downloads/downloads.service';
 
 const time = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
 
@@ -56,6 +57,7 @@ interface Drag {
       <span class="ytm-track-main">
         <b>{{ s.name }}</b>
         <small>
+          @if (dl.isDownloaded(s)) {<i class="fa-solid fa-circle-arrow-down dl-badge" aria-label="Downloaded" title="Downloaded"></i> }
           @if (s.artists?.length) {
             @for (a of s.artists; track $index; let last = $last) {
               @if (a.browseId) {<button class="ytm-link" (click)="$event.stopPropagation(); views.open({ kind: 'artist', id: a.browseId })">{{ a.name }}</button>} @else {<span>{{ a.name }}</span>}@if (!last) {<span>, </span>}
@@ -84,6 +86,9 @@ interface Drag {
       <li class="pl-menu" role="menu" [attr.aria-label]="'Actions for ' + s.name" [style.left.px]="m.x" [style.top.px]="m.y" (click)="$event.stopPropagation()">
         <button role="menuitem" (click)="menuAt.set(null); actions.playNext(s)"><i class="fa-solid fa-list" aria-hidden="true"></i> Play next</button>
         <button role="menuitem" (click)="savePicker($event, s)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save to playlist</button>
+        @if (dl.canDownload(s)) {
+          <button role="menuitem" class="dl-menuitem" [attr.data-dl]="dl.state(s)?.status || 'none'" (click)="menuAt.set(null); dl.toggle(s)"><i [class]="dlIcon(s)" aria-hidden="true"></i> {{ dlLabel(s) }}</button>
+        }
         @if (s['episode']) {
           <button role="menuitem" (click)="menuAt.set(null); actions.toggleSaved(actions.episodeItem(s))"><i [class]="actions.isSaved('episode', key(s)) ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark'" aria-hidden="true"></i> {{ actions.isSaved('episode', key(s)) ? 'Remove from Your Episodes' : 'Save to Your Episodes' }}</button>
         }
@@ -101,6 +106,9 @@ interface Drag {
 export class TrackListComponent {
   protected readonly views = inject(ViewService);
   protected readonly actions = inject(LibraryActionsService);
+  protected readonly dl = inject(DownloadsService);
+  protected readonly dlIcon = (s: SongData) => dlMenuIcon(this.dl.state(s)?.status);
+  protected readonly dlLabel = (s: SongData) => dlMenuLabel(this.dl.state(s));
   private readonly storage = inject(StorageService);
   private readonly ui = inject(UiStateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

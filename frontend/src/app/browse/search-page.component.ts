@@ -110,7 +110,7 @@ const LONG_PRESS_MS = 550;
             <div class="sp-section-head sp-top-head"><h2>Top results</h2></div>
             <div class="sp-top sp-songs">
               @for (item of top().collections; track item.browseId) {<div app-collection-card [item]="item" (click)="history.addCollection(item)" (keydown.enter)="history.addCollection(item)"></div>}
-              @for (song of top().songs; track song.id) {<div app-song-card [song]="song" (click)="history.addSong(song)"></div>}
+              @for (song of top().songs; track song.id) {<div app-song-card [song]="song" [download]="true" (click)="history.addSong(song)"></div>}
             </div>
           }
         }
@@ -122,7 +122,7 @@ const LONG_PRESS_MS = 550;
           <div class="App__search-group sp-group" [attr.data-group]="group.title">
             <div class="App__section-header"><h3>{{ group.title }}</h3><span class="App__search-note">{{ group.note }}</span></div>
             @if (group.songs().length) {
-              <div class="sp-songs">@for (song of group.songs(); track $index) {<div app-song-card [song]="song" (click)="history.addSong(song)"></div>}</div>
+              <div class="sp-songs">@for (song of group.songs(); track $index) {<div app-song-card [song]="song" [download]="true" (click)="history.addSong(song)"></div>}</div>
             }
             @if (group.collections().length) {
               <div class="App__section-grid-container songRow sp-cards">@for (item of group.collections(); track item.browseId) {<div app-collection-card [item]="item" (click)="history.addCollection(item)" (keydown.enter)="history.addCollection(item)"></div>}</div>

@@ -10,6 +10,7 @@ import { LibraryActionsService } from './library-actions.service';
 import { MIXES } from './mixes.service';
 import { View, ViewService } from './view.service';
 import { BlendService } from './blend/blend.service';
+import { DownloadsService, formatBytes } from '../playback/downloads/downloads.service';
 
 export type LibraryFilter = 'playlists' | 'artists' | 'albums' | 'podcasts' | null;
 export type LibrarySort = 'recents' | 'alpha' | 'creator';
@@ -50,6 +51,7 @@ export class LibraryItemsService {
   private readonly views = inject(ViewService);
   private readonly account = inject(AccountService);
   private readonly blends = inject(BlendService);
+  private readonly downloads = inject(DownloadsService);
 
   readonly filter = signal<LibraryFilter>(null);
   readonly query = signal('');
@@ -112,6 +114,11 @@ export class LibraryItemsService {
     // Marrow's made-for-you mixes live on Home (quick links), not here; Your Episodes shows once something is saved.
     const liked = MIXES.find((m) => m.id === 'liked')!;
     add({ key: 'mix:liked', type: 'playlist', title: liked.title, meta: `Playlist • ${this.actions.likedIds().size} songs`, creator: me, image: liked.image, coverClass: liked.coverClass, round: false, pinned: true, view: { kind: 'mix', id: 'liked', title: liked.title } });
+    // Downloads (playback/downloads/): songs stored on this device, pinned under Liked Songs (the website: the page
+    // explains that downloads live in the app)
+    const dl = this.downloads;
+    const n = dl.count();
+    add({ key: 'downloads:all', type: 'playlist', title: 'Downloads', meta: dl.available ? (n ? `Offline • ${n} ${n === 1 ? 'song' : 'songs'} • ${formatBytes(dl.totalBytes())}` : 'Offline • songs on this device') : 'Offline • in the app', creator: me, image: '/theme/pins/vinyl-skull.webp', coverClass: 'cover--pin', round: false, pinned: true, view: { kind: 'downloads', id: 'all', title: 'Downloads' } });
     for (const pl of this.actions.playlists()) {
       add({ key: `local-playlist:${pl.id}`, type: 'playlist', title: pl.title, meta: `Playlist • ${me} • ${pl.count} ${pl.count === 1 ? 'song' : 'songs'}`, creator: me, ...playlistCover(pl), round: false, pinned: false, view: { kind: 'local-playlist', id: pl.id, title: pl.title } });
     }
@@ -156,6 +163,7 @@ export class LibraryItemsService {
     const by = this.sort();
     return [...list].sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      if (a.pinned) return a.order - b.order; // Liked Songs, then Downloads
       if (by === 'alpha') return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
       if (by === 'creator') return a.creator.localeCompare(b.creator, undefined, { sensitivity: 'base' }) || a.title.localeCompare(b.title);
       return when(b) - when(a) || a.order - b.order;
