@@ -144,7 +144,7 @@ await page.evaluate(`document.querySelector('.forwardButton').click()`);
 await sleep(2500);
 await page.evaluate(`document.querySelector('.App__user').click()`); // Profile page → More → Listening stats (2026-11-29)
 await waitFor(`!!document.querySelector('#profileMore')`, 10000);
-await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row')].find(b => b.textContent.includes('Listening stats')).click()`);
+await page.evaluate(`(async () => { document.querySelector('#featuresProfileRow').click(); await new Promise((r) => setTimeout(r, 400)); document.querySelector('#featuresHub [data-feature="stats"]').click(); })()`); // Profile → All features → Stats
 const stats = await waitFor(`document.querySelector('.ytm-tile b') && [...document.querySelectorAll('.ytm-tile b')].map(b => b.textContent).join('/')`, 15000);
 check("stats page", !!stats, `minutes/plays/artists = ${stats}`);
 await snap("stats");

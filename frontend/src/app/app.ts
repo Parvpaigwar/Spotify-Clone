@@ -29,6 +29,7 @@ import { VerifyEmailService } from './core/verify-email.service';
 import { UpdatePopupComponent } from './ui/update-popup.component';
 import { JamBannerComponent } from './jam/jam-banner.component';
 import { SleepPickerComponent } from './playback/sleep-timer/sleep-picker.component';
+import { FeaturesHubComponent } from './browse/features/features-hub.component';
 
 // App shell: old index.html structure + the startup part of main.js.
 // (Button wiring lives in the components that own the buttons; onEnded / onPlayStateChange / media session
@@ -44,7 +45,7 @@ import { ViewService } from './browse/view.service';
 import { ToastService } from './ui/toast.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, SleepPickerComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, SleepPickerComponent, FeaturesHubComponent],
   templateUrl: './app.html',
 })
 export class App {

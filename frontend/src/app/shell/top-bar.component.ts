@@ -5,6 +5,7 @@ import { ViewService, ViewKind } from '../browse/view.service';
 import { WhatsNewService } from '../browse/whats-new.service';
 import { AccountService } from '../core/account.service';
 import { AvatarComponent } from '../ui/avatar.component';
+import { FeaturesHubService } from '../browse/features/features-hub.service';
 
 // Top bar (old index.html lines 17-66) + its wiring from main.js / search.js.
 // Host = <header class="App__top-bar">.
@@ -23,6 +24,7 @@ export class TopBarComponent {
   protected readonly views = inject(ViewService);
   protected readonly news = inject(WhatsNewService);
   protected readonly account = inject(AccountService);
+  protected readonly features = inject(FeaturesHubService);
 
   private readonly input = viewChild.required<ElementRef<HTMLInputElement>>('searchInput');
 

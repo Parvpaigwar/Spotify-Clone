@@ -53,7 +53,7 @@ const token = await page.evaluate(`localStorage.getItem('marrowTokenLS')`);
 check("token stored", !!token);
 
 // 2. Import a playlist link
-await page.evaluate(`[...document.querySelectorAll('#profileMore .pf-row')].find(b => b.textContent.includes('Import playlists')).click()`); // Profile page → More (2026-11-29)
+await page.evaluate(`(async () => { document.querySelector('#featuresProfileRow').click(); await new Promise((r) => setTimeout(r, 400)); document.querySelector('#featuresHub [data-feature="import"]').click(); })()`); // Profile page → All features → Import (2026-12-05)
 await waitFor(`document.querySelector('.ytm-auth input')`);
 await typeInto(".ytm-auth input", LINK);
 await page.evaluate(`document.querySelector('.ytm-auth button[type=submit]').click()`);
