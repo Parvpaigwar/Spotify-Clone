@@ -76,7 +76,7 @@ async function tiles(s, tag, openHub, ids) {
     await s.waitFor(`!!document.querySelector('#featuresHub')`, 3000);
     await sleep(600);
     const g = await p.evaluate(`(() => { const sh = document.querySelector('#featuresHub').getBoundingClientRect(); const t = [...document.querySelectorAll('#featuresHub .fh-tile')]; const cols = getComputedStyle(document.querySelector('.fh-grid')).gridTemplateColumns.split(' ').length; return { n: t.length, ids: t.map((x) => x.dataset.feature), cols, bottom: Math.round(sh.bottom), h: innerHeight, inView: t.every((x) => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }) }; })()`);
-    check(`${tag}: hub = bottom sheet with 8 tiles (no admin), 4 columns, all on screen`, g.n === 8 && !g.ids.includes("admin") && g.cols === 4 && g.bottom === g.h && g.inView, JSON.stringify(g));
+    check(`${tag}: hub = bottom sheet with 13 tiles (no admin), 4 columns, all on screen`, g.n === 13 && !g.ids.includes("admin") && g.cols === 4 && g.bottom === g.h && g.inView, JSON.stringify(g));
     check(`${tag}: hub on the back stack`, await p.evaluate(`window.__marrowNav.kinds().includes('features')`));
     await s.shot("phone-390-hub");
     await s.js("history.back()");
@@ -132,7 +132,7 @@ async function tiles(s, tag, openHub, ids) {
     await s.waitFor(`document.querySelector('.ytm-view')?.getAttribute('data-view') === 'library'`, 5000);
     await sleep(500);
     const pageTiles = await p.evaluate(`[...document.querySelectorAll('#libraryTools .fs-tile')].map((t) => t.dataset.feature)`);
-    check(`${tag}: Your Library page has the tools row (All + 8 tiles)`, pageTiles.length === 9 && pageTiles[0] === "all", pageTiles.join(","));
+    check(`${tag}: Your Library page has the tools row (All + 13 tiles)`, pageTiles.length === 14 && pageTiles[0] === "all", pageTiles.join(","));
     check(`${tag}: no horizontal scroll (library page)`, await s.noHScroll());
     await s.shot("phone-390-library-page");
     await s.click('#libraryTools .fs-tile[data-feature="friends"]');
@@ -188,7 +188,7 @@ async function tiles(s, tag, openHub, ids) {
     await s.waitFor(`!!document.querySelector('#featuresHub')`, 3000);
     await sleep(600);
     const g = await p.evaluate(`(() => { const r = document.querySelector('#featuresHub').getBoundingClientRect(); const ids = [...document.querySelectorAll('#featuresHub .fh-tile')].map((t) => t.dataset.feature); return { ids, centred: Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 4 && Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) < 4, cols: getComputedStyle(document.querySelector('.fh-grid')).gridTemplateColumns.split(' ').length }; })()`);
-    check(`${tag}: centred panel, 9 tiles incl. Admin, 5 columns`, g.ids.length === 9 && g.ids.includes("admin") && g.centred && g.cols === 5, JSON.stringify(g));
+    check(`${tag}: centred panel, 14 tiles incl. Admin, 5 columns`, g.ids.length === 14 && g.ids.includes("admin") && g.centred && g.cols === 5, JSON.stringify(g));
     await s.shot("desktop-1440-hub");
     await s.click("#featuresButton");
     check(`${tag}: the grid button toggles it closed`, !!(await s.waitFor(`!document.querySelector('#featuresHub')`, 3000)));
@@ -198,7 +198,7 @@ async function tiles(s, tag, openHub, ids) {
     await s.click(".App__nav-bar .lib-open-page");
     await s.waitFor(`document.querySelector('.ytm-view')?.getAttribute('data-view') === 'library'`, 5000);
     await sleep(500);
-    check(`${tag}: Your Library page tools row has every tile (+ All)`, (await p.evaluate(`document.querySelectorAll('#libraryTools .fs-tile').length`)) === 10);
+    check(`${tag}: Your Library page tools row has every tile (+ All)`, (await p.evaluate(`document.querySelectorAll('#libraryTools .fs-tile').length`)) === 15);
     await s.shot("desktop-1440-library-page");
     await s.home();
     await s.click(".App__user");
