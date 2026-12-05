@@ -36,7 +36,27 @@ export interface FeatureTile {
 
 const views = (inj: Injector) => inj.get(ViewService);
 
+/** Profile page, scrolled to "Your style" (ride + colour mood) with a short glow so the eye finds it. */
+function openVibe(inj: Injector): void {
+  views(inj).open({ kind: 'profile' });
+  let tries = 0;
+  const go = () => {
+    const el = document.getElementById('styleSetting');
+    if (!el) return void (++tries < 20 && setTimeout(go, 50));
+    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    el.classList.remove('is-spotlit');
+    void el.offsetWidth;
+    el.classList.add('is-spotlit');
+    setTimeout(() => el.classList.remove('is-spotlit'), 1800);
+  };
+  setTimeout(go, 120); // after ViewService's own scroll-to-top
+}
+
 export const FEATURE_TILES: FeatureTile[] = [
+  {
+    id: 'vibe', icon: 'fa-solid fa-wand-magic-sparkles', label: 'Set vibe', sub: 'Your style: ride and colours', strip: true,
+    action: openVibe,
+  },
   {
     id: 'stats', icon: 'fa-solid fa-chart-bar', label: 'Stats', sub: 'What you really listened to', strip: true,
     action: (inj) => views(inj).open({ kind: 'stats' }),

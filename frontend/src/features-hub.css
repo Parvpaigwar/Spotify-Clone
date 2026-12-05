@@ -304,3 +304,13 @@
   .fh-icon, .fs-icon { transition: none; }
   .fh-tile:hover .fh-icon, .fs-tile:hover .fs-icon { transform: none; }
 }
+
+/* "Set vibe" tile → Profile's Your style card glows once (2026-12-05) */
+#styleSetting { scroll-margin-top: calc(var(--m-bar-h, 0px) + 12px); }
+#styleSetting.is-spotlit { animation: fhSpot 1.8s ease-out; }
+@keyframes fhSpot {
+  0% { box-shadow: 0 0 0 0 rgba(167, 120, 255, 0); }
+  20% { box-shadow: 0 0 0 3px rgba(167, 120, 255, 0.75), 0 0 32px rgba(167, 120, 255, 0.35); }
+  100% { box-shadow: 0 0 0 0 rgba(167, 120, 255, 0); }
+}
+@media (prefers-reduced-motion: reduce) { #styleSetting.is-spotlit { animation: none; outline: 2px solid rgba(167, 120, 255, 0.7); } }
