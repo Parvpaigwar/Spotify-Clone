@@ -16,6 +16,7 @@ import { JamService } from '../../jam/jam.service';
 import { ReportsService } from '../reports/reports.service';
 import { AdminApiService } from '../admin/admin-api.service';
 import { SleepTimerService } from '../../playback/sleep-timer/sleep-timer.service';
+import { EqualizerService } from '../../playback/equalizer/equalizer.service';
 
 export interface FeatureTile {
   id: string;
@@ -57,6 +58,11 @@ export const FEATURE_TILES: FeatureTile[] = [
   {
     id: 'vibe', icon: 'fa-solid fa-wand-magic-sparkles', label: 'Set vibe', sub: 'Your style: ride and colours', strip: true,
     action: openVibe,
+  },
+  {
+    id: 'equalizer', icon: 'fa-solid fa-sliders', label: 'Equalizer', sub: 'Bass, bands and presets', strip: true,
+    action: (inj) => inj.get(EqualizerService).open(),
+    badge: (inj) => !!inj.get(EqualizerService).settings().on,
   },
   {
     id: 'sleep', icon: 'fa-solid fa-moon', sub: 'Stop the music after a while',

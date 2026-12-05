@@ -38,6 +38,8 @@
 @import "./toast.css";
 /* Sleep timer: picker sheet / dialog, player-bar badge, phone Now Playing moon (playback/sleep-timer/*) */
 @import "./sleep-timer.css";
+/* Equalizer sheet (playback/equalizer/*) */
+@import "./equalizer.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
 app-root,

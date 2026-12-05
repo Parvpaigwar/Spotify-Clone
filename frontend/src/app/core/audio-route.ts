@@ -1,20 +1,29 @@
-// Shared rules for reading the sound of the <audio id="audioPlayer"> element (the Now Playing visualizer).
+// Shared rules for reading / processing the sound of the <audio id="audioPlayer"> element (the Now Playing
+// visualizer and the equalizer, playback/equalizer/).
 //
 // Browser rules this file exists for:
 //  - A MediaElementAudioSourceNode can be created only ONCE per element, and from then on the element's sound
-//    goes ONLY through that AudioContext (the element no longer plays by itself).
+//    goes ONLY through that AudioContext (the element no longer plays by itself). So there is ONE graph, built here
+//    (routeElement): element → source → input ─(equalizer chain, or straight)→ output → speakers. The visualizer
+//    taps `output` with an AnalyserNode; the equalizer inserts its nodes between `input` and `output`.
 //  - Audio from another origin that was loaded WITHOUT CORS is "tainted": once routed through Web Audio it
 //    plays as SILENCE. With crossOrigin='anonymous' the browser does a CORS fetch instead, and a host without
 //    CORS headers makes the element fail with an error (→ the player skips / falls back), never silence.
 //  - A suspended AudioContext (no user gesture yet) also silences a routed element, so we only route into a
-//    context that is 'running'.
+//    context that is 'running' (and resume it whenever the element plays, see keepRunning).
 //
-// Who may be routed: only browsers (website + local development). Every source a browser plays is CORS-capable
-// (checked 2026-11-29: Marrow's own files are same-origin; Cloudinary and iTunes previews send
-// Access-Control-Allow-Origin: *; app-mode catalog audio in the browser is the same-origin /__yt/gv dev proxy
-// or the local Django /api/v1/stream, which allows localhost origins). The native app is NEVER routed: there
-// the catalog audio is a direct googlevideo URL without CORS, which would go silent (the visualizer analyses a
-// separate copy of the bytes instead, viz-analysis.ts).
+// Who may be routed:
+//  - Browsers (website + local development): every source a browser plays is CORS-capable (checked 2026-11-29:
+//    Marrow's own files are same-origin; Cloudinary and iTunes previews send Access-Control-Allow-Origin: *;
+//    app-mode catalog audio in the browser is the same-origin /__yt/gv dev proxy, the Marrow bridge (CORS for
+//    Marrow's sites) or the local Django /api/v1/stream, which allows localhost origins).
+//  - The native app only when the element plays SAME-ORIGIN bytes: googlevideo answers CORS only for YouTube's
+//    own origins (checked 2026-12-05 with curl: Origin https://music.youtube.com → Access-Control-Allow-Origin;
+//    https://localhost, capacitor://localhost, http://localhost:4301, https://marrow.fly.dev, null → no CORS
+//    header at all; OPTIONS → 400). So a direct googlevideo URL can never be routed in the app. When the equalizer
+//    is on, the app feeds the element through a MediaSource instead (playback/equalizer/byte-stream.ts: the bytes
+//    come over CapacitorHttp, the element plays a same-origin blob: URL), which can be routed. The visualizer by
+//    itself still never routes in the app (it analyses a separate copy of the bytes, audio-analysis-track.ts).
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../environments/environment';
 
@@ -36,14 +45,103 @@ const apiOrigin = (() => {
   }
 })();
 
+export interface RouteGraph {
+  ctx: AudioContext;
+  source: MediaElementAudioSourceNode;
+  /** Everything the element plays arrives here (the equalizer's chain starts after it). */
+  input: GainNode;
+  /** The processed sound, connected to the speakers (the visualizer's analyser taps it). */
+  output: GainNode;
+}
+
 export const audioRoute = {
-  /** true once #audioPlayer has been connected to the visualizer's AudioContext (permanent for the page). */
+  /** true once #audioPlayer has been connected to the AudioContext (permanent for the page). */
   routed: false,
   /** The AudioContext the element is routed through (its sink must follow the element's output device). */
   context: null as AudioContext | null,
-  /** May this platform route the element through Web Audio at all? */
+  /** The one graph (null until routed). */
+  graph: null as RouteGraph | null,
+  /** May the VISUALIZER route the element by itself? (browsers only; the app uses a separate copy of the bytes) */
   canRoute: !isNative,
+  /** Running in the native app (the equalizer routes there only with same-origin MediaSource bytes). */
+  native: isNative,
+  /** The equalizer wants the element routed (then the app loads CORS-capable sources in CORS mode too). */
+  wanted: false,
 };
+
+/** The shared AudioContext (created on first use; 'playback' latency = fewer glitches on phones). */
+export function audioContext(): AudioContext | null {
+  if (audioRoute.context) return audioRoute.context;
+  const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+  if (!Ctx) return null;
+  audioRoute.context = new Ctx({ latencyHint: 'playback' });
+  return audioRoute.context;
+}
+
+/** Is the element's CURRENT source safe to route (would it stay audible)? */
+export function routeSafe(el: HTMLMediaElement): boolean {
+  const src = el.currentSrc || el.src || '';
+  if (!src) return false;
+  try {
+    const u = new URL(src, location.href);
+    if (u.protocol === 'blob:' || u.protocol === 'data:' || u.origin === location.origin) return true;
+  } catch {
+    return false;
+  }
+  return el.crossOrigin === 'anonymous' && corsSafe(src);
+}
+
+let routing: Promise<RouteGraph | null> | null = null;
+
+/** Connect the element to the shared graph once. Resolves null when it can't be done safely right now (source not
+ *  route-safe, no Web Audio, context still suspended: no user gesture yet). Never routes into a suspended context. */
+export function routeElement(el: HTMLMediaElement): Promise<RouteGraph | null> {
+  if (audioRoute.graph) return Promise.resolve(audioRoute.graph);
+  if (routing) return routing;
+  if (!routeSafe(el)) return Promise.resolve(null);
+  const ctx = audioContext();
+  if (!ctx) return Promise.resolve(null);
+  routing = ctx
+    .resume()
+    .catch(() => {})
+    .then(() => {
+      routing = null;
+      if (audioRoute.graph) return audioRoute.graph;
+      if (ctx.state !== 'running' || !routeSafe(el)) return null;
+      const source = ctx.createMediaElementSource(el);
+      const input = ctx.createGain();
+      const output = ctx.createGain();
+      source.connect(input);
+      input.connect(output);
+      output.connect(ctx.destination);
+      audioRoute.routed = true;
+      audioRoute.graph = { ctx, source, input, output };
+      const sink = (el as any).sinkId;
+      if (sink && (ctx as any).setSinkId) (ctx as any).setSinkId(sink).catch(() => {});
+      keepRunning(el, ctx);
+      console.info('[audio] player routed through Web Audio');
+      return audioRoute.graph;
+    });
+  return routing;
+}
+
+/** A routed element plays only while the context runs: resume it whenever the element plays or the context gets
+ *  suspended / interrupted by the system while music should be playing (phone calls, background, iOS). */
+function keepRunning(el: HTMLMediaElement, ctx: AudioContext): void {
+  const kick = () => {
+    if (ctx.state !== 'running' && !el.paused) ctx.resume().catch(() => {});
+  };
+  el.addEventListener('play', () => ctx.state !== 'running' && ctx.resume().catch(() => {}));
+  el.addEventListener('playing', kick);
+  ctx.addEventListener('statechange', () => {
+    if (ctx.state === 'running' || el.paused) return;
+    console.info(`[audio] context ${ctx.state} while playing: resuming`);
+    kick();
+    setTimeout(kick, 400);
+  });
+  document.addEventListener('visibilitychange', kick);
+  window.addEventListener('pointerdown', kick, { capture: true, passive: true });
+}
 
 /** Is this URL served with CORS headers (or same-origin), so routed playback stays audible? */
 export function corsSafe(url: string): boolean {
@@ -53,6 +151,8 @@ export function corsSafe(url: string): boolean {
     if (u.protocol === 'blob:' || u.protocol === 'data:') return true;
     if (u.origin === location.origin) return true;
     if (apiOrigin && u.origin === apiOrigin) return true;
+    // the Marrow bridge on this computer (frontend/bridge, 127.0.0.1:47171): CORS for Marrow's sites
+    if (/^(127\.0\.0\.1|localhost)$/.test(u.hostname) && u.pathname.startsWith('/__yt/')) return true;
     return CORS_HOSTS.some((re) => re.test(u.hostname));
   } catch {
     return false;
@@ -63,7 +163,9 @@ export function corsSafe(url: string): boolean {
  *  Native: never (keeps native playback exactly as before). Browser: 'anonymous' for CORS-capable sources, and for
  *  EVERY source once the element is routed (an unexpected non-CORS host then errors instead of playing silence). */
 export function crossOriginFor(url: string): 'anonymous' | null {
-  if (!audioRoute.canRoute) return null;
+  // native: nothing changes until the equalizer wants routing (then CORS hosts such as Cloudinary / iTunes previews
+  // must load in CORS mode, or they would be silent once routed; googlevideo goes through the MediaSource instead)
+  if (!audioRoute.canRoute && !audioRoute.routed && !audioRoute.wanted) return null;
   if (audioRoute.routed) return 'anonymous';
   return corsSafe(url) ? 'anonymous' : null;
 }

@@ -30,6 +30,8 @@ import { UpdatePopupComponent } from './ui/update-popup.component';
 import { JamBannerComponent } from './jam/jam-banner.component';
 import { SleepPickerComponent } from './playback/sleep-timer/sleep-picker.component';
 import { FeaturesHubComponent } from './browse/features/features-hub.component';
+import { EqualizerSheetComponent } from './playback/equalizer/equalizer-sheet.component';
+import { EqualizerService } from './playback/equalizer/equalizer.service';
 
 // App shell: old index.html structure + the startup part of main.js.
 // (Button wiring lives in the components that own the buttons; onEnded / onPlayStateChange / media session
@@ -45,7 +47,7 @@ import { ViewService } from './browse/view.service';
 import { ToastService } from './ui/toast.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, SleepPickerComponent, FeaturesHubComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, SleepPickerComponent, FeaturesHubComponent, EqualizerSheetComponent],
   templateUrl: './app.html',
 })
 export class App {
@@ -59,6 +61,8 @@ export class App {
   private readonly playSongService = inject(PlaySongService);
   private readonly resume = inject(ResumeService);
   private readonly navigation = inject(NavigationService);
+  // the equalizer's saved settings apply before the first song (it decides how songs reach the player)
+  private readonly equalizer = inject(EqualizerService);
   private readonly views = inject(ViewService);
   /** Profile / Edit profile / admin pages: the player bar slides away (playback goes on); the search page over
    *  them keeps it. */

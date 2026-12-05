@@ -33,7 +33,7 @@
 // Everything here is plain math on demand (no timers, no own animation loop): callers drive it from their rAF,
 // outside Angular. Signals change only when the source changes.
 import { Injectable, NgZone, computed, inject, signal } from '@angular/core';
-import { audioRoute, corsSafe } from './audio-route';
+import { RouteGraph, audioRoute, corsSafe, routeElement, routeSafe } from './audio-route';
 import { isWeb } from './mode';
 import { UiStateService } from './ui-state.service';
 import { PlayerService } from '../playback/player.service';
@@ -229,49 +229,43 @@ export class AudioAnalysisService {
   private bandBins: Uint16Array | null = null;
   private routing = false;
 
-  /** Route #audioPlayer into an AnalyserNode once (browser, CORS-loaded source, running AudioContext). */
+  /** Tap the shared Web Audio graph (core/audio-route.ts) with an AnalyserNode: browser, CORS-loaded source,
+   *  running AudioContext. The graph may already exist (the equalizer routed the element): then just tap it. */
   private ensureLive(el: HTMLAudioElement): boolean {
     if (this.analyser) return true;
-    if (!audioRoute.canRoute || this.routing) return false;
-    // the current source must have been loaded with CORS, or it would play as silence once routed
-    if (el.crossOrigin !== 'anonymous' || !corsSafe(el.currentSrc || el.src)) return false;
-    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
-    if (!Ctx) return false;
+    if (this.routing) return false;
+    if (!audioRoute.graph && (!audioRoute.canRoute || !routeSafe(el))) return false;
     this.routing = true;
-    const ctx: AudioContext = audioRoute.context || new Ctx({ latencyHint: 'playback' });
-    audioRoute.context = ctx;
-    const connect = () => {
-      // never route into a suspended context: the element would go silent until it resumes
-      if (ctx.state !== 'running' || this.analyser) return;
-      const source = ctx.createMediaElementSource(el);
-      const analyser = ctx.createAnalyser();
+    const connect = (graph: RouteGraph | null) => {
+      if (!graph || this.analyser) return !!graph;
+      const analyser = graph.ctx.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0.55;
       analyser.minDecibels = MIN_DB;
       analyser.maxDecibels = MAX_DB;
-      source.connect(analyser);
-      analyser.connect(ctx.destination);
-      audioRoute.routed = true;
-      const sink = (el as any).sinkId;
-      if (sink && (ctx as any).setSinkId) (ctx as any).setSinkId(sink).catch(() => {});
+      graph.output.connect(analyser); // a tap (Chrome pulls analysers without a destination)
       this.bins = new Uint8Array(analyser.frequencyBinCount);
       this.wave = new Float32Array(analyser.fftSize);
-      const binHz = ctx.sampleRate / analyser.fftSize;
+      const binHz = graph.ctx.sampleRate / analyser.fftSize;
       const edges = new Uint16Array(BANDS + 1);
       for (let b = 0; b <= BANDS; b++) edges[b] = Math.round((40 * Math.pow(9000 / 40, b / BANDS)) / binHz);
       for (let b = 1; b <= BANDS; b++) if (edges[b] <= edges[b - 1]) edges[b] = edges[b - 1] + 1;
       this.bandBins = edges;
       this.analyser = analyser;
       console.info('[analysis] live analyser on the player (Web Audio)');
+      return true;
     };
-    ctx.resume().then(connect, () => {}).finally(() => {
+    if (audioRoute.graph) {
       this.routing = false;
-      if (ctx.state !== 'running') {
-        // no user activation yet: try again on the next tap / key press
-        const retry = () => ctx.resume().then(connect, () => {});
-        window.addEventListener('pointerdown', retry, { once: true, capture: true });
-        window.addEventListener('keydown', retry, { once: true, capture: true });
-      }
+      return connect(audioRoute.graph);
+    }
+    routeElement(el).then((graph) => {
+      this.routing = false;
+      if (connect(graph)) return;
+      // no user activation yet: try again on the next tap / key press
+      const retry = () => routeElement(el).then(connect);
+      window.addEventListener('pointerdown', retry, { once: true, capture: true });
+      window.addEventListener('keydown', retry, { once: true, capture: true });
     });
     return false;
   }

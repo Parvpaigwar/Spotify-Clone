@@ -16,6 +16,16 @@ import { smoothly } from '../core/view-transition';
 
 type Listener = (value?: any) => void;
 
+/** Lets the equalizer play a URL through another source (playback/equalizer/: a same-origin MediaSource in the
+ *  native app, so the element can go through Web Audio). map() returns the src to use instead, or null = as is. */
+export interface SourceHook {
+  map(url: string, el: HTMLAudioElement): string | null;
+  /** would map() take this URL? (then the preload warmer leaves it alone) */
+  takes(url: string): boolean;
+  /** the element's source is going away (new song / lookup): stop feeding the old one */
+  release(): void;
+}
+
 const MAX_ERRORS = 3;
 // Autoplay watchdog: a song that was told to play but hasn't started after this long counts as failed (fresh link
 // once, then the next song). Seen on phones: the link request or the stream hangs and the bar sits at 0:00 forever.
@@ -102,6 +112,8 @@ export class PlayerService {
   private lastTime = 0; // last position the current <audio> song reached (currentTime can read 0 after a dead stream)
   private resumeTimer: any = null;
   private resumeTries = 0; // fresh-link retries since the last Play press / since the song last really played
+  private sourceHook: SourceHook | null = null;
+  private requestedUrl = ''; // the URL playAudio was given (the element may play a blob: made from it)
 
   private audioEl: HTMLAudioElement | null = null;
   /** The <audio id="audioPlayer"> in the player bar (exists after the first render). Listeners are attached once. */
@@ -244,7 +256,7 @@ export class PlayerService {
     this.wantPlay = true;
     this.audioAutoplay = true;
     console.warn(`[media] resume failed (${why}): fresh link, continuing at ${at.toFixed(1)} s (try ${this.resumeTries}/${RESUME_RETRIES})`);
-    const src = this.audio.currentSrc || this.audio.getAttribute('src') || '';
+    const src = this.requestedUrl || this.audio.currentSrc || this.audio.getAttribute('src') || '';
     const fallback = this.audioFallback;
     if (this.reloadCurrent?.({ broken: true, resumeAt: at }) === false || !this.reloadCurrent) {
       // No way to look the song up again (e.g. a website preview): load the same address again at that second
@@ -272,7 +284,7 @@ export class PlayerService {
     this.wantPlay = true;
     this.resumeTries = 0; // a press by the listener always gets its own retries
     this.cancelResume();
-    const expiry = linkExpiry(audio.currentSrc || audio.getAttribute('src') || '');
+    const expiry = linkExpiry(this.requestedUrl || audio.currentSrc || audio.getAttribute('src') || '');
     if (expiry !== null && expiry - Date.now() < LINK_MARGIN_MS && this.reloadCurrent) {
       console.info(`[media] link expired while paused: fresh link at ${at.toFixed(1)} s`);
       if (this.recoverAt(at, 'link expired')) return;
@@ -318,6 +330,8 @@ export class PlayerService {
     this.setPanelMode('audio');
     const audio = this.audio;
     audio.pause();
+    this.sourceHook?.release();
+    this.requestedUrl = '';
     audio.removeAttribute('src'); // the finished song must not restart from Play
     audio.load();
     this.audioStarted = false;
@@ -345,7 +359,8 @@ export class PlayerService {
   preloadNext = (url: string) => {
     if (!url) return;
     const href = new URL(url, location.href).href;
-    if (this.warmer.src === href || this.audio.src === href) return;
+    if (this.warmer.src === href || this.audio.src === href || this.requestedUrl === href) return;
+    if (this.sourceHook?.takes(href)) return; // will be fed through a MediaSource: warming the direct URL is wasted
     prepareCrossOrigin(this.warmer, href); // same CORS mode as #audioPlayer, so the warmed bytes are reused
     this.warmer.src = href;
     this.warmer.load();
@@ -464,9 +479,13 @@ export class PlayerService {
       this.warmer.removeAttribute('src');
       this.warmer.load();
     }
-    // CORS mode first (core/audio-route.ts): lets the visualizer read the sound without ever silencing it
-    prepareCrossOrigin(audio, new URL(url, location.href).href);
-    audio.src = url;
+    // The equalizer may feed this URL through a same-origin MediaSource (native app) instead
+    this.sourceHook?.release();
+    this.requestedUrl = url ? new URL(url, location.href).href : '';
+    const mapped = url ? this.sourceHook?.map(this.requestedUrl, audio) ?? null : null;
+    // CORS mode first (core/audio-route.ts): lets the visualizer / equalizer read the sound without ever silencing it
+    prepareCrossOrigin(audio, mapped || this.requestedUrl);
+    audio.src = mapped || url;
     audio.volume = this.volume * this.fade;
     audio.load();
     if (startAt > 0) {
@@ -637,6 +656,22 @@ export class PlayerService {
     this.wantPlay = true;
     audio.currentTime = 0;
     audio.play().catch(() => {});
+  };
+
+  /** The equalizer (playback/equalizer/equalizer.service.ts) registers how URLs reach the element. */
+  setSourceHook = (hook: SourceHook | null) => (this.sourceHook = hook);
+
+  /** The URL of the current <audio> song as playAudio got it ('' while none). */
+  currentUrl = () => (this.engine === 'audio' ? this.requestedUrl : '');
+
+  /** Load the current <audio> song again at the same second, keeping play / pause (the equalizer switches its
+   *  source to a same-origin stream). false = nothing to reload. */
+  restartSource = (): boolean => {
+    if (this.engine !== 'audio' || !this.requestedUrl || this.lookupSince) return false;
+    const audio = this.audio;
+    const playing = !audio.paused && this.wantPlay;
+    this.playAudio(this.requestedUrl, { autoplay: playing, startAt: this.positionNow(), fallback: this.audioFallback });
+    return true;
   };
 
   /** Which engine plays the current song ('youtube' = the web-mode video player). */
