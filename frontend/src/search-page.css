@@ -296,13 +296,15 @@
 @media (max-width: 768px) {
   .sp-page {
     position: fixed;
-    inset: 0 0 var(--player-bar-height, 141px) 0;
+    /* down to the screen's bottom edge: the player bar's top fades into the page (see-through), so a page that stopped
+       above the bar let the HOME page show through that fade (user 2026-12-05). The bar stays on top (higher z). */
+    inset: 0;
     z-index: 15; /* above the top bar + home, under the Now Playing sheet (20), menus and the drawer */
     border-radius: 0;
     animation: spIn 0.18s ease-out;
   }
   .sp-head { display: flex; }
-  .sp-body { padding: 8px 16px 24px; }
+  .sp-body { padding: 8px 16px calc(var(--player-bar-height, 141px) + 24px); }
   .sp-strip { margin: 0 -16px 10px; padding: 2px 16px 8px; scroll-padding: 0 16px; gap: 12px; }
   .sp-tile, .sp-tile-art { width: 104px; }
   .sp-tile-art { height: 104px; }

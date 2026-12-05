@@ -2383,3 +2383,24 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   .App__now-panel.is-expanded .App__song-menu,
   .App__now-panel.is-expanded .App__song-menu-backdrop { animation: none; }
 }
+
+/* Phone page header, glass version (user 2026-12-05: "make it transparent so it isn't so ugly"). Before: the stuck
+   header sat 12px below the page's top padding, so songs peeked out ABOVE it, and its backdrop faded out over 26px
+   below it, which smeared the next row. Now it sticks flush to the top of the page and, once the cover has scrolled
+   under it (.is-head-solid), it is a see-through frosted strip in the cover's colour with a clean bottom edge. */
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__now-panel-header {
+    top: calc(-1 * max(12px, env(safe-area-inset-top)));
+  }
+  .App__now-panel.is-expanded .App__now-panel-header::before {
+    inset: 0;
+    background: color-mix(in srgb, color-mix(in srgb, var(--np-color) 40%, #0b090e) 58%, transparent);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .App__now-panel.is-expanded.is-head-solid .App__now-panel-header::before {
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    backdrop-filter: blur(22px) saturate(140%);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+}
