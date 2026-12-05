@@ -10,6 +10,7 @@ import { NowViewService, NowTab } from './now-view.service';
 import { PlaybackModeService } from '../playback/playback-mode.service';
 import { PlayQueueService } from '../core/play-queue.service';
 import { NavStackService } from '../core/nav-stack.service';
+import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
 
 // ===== Bottom: player bar ===== (old index.html player bar + progressBar.js + volume.js + its main.js wiring)
 @Component({
@@ -30,7 +31,7 @@ import { NavStackService } from '../core/nav-stack.service';
     </div>
     <!-- The equalizer bars open the Now Playing menu: Lyrics / Song / Queue / Visualizer (the panel has no tab row) -->
     <button type="button" class="boneBars App__now-menu-toggle" [class.is-open]="menuOpen()" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
-      aria-label="Now Playing: lyrics, song, queue, visualizer" title="Lyrics · Song · Queue · Visualizer" (click)="toggleMenu($event)"><i></i><i></i><i></i><i></i></button>
+      aria-label="Now Playing: lyrics, song, queue, visualizer" title="Lyrics · Song · Queue · Visualizer · Sleep timer" (click)="toggleMenu($event)"><i></i><i></i><i></i><i></i></button>
     <div class="love">
       <!-- A toggle: filled = in Liked Songs (same state as the song page's heart and the Liked Songs list) -->
       <button class="likeButton" [class.is-liked]="like.liked()" [attr.aria-pressed]="like.liked()" [attr.aria-label]="like.liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" [title]="like.liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" (click)="like.likeButton()">
@@ -62,6 +63,8 @@ import { NavStackService } from '../core/nav-stack.service';
 
   <div class="control">
     <div class="images">
+      <!-- Sleep timer running: moon + countdown (click = the picker: extend / turn off) -->
+      @if (sleep.active()) {<button type="button" class="App__sleep-badge" [class.is-fading]="sleep.fading()" [attr.aria-label]="'Sleep timer: ' + sleep.label()" title="Sleep timer" (click)="sleep.openPicker()"><i class="fa-solid fa-moon" aria-hidden="true"></i><span>{{ sleep.label() }}</span></button>}
       <button class="extra" id="nowPanelToggle" [class.is-on]="!ui.panelHidden()" aria-label="Now playing view" title="Now playing view" (click)="player.toggleNowPanel()"><i class="fa-regular fa-square-caret-right"></i></button>
       <button class="extra App__lyrics-button" [class.is-on]="fullOn('lyrics')" [attr.aria-pressed]="fullOn('lyrics')" aria-label="Lyrics" title="Lyrics" (click)="view.toggleTab('lyrics')"><i class="fa-solid fa-microphone"></i></button>
       <button class="extra App__queue-button" [class.is-on]="fullOn('queue')" [attr.aria-pressed]="fullOn('queue')" aria-label="Queue" title="Queue" (click)="view.toggleTab('queue')"><i class="fa-solid fa-list"></i></button>
@@ -80,6 +83,9 @@ import { NavStackService } from '../core/nav-stack.service';
         @if (item.tab === 'queue' && queueCount()) {<small>{{ queueCount() }}</small>}
       </button>
     }
+    <button type="button" role="menuitem" class="App__now-menu-item App__now-menu-sleep" [class.is-active]="sleep.active()" (click)="openSleep()">
+      <i class="fa-solid fa-moon" aria-hidden="true"></i><span>Sleep timer</span>@if (sleep.active()) {<small>{{ sleep.label() }}</small>}
+    </button>
   </div>
 }`,
 })
@@ -90,6 +96,7 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
   protected readonly like = inject(LikeService);
   protected readonly modes = inject(PlaybackModeService);
   protected readonly view = inject(NowViewService);
+  protected readonly sleep = inject(SleepTimerService);
   /** "Connect to a device" pop-over */
   protected readonly devicesOpen = signal(false);
   private readonly navDevices = inject(NavStackService).overlay('menu', () => this.devicesOpen(), () => this.devicesOpen.set(false)); // Back closes it
@@ -130,6 +137,11 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
 
   protected closeMenu(): void {
     this.menuOpen.set(false);
+  }
+
+  protected openSleep(): void {
+    this.menuOpen.set(false);
+    this.sleep.openPicker();
   }
 
   protected pickTab(tab: NowTab): void {

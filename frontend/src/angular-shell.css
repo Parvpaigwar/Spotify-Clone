@@ -34,6 +34,8 @@
 @import "./create-playlist.css";
 /* Toasts: compact glass pill at the bottom, enter / exit motion (ui/toast.service.ts) */
 @import "./toast.css";
+/* Sleep timer: picker sheet / dialog, player-bar badge, phone Now Playing moon (playback/sleep-timer/*) */
+@import "./sleep-timer.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
 app-root,

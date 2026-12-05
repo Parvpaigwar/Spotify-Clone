@@ -1284,3 +1284,29 @@ endpoint table, transport choice and research notes in `backend/README.md` "Jam"
   seek / song change / Jam queue, control rules, phone page, End; measured drift 10–120 ms, pause reaches the other
   browser in ~110 ms). Run on a COPY of the DB (Django `SQLITE_PATH=<copy> runserver 8012`, dev server
   `MARROW_API_URL=http://localhost:8012/api/v1 npx ng serve --port 4298 --live-reload false --hmr false`).
+
+## Sleep timer (2026-12-05, user: "set 1 hour, after exactly one hour the music stops by itself")
+`playback/sleep-timer/sleep-timer.service.ts` (`SleepTimerService`: signals `mode` 'timer' | 'end-of-song' | null,
+`active`, `remainingMs`, `label`, `fading`; `openPicker()`, `start(minutes | 'end-of-song')`, `extend(min)`, `cancel()`),
+`sleep-picker.component.ts` (rendered once in `app.html`; bottom sheet with drag-to-close on phones, small dialog on
+desktop; NavStack overlay 'sleep', Escape / Back / backdrop / ✕ close it), `src/sleep-timer.css`, toast kinds
+`sleep` / `sleepSet`. Presets 5 / 10 / 15 / 30 / 45 min, 1 h, 2 h, Custom (hours + minutes steppers), End of this song;
+while running: ring + "Pausing in 12:34 · at 01:20", +5 / +15 min, Turn off. Entry points: desktop player-bar
+equalizer-bars menu ("Sleep timer" + time left) and a moon badge with the countdown in the player bar; phone Now
+Playing page: moon (+ countdown) in the small tools row, and the ⋯ song menu (also on the desktop song page).
+- Wall-clock deadline (`Date.now()`), checked by a self-scheduling timeout (1 s; 150 ms while fading), on every
+  player time update / play-state change, and on visibilitychange / pageshow / focus. A deadline missed while the page
+  slept pauses as soon as JS runs (no fade; console `[sleep] timer ended (late…)`).
+- Last 30 s (half the timer if shorter) fade through `PlayerService.setFade()` (multiplies the listener's volume,
+  slider untouched, also applied to a song that starts mid-fade), then `PlayerService.pause()` (new: pauses either
+  engine, keeps song + position, the start / resume watchdogs stand down); a song still being looked up is cancelled
+  like the Pause button does. Volume restored right after (700 ms for the video player). Play continues the song.
+- End of this song: `NavigationService.setSleepGate` runs FIRST in onEnded (before Jam / repeat-one / next), so the
+  song just stays paused at its end. A song that failed to load (error) still skips and keeps the mode armed.
+- `marrowSleepLS` = {mode:'timer', deadline, total} | {mode:'end'}: a reload keeps it; logout (a signed-in user →
+  none / another) or the login gate cancels it. Dev builds: `__marrowSleep(seconds | 'end' | 0)`.
+- Test: `test/sleep-timer.mjs` (App mode; 45 checks: fade + pause at 8 s, no next song, volume back, toast, Play
+  resumes, presets / custom / extend / turn off, reload keeps it, Back / Escape, End of song with Repeat one, missed
+  deadline after a freeze, phones 390 / 360 sheet geometry) → screenshots `test/out/sleep-timer/`.
+- Untested: the website's video player (web mode isn't played in tests: API quota) and real phones with the screen
+  off (relies on MarrowMedia's foreground service keeping JS alive; on wake the late check pauses anyway).

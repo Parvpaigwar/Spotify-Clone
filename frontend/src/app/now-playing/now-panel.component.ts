@@ -26,6 +26,7 @@ import { SeekBarComponent } from './seek-bar.component';
 import { coverColor } from '../core/cover-color';
 import { NavStackService } from '../core/nav-stack.service';
 import { installSongSwipe } from './song-swipe';
+import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
 
 // Now Playing panel: the video (web mode) or cover + spinning record, song info (artist / album link to their pages), where it plays from,
 // the ride pill, Up next (radio / album / playlist queue) and the lyrics.
@@ -150,6 +151,7 @@ import { installSongSwipe } from './song-swipe';
           @if (meta().albumView) {<button type="button" role="menuitem" (click)="openPage(meta().albumView)"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Go to album</button>}
           <button type="button" role="menuitem" class="App__song-menu-jam" (click)="openJam()"><i class="fa-solid fa-headphones" aria-hidden="true"></i> {{ jam.inJam() ? 'Your Jam' : 'Start a Jam' }}</button>
           <button type="button" role="menuitem" (click)="share()"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Share · copy link' }}</button>
+          <button type="button" role="menuitem" class="App__song-menu-sleep" (click)="openSleep()"><i class="fa-solid fa-moon" aria-hidden="true"></i> Sleep timer@if (sleep.active()) {<small class="App__song-menu-note">{{ sleep.label() }}</small>}</button>
         </div>
       }
     </div>
@@ -173,6 +175,8 @@ import { installSongSwipe } from './song-swipe';
     </div>
     <div class="App__np-tools">
       <button type="button" class="App__np-icon" [class.is-on]="ui.vizHero()" [attr.aria-pressed]="ui.vizHero()" aria-label="Visualizer" (click)="toggleViz()"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
+      <!-- Sleep timer: moon (off) / moon + countdown (running) → the picker -->
+      <button type="button" class="App__np-icon App__np-sleep" [class.is-on]="sleep.active()" [class.is-fading]="sleep.fading()" [attr.aria-label]="sleep.active() ? 'Sleep timer: ' + sleep.label() : 'Sleep timer'" title="Sleep timer" (click)="sleep.openPicker()"><i class="fa-solid fa-moon" aria-hidden="true"></i>@if (sleep.active()) {<span>{{ sleep.label() }}</span>}</button>
       <span class="App__np-gap"></span>
       <button type="button" class="App__np-icon" [attr.aria-label]="copied() ? 'Link copied' : 'Share'" (click)="share()"><i [class]="copied() ? 'fa-solid fa-check' : 'fa-solid fa-share-nodes'" aria-hidden="true"></i></button>
       <button type="button" class="App__np-icon" aria-label="Queue" (click)="scrollToQueue()"><i class="fa-solid fa-list" aria-hidden="true"></i></button>
@@ -296,6 +300,7 @@ export class NowPanelComponent {
   protected readonly moved = signal(false);
   protected readonly lyricsOpen = signal(false);
   protected readonly menuOpen = signal(false);
+  protected readonly sleep = inject(SleepTimerService);
   private readonly navMenu = inject(NavStackService).overlay('menu', () => this.menuOpen(), () => this.menuOpen.set(false)); // Back closes it
   /** Length the player reports (for songs whose data has none, e.g. Marrow's own files). */
   private readonly playerDuration = signal(0);
@@ -350,6 +355,12 @@ export class NowPanelComponent {
     this.menuOpen.set(false);
     this.view.setSize('half');
     this.jam.start();
+  }
+
+  /** ⋯ → Sleep timer: the menu closes, the picker opens (bottom sheet on phones). */
+  protected openSleep(): void {
+    this.menuOpen.set(false);
+    this.sleep.openPicker();
   }
 
   protected menuPlayNext(): void {
