@@ -154,7 +154,8 @@
         <p class="App__tagline">Bring your playlists over: every song is found again and saved as a Marrow playlist</p>
         <section class="App__section ytm-shelf ytm-settings">
           @if (mode === 'web') {
-            <p class="ytm-sub">Importing is part of the Marrow app. On the website, use the app (or the App mode while developing).</p>
+            <p class="ytm-sub">Importing works in the Marrow app: paste a playlist link or drop your Spotify export, and every song is dug up again and saved as a Marrow playlist (it shows up here on the website too).</p>
+            <a class="ytm-pill ytm-pill--primary" href="/download/marrow.apk" id="importGetApp"><i class="fa-brands fa-android" aria-hidden="true"></i> Get the app</a>
           } @else {
             <div class="App__section-header"><h2>From a playlist link</h2></div>
             <p class="ytm-sub">Paste a <b>Spotify</b> playlist, album or song link (the playlist must be public), or any playlist link with <code>list=</code> in it.</p>

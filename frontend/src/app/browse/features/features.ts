@@ -38,26 +38,35 @@ export interface FeatureTile {
 
 const views = (inj: Injector) => inj.get(ViewService);
 
-/** Profile page, scrolled to "Your style" (ride + colour mood) with a short glow so the eye finds it. */
-function openVibe(inj: Injector): void {
-  views(inj).open({ kind: 'profile' });
-  let tries = 0;
-  const go = () => {
-    const el = document.getElementById('styleSetting');
-    if (!el) return void (++tries < 20 && setTimeout(go, 50));
-    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-    el.classList.remove('is-spotlit');
-    void el.offsetWidth;
-    el.classList.add('is-spotlit');
-    setTimeout(() => el.classList.remove('is-spotlit'), 1800);
+/** Profile page, scrolled to one of its cards (Your style, App icon) with a short glow so the eye finds it.
+ *  `expand` = a button to press once there (the App icon row opens its grid). */
+function openProfileAt(id: string, expand?: string): (inj: Injector) => void {
+  return (inj) => {
+    views(inj).open({ kind: 'profile' });
+    let tries = 0;
+    const go = () => {
+      const el = document.getElementById(id);
+      if (!el) return void (++tries < 20 && setTimeout(go, 50));
+      const btn = expand ? (document.getElementById(expand) as HTMLButtonElement | null) : null;
+      if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click();
+      el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      el.classList.remove('is-spotlit');
+      void el.offsetWidth;
+      el.classList.add('is-spotlit');
+      setTimeout(() => el.classList.remove('is-spotlit'), 1800);
+    };
+    setTimeout(go, 120); // after ViewService's own scroll-to-top
   };
-  setTimeout(go, 120); // after ViewService's own scroll-to-top
 }
 
 export const FEATURE_TILES: FeatureTile[] = [
   {
     id: 'vibe', icon: 'fa-solid fa-wand-magic-sparkles', label: 'Set vibe', sub: 'Your style: ride and colours', strip: true,
-    action: openVibe,
+    action: openProfileAt('styleSetting'),
+  },
+  {
+    id: 'app-icon', icon: 'fa-solid fa-icons', label: 'App icon', sub: 'Pick the icon on your home screen',
+    action: openProfileAt('appIconSetting', 'appIconRow'),
   },
   {
     id: 'equalizer', icon: 'fa-solid fa-sliders', label: 'Equalizer', sub: 'Bass, bands and presets', strip: true,
