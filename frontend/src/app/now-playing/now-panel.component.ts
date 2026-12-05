@@ -179,7 +179,7 @@ import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
       <button type="button" class="App__np-ctl" [class.is-on]="ui.repeat() !== 'off'" [attr.data-repeat]="ui.repeat()" [attr.aria-label]="ui.repeat() === 'off' ? 'Repeat off' : ui.repeat() === 'all' ? 'Repeat all' : 'Repeat one'" [title]="ui.repeat() === 'off' ? 'Repeat off' : ui.repeat() === 'all' ? 'Repeat all' : 'Repeat one'" (click)="modes.cycleRepeat()"><i class="fa-solid fa-repeat" aria-hidden="true"></i>@if (ui.repeat() === 'one') {<span class="App__np-one" aria-hidden="true">1</span>}</button>
     </div>
     <div class="App__np-tools">
-      <button type="button" class="App__np-icon" [class.is-on]="ui.vizHero()" [attr.aria-pressed]="ui.vizHero()" aria-label="Visualizer" (click)="toggleViz()"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
+      <!-- (the visualizer button was removed from the phone page, user 2026-12-05: "remove this") -->
       <!-- Sleep timer: moon (off) / moon + countdown (running) → the picker -->
       <button type="button" class="App__np-icon App__np-sleep" [class.is-on]="sleep.active()" [class.is-fading]="sleep.fading()" [attr.aria-label]="sleep.active() ? 'Sleep timer: ' + sleep.label() : 'Sleep timer'" title="Sleep timer" (click)="sleep.openPicker()"><i class="fa-solid fa-moon" aria-hidden="true"></i>@if (sleep.active()) {<span>{{ sleep.label() }}</span>}</button>
       <span class="App__np-gap"></span>

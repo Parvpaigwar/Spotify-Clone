@@ -2401,3 +2401,10 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06);
   }
 }
+
+/* Phone Now Playing page: no visualizer hero (user 2026-12-05: "remove this"). The desktop song page keeps it. */
+@media (max-width: 768px) {
+  .App__now-panel.is-expanded .App__viz-toggle,
+  .App__now-panel.is-expanded .App__now-viz-btn,
+  .App__now-panel.is-expanded.is-viz-hero .App__viz { display: none !important; }
+}
