@@ -1,3 +1,4 @@
+import { DownloadsService } from '../playback/downloads/downloads.service';
 import { Component, DestroyRef, ElementRef, NgZone, effect, inject, signal, untracked } from '@angular/core';
 import { installDrawerSwipe } from './drawer-swipe';
 import { SearchService } from '../browse/search.service';
@@ -29,6 +30,7 @@ export class LibraryComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly ui = inject(UiStateService);
   protected readonly create = inject(CreatePlaylistService);
+  protected readonly downloads = inject(DownloadsService);
 
   constructor() {
     // A share link (/p/<token>) or a Bone Blend invite (/blend/<token>) in the address: open it (once logged in)

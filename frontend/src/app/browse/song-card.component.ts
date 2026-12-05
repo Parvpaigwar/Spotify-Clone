@@ -5,6 +5,8 @@ import { PlayQueueService } from '../core/play-queue.service';
 import { StorageService } from '../core/storage.service';
 import { PlaySongService } from '../playback/play-song.service';
 import { ToastService } from '../ui/toast.service';
+import { DownloadsService } from '../playback/downloads/downloads.service';
+import { DownloadButtonComponent } from '../playback/downloads/download-button.component';
 
 /**
  * Port of the module-level subscriptions in homeSongsCards.js: they ran once for the whole page.
@@ -28,13 +30,14 @@ export class SongCardsState {
 // `song` is { id, name, singer, image, song, badge?, videoId?, mood? }.
 @Component({
   selector: 'div[app-song-card]',
+  imports: [DownloadButtonComponent],
   host: {
     class: 'App__section-grid-item',
     '[attr.data-song-id]': 'songId()',
     '(click)': 'play()',
     '(contextmenu)': 'toggleNext($event)',
   },
-  template: `<div class="featured-image"><img class="songImage" [src]="imageSrc()" [alt]="song().name" loading="lazy" decoding="async" (error)="onImageError()" /><span class="cardPlay" aria-hidden="true"><i class="fa-solid fa-play"></i></span><button type="button" class="cardNext" [class.is-queued]="queued()" [attr.aria-pressed]="queued() ? 'true' : 'false'" [title]="queued() ? 'Remove from Play next' : 'Play next'" [attr.aria-label]="queued() ? 'Remove ' + song().name + ' from Play next' : 'Play ' + song().name + ' next'" (click)="toggleNext($event)"><i class="fa-solid fa-list" aria-hidden="true"></i></button></div><h3 class="songName">{{ song().name }}</h3><span class="songSinger">{{ song().singer }}</span>@if (song().badge) {<span class="songBadge">{{ song().badge }}</span>}`,
+  template: `<div class="featured-image"><img class="songImage" [src]="imageSrc()" [alt]="song().name" loading="lazy" decoding="async" (error)="onImageError()" /><span class="cardPlay" aria-hidden="true"><i class="fa-solid fa-play"></i></span><button type="button" class="cardNext" [class.is-queued]="queued()" [attr.aria-pressed]="queued() ? 'true' : 'false'" [title]="queued() ? 'Remove from Play next' : 'Play next'" [attr.aria-label]="queued() ? 'Remove ' + song().name + ' from Play next' : 'Play ' + song().name + ' next'" (click)="toggleNext($event)"><i class="fa-solid fa-list" aria-hidden="true"></i></button>@if (!download() && dl.isDownloaded(song())) {<span class="cardDlBadge" title="Downloaded" aria-label="Downloaded"><i class="fa-solid fa-circle-arrow-down" aria-hidden="true"></i></span>}</div><h3 class="songName">{{ song().name }}</h3><span class="songSinger">{{ song().singer }}</span>@if (song().badge) {<span class="songBadge">{{ song().badge }}</span>}@if (download() && dl.canDownload(song())) {<button app-download-button class="cardDl" [song]="song()"></button>}`,
 })
 export class SongCardComponent {
   private readonly state = inject(SongCardsState);
@@ -44,6 +47,9 @@ export class SongCardComponent {
   private readonly toast = inject(ToastService);
 
   readonly song = input.required<SongData>();
+  /** a Download button on the cover (search results) */
+  readonly download = input(false);
+  protected readonly dl = inject(DownloadsService);
 
   readonly songId = computed(() => String(this.song().id));
   private readonly brokenImage = signal(false);

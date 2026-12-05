@@ -20,6 +20,8 @@
   @for (c of chips; track c.id) {
     <button class="sidebuttons chip" [class.chip--selected]="lib.filter() === c.id" [attr.aria-pressed]="lib.filter() === c.id" (click)="chip(c.id)">{{ c.label }}</button>
   }
+  <!-- Downloads: opens its page (playback/downloads/), not a filter -->
+  <button class="sidebuttons chip lib-chip-downloads" (click)="downloads.open()"><i class="fa-solid fa-circle-down" aria-hidden="true"></i> Downloads</button>
 </div>
 
 <div class="App__library-tools">

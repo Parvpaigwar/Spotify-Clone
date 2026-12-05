@@ -17,6 +17,7 @@ import { ReportsService } from '../reports/reports.service';
 import { AdminApiService } from '../admin/admin-api.service';
 import { SleepTimerService } from '../../playback/sleep-timer/sleep-timer.service';
 import { EqualizerService } from '../../playback/equalizer/equalizer.service';
+import { DownloadsService } from '../../playback/downloads/downloads.service';
 
 export interface FeatureTile {
   id: string;
@@ -67,6 +68,10 @@ export const FEATURE_TILES: FeatureTile[] = [
   {
     id: 'app-icon', icon: 'fa-solid fa-icons', label: 'App icon', sub: 'Pick the icon on your home screen',
     action: openProfileAt('appIconSetting', 'appIconRow'),
+  },
+  {
+    id: 'downloads', icon: 'fa-solid fa-circle-down', label: 'Downloads', sub: 'Songs saved on this phone, play them offline', strip: true,
+    action: (inj) => inj.get(DownloadsService).open(),
   },
   {
     id: 'equalizer', icon: 'fa-solid fa-sliders', label: 'Equalizer', sub: 'Bass, bands and presets', strip: true,

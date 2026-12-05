@@ -7,6 +7,7 @@ import { LibraryActionsService } from '../library-actions.service';
 import { ViewService } from '../view.service';
 import type { SongMenuRequest } from './viz-base';
 import { NavStackService } from '../../core/nav-stack.service';
+import { DownloadsService, dlMenuIcon, dlMenuLabel } from '../../playback/downloads/downloads.service';
 
 // The ⋮ menu of a home song (phone list rows and every home visual, phone and desktop): Play next, Save to
 // playlist, Like, Go to <artist>. Fixed at the button; a page scroll, a click elsewhere or Escape closes it.
@@ -24,6 +25,9 @@ import { NavStackService } from '../../core/nav-stack.service';
         <button role="menuitem" (click)="playNext(m.song)"><i class="fa-solid fa-list" aria-hidden="true"></i> {{ isQueued(m.song) ? 'Remove from Play next' : 'Play next' }}</button>
         <button role="menuitem" (click)="save($event, m.song)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save to playlist</button>
         <button role="menuitem" (click)="like(m.song)"><i [class]="actions.isLiked(m.song.id) ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" aria-hidden="true"></i> {{ actions.isLiked(m.song.id) ? 'Remove from Liked Songs' : 'Add to Liked Songs' }}</button>
+        @if (dl.canDownload(m.song)) {
+          <button role="menuitem" class="dl-menuitem" [attr.data-dl]="dl.state(m.song)?.status || 'none'" (click)="download(m.song)"><i [class]="dlIcon(m.song)" aria-hidden="true"></i> {{ dlLabel(m.song) }}</button>
+        }
         @if (artistOf(m.song); as a) {
           <button role="menuitem" (click)="artist(m.song)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to {{ a.name }}</button>
         }
@@ -33,6 +37,9 @@ import { NavStackService } from '../../core/nav-stack.service';
 })
 export class SongMenuComponent {
   protected readonly actions = inject(LibraryActionsService);
+  protected readonly dl = inject(DownloadsService);
+  protected readonly dlIcon = (s: SongData) => dlMenuIcon(this.dl.state(s)?.status);
+  protected readonly dlLabel = (s: SongData) => dlMenuLabel(this.dl.state(s));
   private readonly views = inject(ViewService);
   private readonly queue = inject(PlayQueueService);
   private readonly toast = inject(ToastService);
@@ -56,7 +63,7 @@ export class SongMenuComponent {
   open({ song, anchor }: SongMenuRequest): void {
     if (this.at()?.song === song) return this.close();
     const r = anchor.getBoundingClientRect();
-    const height = 4 * 44 + 56;
+    const height = 5 * 44 + 56;
     const up = r.bottom + 4 + height > window.innerHeight - 150; // keep it above the player bar
     this.at.set({ song, x: Math.max(8, Math.min(r.right - 232, window.innerWidth - 240)), y: up ? Math.max(8, r.top - 4 - height) : r.bottom + 4, up });
   }
@@ -75,6 +82,10 @@ export class SongMenuComponent {
   protected save(event: Event, song: SongData): void {
     this.close();
     this.actions.openPicker(event, [song]);
+  }
+  protected download(song: SongData): void {
+    this.close();
+    this.dl.toggle(song);
   }
   protected like(song: SongData): void {
     this.close();

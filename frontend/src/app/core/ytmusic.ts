@@ -11,7 +11,7 @@ import { SongData } from './models';
 import { FALLBACK_COVER } from './image-fallback';
 import { isApp } from './mode';
 import { DeviceMusic } from './device/device-music.service';
-import { setProxyBase } from './device/http';
+import { mediaUrl, setProxyBase } from './device/http';
 import { Capacitor } from '@capacitor/core';
 
 // No streaming-service names on screen (user decision 2026-11-28): catalog text such as a playlist subtitle
@@ -299,6 +299,20 @@ export class YtMusicApi {
     this.invalidateAudio = (videoId) => this.deviceKnown && d.invalidateAudio(videoId);
     this.forgetAudio = (videoId) => this.deviceKnown && d.forgetAudio(videoId);
     this.deviceLyrics = via((videoId: string) => d.lyrics(videoId), async (_videoId: string): Promise<LyricsData | null> => null);
+  }
+
+  /** Offline downloads (playback/downloads): the audio stream resolved on THIS device (format, size, the URL to
+   *  fetch: googlevideo on the phone, the /__yt/gv proxy path in a browser). Never Marrow's server: without the
+   *  device engine (web mode, no proxy / bridge) it throws NO_DEVICE. */
+  async deviceStream(videoId: string): Promise<{ href: string; mimeType: string; itag: number; contentLength: number | null }> {
+    const d = this.device;
+    if (!d || !(await this.useDevice())) throw new ApiError('NO_DEVICE', 'Downloads need the Marrow app', 503);
+    try {
+      const s = await d.audio.resolve(videoId, 'normal');
+      return { href: mediaUrl(s.url), mimeType: s.mimeType, itag: s.itag, contentLength: s.contentLength };
+    } catch (e: any) {
+      throw e instanceof ApiError ? e : new ApiError(e?.code || 'INTERNAL', e?.message || String(e), e?.status || 500);
+    }
   }
 
   /** App mode: whose catalog session this is ('u<id>' / 'guest'). The device keeps one anonymous visitor id per

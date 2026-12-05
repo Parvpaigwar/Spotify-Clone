@@ -41,6 +41,9 @@ import { ReportPageComponent } from './reports/report-page.component';
 import { AdminApiService } from './admin/admin-api.service';
 import { FeaturesStripComponent } from './features/features-strip.component';
 import { FeaturesHubService } from './features/features-hub.service';
+import { DownloadsPageComponent } from '../playback/downloads/downloads-page.component';
+import { DownloadAllComponent } from '../playback/downloads/download-all.component';
+import { DownloadSettingsComponent } from '../playback/downloads/download-settings.component';
 
 interface PageData {
   header?: YtHeader;
@@ -59,7 +62,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -191,6 +194,7 @@ export class YtmViewComponent {
         case 'admin':
         case 'reports':
         case 'edit-profile':
+        case 'downloads':
           this.data.set({});
           break;
       }

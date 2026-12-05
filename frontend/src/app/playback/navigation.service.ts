@@ -11,6 +11,7 @@ import { PlaySongService } from './play-song.service';
 import { MediaSessionService } from './media-session.service';
 import { PlaybackModeService } from './playback-mode.service';
 import { SessionHistoryService } from './session-history.service';
+import { DownloadsService } from './downloads/downloads.service';
 
 @Injectable({ providedIn: 'root' })
 export class NavigationService {
@@ -25,6 +26,7 @@ export class NavigationService {
   private readonly mediaSession = inject(MediaSessionService);
   private readonly modes = inject(PlaybackModeService);
   private readonly session = inject(SessionHistoryService); // created at startup: applies the saved shuffle / repeat
+  private readonly downloads = inject(DownloadsService);
 
   private initialized = false;
   /** Jam (jam/jam.service.ts): Next / Previous / a song's end while listening together. true = the Jam handled it
@@ -50,11 +52,19 @@ export class NavigationService {
       this.songs.playSong(ahead, { fromHistory: true });
       return;
     }
-    const queued = this.queue.nextInQueue(undefined, {
+    // Offline with downloads (playback/downloads): only downloaded songs can play. Queued songs that aren't stay
+    // queued for later; with none left, the next song of Downloads.
+    const offline = this.downloads.offlineMode();
+    const queued = this.queue.nextInQueue(offline ? this.downloads.playableOffline : undefined, {
       loop: this.ui.repeat() === 'all', // repeat all: the context queue starts again (PlayQueueService)
     });
     if (queued !== undefined) {
       this.songs.playSong(queued);
+      return;
+    }
+    if (offline) {
+      const next = this.downloads.nextOffline(this.currentSong()?.id);
+      if (next !== undefined) this.songs.playSong(next);
       return;
     }
     const next = this.upNext.pickNext();
