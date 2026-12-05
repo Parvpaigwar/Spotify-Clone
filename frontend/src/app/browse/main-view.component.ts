@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { GreetingService } from '../core/greeting';
 import { NgTemplateOutlet } from '@angular/common';
 import { UiStateService } from '../core/ui-state.service';
 import { LikedSongsService } from './liked-songs.service';
@@ -32,7 +33,7 @@ import { BubbleCloudComponent } from './bubbles/bubble-cloud.component';
 
 export type HomeChip = 'all' | 'music' | 'podcasts';
 
-// The "Good night" grid: Liked Songs + the listener's own playlists (user decision 2026-11-29: no built-in mixes here;
+// The greeting grid: Liked Songs + the listener's own playlists (user decision 2026-11-29: no built-in mixes here;
 // since 2026-12-02 no starter playlists either: no playlists yet = a "Make a playlist" tile). Up to 8 tiles.
 export interface QuickLink {
   key: string;
@@ -84,6 +85,7 @@ export class MainViewComponent {
   readonly search = inject(SearchService);
   readonly online = inject(OnlineRowsService);
   readonly views = inject(ViewService);
+  protected readonly greet = inject(GreetingService); // "Good evening, Parv" by the device clock (core/greeting.ts)
   /** Which rows get a visual (cover flow, bone chart, song cloud) and the graveyard's songs (home-viz/). */
   readonly viz = inject(HomeVizService);
 

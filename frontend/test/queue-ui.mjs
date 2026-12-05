@@ -1,6 +1,6 @@
 // Phone Now Playing page: the queue's "Now playing" row and the see-through sticky header (2026-12-02 fixes), App mode.
 //  1. "Now playing" row: cover right of the equalizer slot, never over the title; title / artist not cut when they fit;
-//     cover x = the "Next from …" rows' cover x (bars sit in the drag-grip column); highlight accent left of the cover.
+//     cover x = the "Next from …" rows' cover x (bars sit in the ≡ handle's column on the right, 2026-12-05); highlight accent left of the cover.
 //     Checked while playing AND paused (the bars used to be display:none when paused, which shifted the grid).
 //  2. Page scrolled past the hero: the header's backdrop is visible, and wherever a section heading sits under the
 //     header's text, the header is on top (elementFromPoint) — the heading scrolls under it instead of colliding.
@@ -68,7 +68,7 @@ const nowRow = () => page.evaluate(`(() => {
   const accent = getComputedStyle(row).boxShadow;
   return { row: r(row).left, img: img.left, imgR: img.right, imgW: img.width, title: r(b).left, nextImg: next && r(next).left, nextW: next && r(next).width,
     titleCut: b.scrollWidth > b.clientWidth, titleW: b.clientWidth, singerCut: s.scrollWidth > s.clientWidth, name: b.textContent,
-    bars: bars && bars.width > 0 && getComputedStyle(row.querySelector('.App__queue-bars')).display !== 'none', barsR: bars && bars.right, accent };
+    bars: bars && bars.width > 0 && getComputedStyle(row.querySelector('.App__queue-bars')).display !== 'none', barsL: bars && bars.left, titleR: r(b).right, accent };
 })()`);
 const checkNow = async (when) => {
   await page.evaluate(`document.querySelector('#youtubeBox .App__queue-row.is-now').scrollIntoView({ block: 'center' })`);
@@ -78,7 +78,7 @@ const checkNow = async (when) => {
   if (!n) return;
   check(`${when}: cover right edge < title left edge`, n.imgR < n.title, `cover ${n.img.toFixed(0)}–${n.imgR.toFixed(0)}, title ${n.title.toFixed(0)}`);
   check(`${when}: cover x = next rows' cover x, same size`, Math.abs(n.img - n.nextImg) < 1 && Math.abs(n.imgW - n.nextW) < 1, `now ${n.img.toFixed(1)} (${n.imgW}px), next ${n.nextImg?.toFixed(1)} (${n.nextW}px)`);
-  check(`${when}: equalizer in the grip slot, left of the cover`, n.bars && n.barsR <= n.img, `bars right ${n.barsR}, cover ${n.img}`);
+  check(`${when}: equalizer in the handle slot, right of the title`, n.bars && n.barsL >= n.titleR, `bars left ${n.barsL}, title right ${n.titleR}`);
   check(`${when}: accent stripe not under the cover`, n.img - n.row >= 8 && /inset/.test(n.accent), `row ${n.row.toFixed(0)}, cover ${n.img.toFixed(0)}`);
   check(`${when}: title not cut when it fits`, n.name.length > 24 || !n.titleCut, `"${n.name}" ${n.titleW}px`);
   check(`${when}: title gets the row's width`, n.titleW > WIDTH * 0.4 || !n.titleCut, `${n.titleW}px`);

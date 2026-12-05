@@ -3,8 +3,8 @@
 
 <!-- Greeting, compact -->
 <header class="m-hello" [hidden]="h.chip() === 'podcasts'">
-  <h1 id="greeting" class="App__greeting m-greeting">Good night</h1>
-  <p class="m-tagline">The dead walk at night, so for us it's good morning <i class="fa-solid fa-bone" aria-hidden="true"></i></p>
+  <h1 id="greeting" class="App__greeting m-greeting">{{ greet.greeting() }}</h1>
+  <p class="m-tagline">{{ greet.tagline() }} <i class="fa-solid fa-bone" aria-hidden="true"></i></p>
 </header>
 
 <!-- Speed dial: songs only (latest plays, then liked / home songs), 3×3 (m-home.component.ts dial) -->

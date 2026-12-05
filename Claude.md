@@ -1332,3 +1332,23 @@ Playing page: moon (+ countdown) in the small tools row, and the ⋯ song menu (
   deadline after a freeze, phones 390 / 360 sheet geometry) → screenshots `test/out/sleep-timer/`.
 - Untested: the website's video player (web mode isn't played in tests: API quota) and real phones with the screen
   off (relies on MarrowMedia's foreground service keeping JS alive; on wake the late check pauses anyway).
+## Greeting by the clock + drag-to-reorder handles (2026-12-05)
+- **Greeting** (`core/greeting.ts` `GreetingService`, used by `browse/m-home` and `browse/main-view`, `#greeting`): the
+  device's own clock (`new Date().getHours()`): 5–11 Good morning, 12–16 afternoon, 17–20 evening, 21–4 night, plus
+  ", <Name>" (display name or username, first word, letters only, ≤ 12 chars; none for guests). Tagline = one of 4
+  bone lines per part of the day, picked once per part per page load. A 60 s timer + visibilitychange + focus
+  (outside Angular's zone; signals only change when the part changes) keep it right when the app stays open.
+- **Reorder** (`ui/drag-reorder.ts` `DragReorder`, one engine for the Now Playing queue and playlist pages
+  (`browse/track-list.component.ts`)): a ≡ handle (`.pl-grip` / `.App__queue-grip`, `fa-grip-lines`) on the FAR
+  RIGHT of each row (own column; hidden while filtering / on shared playlists). Pressing it lifts the row at once
+  (touch too: `touch-action: none`, the page never scrolls); a mouse may also grab the row after 6 px. The lifted row
+  follows the pointer (transform + scale 1.025, `.is-lifted` shadow), the others slide by one row (transform
+  transitions), near the scroller's top / bottom edge (nearest scrolling ancestor: queue box, phone song page, main
+  view) it auto-scrolls; let go → it glides into its slot, then the data moves (zone.run) and the inline transforms
+  are cleared in the same task (no flash). Escape / pointercancel = back to where it was. All writes in rAF outside
+  Angular. Saving unchanged: own playlists `PUT library/playlists/<id>/order`, mixes preference `playlistOrders`,
+  queue `PlayQueueService.moveUpNext/moveUpcoming`; Alt+↑/↓ (rows) and ↑/↓ on the queue handle still work. Queue:
+  the "Now playing" row is highlighted with its equalizer in the handle column; rows show "artist • 3:16" when the
+  length is known (playlist rows on phones too). Test: `test/greeting-reorder.mjs` (USER_NAME / PASS of a verified
+  account; touch drags via CDP; screenshots in `test/out/greeting-reorder/`). `test/queue-ui.mjs` now expects the
+  equalizer right of the title.

@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, NgZone, computed, inject, input, output, signal } from '@angular/core';
 import { SongData } from '../core/models';
 import { FALLBACK_IMAGE } from '../core/media';
 import { StorageService } from '../core/storage.service';
@@ -6,6 +6,7 @@ import { UiStateService } from '../core/ui-state.service';
 import { LibraryActionsService } from './library-actions.service';
 import { ViewService } from './view.service';
 import { NavStackService } from '../core/nav-stack.service';
+import { DragReorder } from '../ui/drag-reorder';
 
 const time = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
 
@@ -15,41 +16,26 @@ export interface TrackMove {
   to: number;
 }
 
-interface Drag {
-  pointerId: number;
-  from: number;
-  startY: number;
-  active: boolean;
-  rows: DOMRect[];
-  to: number;
-  offset: number;
-  scroller: HTMLElement | null;
-  scrollStart: number;
-}
 
 // Numbered song rows for album / playlist / artist / library pages (≈ SimpMusic's song rows).
 // Click a row = play the list from there (album order, then continues). Artist and album names open their pages.
 // Playlist pages (`[menu]`) get a ⋯ menu per song instead of the inline icons, and `[reorderable]` lists can be
-// dragged into a new order: mouse anywhere on the row, touch on the grip; keyboard: Alt+↑/↓ or Move up / down in
+// dragged into a new order by the ≡ handle on the right (mouse also anywhere on the row; ui/drag-reorder.ts); keyboard: Alt+↑/↓ or Move up / down in
 // the menu. The list only reports the move (`reorder`); the page applies and saves it.
 @Component({
   selector: 'ol[app-track-list]',
   host: {
     class: 'ytm-tracks',
     '[class.pl-tracks]': 'menu()',
-    '[class.is-dragging]': 'dragFrom() !== null',
+    '[class.is-reorderable]': 'reorderable()',
     '(document:click)': 'menuAt.set(null)',
     '(document:keydown.escape)': 'menuAt.set(null)',
   },
   template: `@for (s of songs(); track s.id; let i = $index) {
-    <li class="ytm-track" [class.is-current]="isCurrent(s)" [class.is-dragged]="dragFrom() === i"
-        [class.is-drop-before]="dropAt() === i && dragFrom() !== null && i < dragFrom()!"
-        [class.is-drop-after]="dropAt() === i && dragFrom() !== null && i > dragFrom()!"
-        [style.transform]="dragFrom() === i ? 'translateY(' + dragY() + 'px)' : null"
+    <li class="ytm-track" [class.is-current]="isCurrent(s)"
         [attr.data-song-id]="s.id" [attr.tabindex]="menu() ? 0 : null"
         (click)="rowClick(i)" (keydown)="rowKey($event, i)" (pointerdown)="down($event, i, false)">
       <span class="ytm-track-index">
-        @if (reorderable()) {<span class="pl-grip" (pointerdown)="down($event, i, true)" aria-hidden="true" title="Drag to reorder"><i class="fa-solid fa-grip-vertical"></i></span>}
         <span class="pl-num">@if (isCurrent(s)) {<i class="fa-solid fa-volume-high" aria-hidden="true"></i>} @else {{{ numbers()?.[i] ?? i + 1 }}}</span>
       </span>
       @if (showCovers()) {<img class="ytm-track-cover" [src]="s.image || fallback" alt="" loading="lazy" draggable="false" (error)="$any($event.target).src = fallback" />}
@@ -61,6 +47,7 @@ interface Drag {
               @if (a.browseId) {<button class="ytm-link" (click)="$event.stopPropagation(); views.open({ kind: 'artist', id: a.browseId })">{{ a.name }}</button>} @else {<span>{{ a.name }}</span>}@if (!last) {<span>, </span>}
             }
           } @else {{{ s.singer }}}
+          @if (menu() && s.duration) {<span class="pl-sub-time"> • {{ time(s.duration) }}</span>}
         </small>
       </span>
       @if (showAlbum()) {
@@ -77,6 +64,10 @@ interface Drag {
         }
       </span>
       <span class="ytm-track-time">{{ time(s.duration) }}</span>
+      @if (reorderable()) {
+        <!-- ≡ handle (far right, like every music app): press = drag at once, also on touch (touch-action: none) -->
+        <span class="pl-grip" (pointerdown)="down($event, i, true)" (click)="$event.stopPropagation()" aria-hidden="true" title="Drag to reorder"><i class="fa-solid fa-grip-lines"></i></span>
+      }
     </li>
   }
   @if (menuAt(); as m) {
@@ -175,118 +166,30 @@ export class TrackListComponent {
     return this.host.nativeElement.querySelectorAll<HTMLElement>(':scope > .ytm-track')[index] ?? null;
   }
 
-  // ---------- drag to reorder (pointer events: mouse, pen and touch) ----------
-  protected readonly dragFrom = signal<number | null>(null);
-  protected readonly dropAt = signal<number | null>(null);
-  protected readonly dragY = signal(0);
-  private drag: Drag | null = null;
-  private justDragged = false;
-  private raf = 0;
+  // ---------- drag to reorder (pointer events: mouse, pen and touch; engine in ui/drag-reorder.ts) ----------
+  private readonly dragger = new DragReorder({
+    zone: inject(NgZone),
+    rows: () => [...this.host.nativeElement.querySelectorAll<HTMLElement>(':scope > .ytm-track')],
+    lifted: () => this.menuAt.set(null),
+    drop: (from, to) => {
+      this.reorder.emit({ from, to });
+      setTimeout(() => this.rowEl(to)?.focus({ preventScroll: true }));
+    },
+  });
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.dragger.destroy());
+  }
 
   protected rowClick(index: number): void {
-    if (this.justDragged) return;
+    if (this.dragger.justDragged) return;
     this.play.emit(index);
   }
 
+  /** Mouse: anywhere on the row (after a few px). Touch / pen: only the ≡ handle (the row scrolls the page). */
   protected down(event: PointerEvent, index: number, grip: boolean): void {
-    if (!this.reorderable() || event.button !== 0 || this.drag) return;
-    // touch / pen drag only from the grip (the rest of the row scrolls the page); a mouse can grab the whole row
-    if (!grip && event.pointerType !== 'mouse') return;
-    if ((event.target as HTMLElement).closest('button, a, input')) return;
-    if (grip) event.stopPropagation();
-    const rows = [...this.host.nativeElement.querySelectorAll<HTMLElement>(':scope > .ytm-track')].map((r) => r.getBoundingClientRect());
-    const scroller = this.host.nativeElement.closest<HTMLElement>('.App__main-view');
-    this.drag = { pointerId: event.pointerId, from: index, startY: event.clientY, active: false, rows, to: index, offset: 0, scroller, scrollStart: scroller?.scrollTop ?? 0 };
-    if (grip) {
-      event.preventDefault();
-      this.start();
-    }
-    window.addEventListener('pointermove', this.moveHandler, { passive: false });
-    window.addEventListener('pointerup', this.upHandler);
-    window.addEventListener('pointercancel', this.upHandler);
+    if (!this.reorderable()) return;
+    if (!grip && (event.target as HTMLElement).closest('button, a, input, .pl-grip')) return;
+    this.dragger.begin(event, index, grip);
   }
-
-  private start(): void {
-    const d = this.drag!;
-    d.active = true;
-    this.menuAt.set(null);
-    this.dragFrom.set(d.from);
-    this.dropAt.set(d.from);
-    this.dragY.set(0);
-    document.body.classList.add('pl-dragging');
-    this.autoScroll();
-  }
-
-  private lastY = 0;
-  private readonly moveHandler = (event: PointerEvent) => {
-    const d = this.drag;
-    if (!d || event.pointerId !== d.pointerId) return;
-    this.lastY = event.clientY;
-    if (!d.active) {
-      if (Math.abs(event.clientY - d.startY) < 6) return;
-      this.start();
-    }
-    event.preventDefault();
-    this.update();
-  };
-
-  private update(): void {
-    const d = this.drag!;
-    const scrolled = (d.scroller?.scrollTop ?? 0) - d.scrollStart;
-    const y = this.lastY + scrolled; // pointer in the list's coordinates at drag start
-    this.dragY.set(y - d.startY);
-    let to = 0;
-    d.rows.forEach((r, i) => {
-      if (y > r.top + r.height / 2) to = i;
-    });
-    // moving up: the drop target is the first row whose middle is below the pointer
-    if (y < d.startY) to = Math.min(d.from, d.rows.findIndex((r) => y < r.top + r.height / 2));
-    if (to < 0) to = d.rows.length - 1;
-    d.to = to;
-    this.dropAt.set(to);
-  }
-
-  /** Scroll the page while dragging near its top / bottom edge. */
-  private autoScroll(): void {
-    cancelAnimationFrame(this.raf);
-    const tick = () => {
-      const d = this.drag;
-      if (!d?.active) return;
-      const s = d.scroller;
-      if (s) {
-        const box = s.getBoundingClientRect();
-        const edge = 70;
-        const speed = this.lastY < box.top + edge ? -12 : this.lastY > box.bottom - edge ? 12 : 0;
-        if (speed && this.lastY) {
-          s.scrollTop += speed;
-          this.update();
-        }
-      }
-      this.raf = requestAnimationFrame(tick);
-    };
-    this.raf = requestAnimationFrame(tick);
-  }
-
-  private readonly upHandler = (event: PointerEvent) => {
-    const d = this.drag;
-    if (!d || event.pointerId !== d.pointerId) return;
-    window.removeEventListener('pointermove', this.moveHandler);
-    window.removeEventListener('pointerup', this.upHandler);
-    window.removeEventListener('pointercancel', this.upHandler);
-    cancelAnimationFrame(this.raf);
-    this.drag = null;
-    this.lastY = 0;
-    document.body.classList.remove('pl-dragging');
-    this.dragFrom.set(null);
-    this.dropAt.set(null);
-    this.dragY.set(0);
-    if (!d.active) return;
-    // the click that follows a drag must not play the row
-    this.justDragged = true;
-    setTimeout(() => (this.justDragged = false));
-    if (event.type === 'pointerup' && d.to !== d.from) {
-      this.reorder.emit({ from: d.from, to: d.to });
-      setTimeout(() => this.rowEl(d.to)?.focus({ preventScroll: true }));
-    }
-  };
 }

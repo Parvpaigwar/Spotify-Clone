@@ -64,7 +64,7 @@
   @if (songs().length > 1 && !shared()) {
     <span class="pl-hint">
       @if (filtering()) {<i class="fa-solid fa-filter" aria-hidden="true"></i> Clear the search to reorder}
-      @else {<i class="fa-solid fa-grip-vertical" aria-hidden="true"></i> Drag songs to reorder}
+      @else {<i class="fa-solid fa-grip-lines" aria-hidden="true"></i> Drag the handle to reorder}
     </span>
   }
   @if (songs().length) {
@@ -94,8 +94,8 @@
     <p>No songs match “{{ query().trim() }}”. Not a bone of it in this crypt.</p>
   </div>
 } @else if (songs().length) {
-  <div class="pl-columns" aria-hidden="true">
-    <span>#</span><span>Title</span><span>Album</span><span></span><span><i class="fa-regular fa-clock"></i></span>
+  <div class="pl-columns" [class.is-reorderable]="!filtering() && !shared()" aria-hidden="true">
+    <span>#</span><span>Title</span><span>Album</span><span></span><span><i class="fa-regular fa-clock"></i></span>@if (!filtering() && !shared()) {<span></span>}
   </div>
   <ol app-track-list [songs]="shown()" [numbers]="filtering() ? numbers() : null" [menu]="true" [reorderable]="!filtering() && !shared()" [removable]="removable()" [removeLabel]="removeLabel()"
       (play)="playShown($event)" (reorder)="reorder($event)" (remove)="removeSong($event)"></ol>

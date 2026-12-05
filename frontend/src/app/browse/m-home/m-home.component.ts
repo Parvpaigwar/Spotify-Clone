@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { GreetingService } from '../../core/greeting';
 import { NgTemplateOutlet } from '@angular/common';
 import { SongData, StoredSong } from '../../core/models';
 import { FALLBACK_IMAGE, imageUrl } from '../../core/media';
@@ -84,6 +85,7 @@ export class MHomeComponent {
   protected readonly home = inject(HomeSongsService);
   protected readonly actions = inject(LibraryActionsService);
   protected readonly views = inject(ViewService);
+  protected readonly greet = inject(GreetingService); // "Good evening, Parv" by the device clock (core/greeting.ts)
   protected readonly viz = inject(HomeVizService);
   private readonly storage = inject(StorageService);
   private readonly ui = inject(UiStateService);

@@ -347,7 +347,6 @@
   align-items: center;
   gap: 2px;
   border-radius: 10px;
-  transform: translateY(var(--drag-y, 0));
   transition: background-color 0.15s;
 }
 .App__queue-row:hover {
@@ -362,39 +361,32 @@
 .App__queue-row.is-now b {
   color: var(--mood-accent, #c6ff3d);
 }
-.App__queue-row.is-dragging {
-  z-index: 2;
+/* lifted by the ≡ handle (ui/drag-reorder.ts writes the transform; the others slide by one row) */
+.App__queue-row.is-lifted {
   background: #2c1a42;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--mood-glow, rgba(164, 91, 255, 0.5));
-  transition: none;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--mood-glow, rgba(164, 91, 255, 0.5));
 }
-.App__queue-row.is-drop-before::before,
-.App__queue-row.is-drop-after::after {
-  content: "";
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--mood-accent, #c6ff3d);
-  box-shadow: 0 0 8px var(--mood-glow, transparent);
+.App__queue-list.is-reordering .App__queue-row:not(.is-lifted) {
+  pointer-events: none;
 }
-.App__queue-row.is-drop-before::before { top: -2px; }
-.App__queue-row.is-drop-after::after { bottom: -2px; }
 .App__queue-grip {
   flex-shrink: 0;
-  width: 26px;
-  height: 40px;
-  color: rgba(235, 229, 242, 0.28);
-  font-size: 13px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  color: rgba(235, 229, 242, 0.45);
+  font-size: 15px;
   cursor: grab;
   touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 .App__queue-grip:hover,
 .App__queue-grip:focus-visible {
   color: var(--text);
 }
-.App__queue-row.is-dragging .App__queue-grip {
+.App__queue-row.is-lifted .App__queue-grip {
   cursor: grabbing;
   color: var(--mood-accent, #c6ff3d);
 }
@@ -456,7 +448,8 @@
 .App__queue-bars,
 .is-playing .App__queue-bars {
   display: flex;
-  width: 26px;
+  flex-shrink: 0;
+  width: 40px;
   justify-content: center;
   gap: 2px;
 }
@@ -2145,10 +2138,14 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   }
   .App__now-panel.is-expanded .App__queue-row {
     display: grid;
-    grid-template-columns: 18px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto 40px;
     align-items: center;
-    column-gap: 10px;
+    column-gap: 4px;
     padding: 6px 0;
+  }
+  /* "Now playing": cover + text, the equalizer in the handle's column */
+  .App__now-panel.is-expanded .App__queue-row.is-now {
+    grid-template-columns: minmax(0, 1fr) 40px;
   }
   /* highlight reaches 10px into the gutter so the accent stripe never touches the bars; covers stay in line */
   .App__now-panel.is-expanded .App__queue-row.is-now {
@@ -2157,10 +2154,10 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   }
   .App__now-panel.is-expanded .App__queue-bars,
   .App__now-panel.is-expanded .App__queue-grip {
-    width: 18px;
-    margin: 0;
+    width: 40px;
+    margin: 0 -8px 0 0;
     padding: 0;
-    justify-self: start;
+    justify-self: end;
   }
   .App__now-panel.is-expanded .App__queue-play {
     display: flex;
