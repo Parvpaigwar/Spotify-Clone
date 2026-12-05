@@ -15,6 +15,7 @@ import { BlendEntryService } from '../blend/blend-entry.service';
 import { JamService } from '../../jam/jam.service';
 import { ReportsService } from '../reports/reports.service';
 import { AdminApiService } from '../admin/admin-api.service';
+import { SleepTimerService } from '../../playback/sleep-timer/sleep-timer.service';
 
 export interface FeatureTile {
   id: string;
@@ -56,6 +57,12 @@ export const FEATURE_TILES: FeatureTile[] = [
   {
     id: 'vibe', icon: 'fa-solid fa-wand-magic-sparkles', label: 'Set vibe', sub: 'Your style: ride and colours', strip: true,
     action: openVibe,
+  },
+  {
+    id: 'sleep', icon: 'fa-solid fa-moon', sub: 'Stop the music after a while',
+    label: (inj) => { const t = inj.get(SleepTimerService); return t.active() ? t.label() : 'Sleep timer'; },
+    action: (inj) => inj.get(SleepTimerService).openPicker(), strip: true,
+    badge: (inj) => inj.get(SleepTimerService).active(),
   },
   {
     id: 'stats', icon: 'fa-solid fa-chart-bar', label: 'Stats', sub: 'What you really listened to', strip: true,
