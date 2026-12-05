@@ -224,3 +224,33 @@ class AdminVerifyTests(TestCase):
         self.assertEqual(r.status_code, 400)
         r = self.client.get(f"{API}/admin/users/{self.boss.id}/verify", HTTP_AUTHORIZATION=f"Token {self.boss_token}")
         self.assertEqual(r.status_code, 405)
+
+
+@override_settings(ALLOW_GUEST=False)
+class AdminSignInMethodTests(TestCase):
+    """The admin listeners list / user page say how each listener signs in (Google or email)."""
+
+    def setUp(self):
+        cache.clear()
+        User = get_user_model()
+        User.objects.create_user(username="boss", email="boss@example.com", password=PASSWORD, is_staff=True)
+        self.token = post(self.client, f"{API}/auth/login", {"username": "boss", "password": PASSWORD}).json()["token"]
+        self.g = User.objects.create_user(username="gee", email="gee@example.com")
+        self.g.set_unusable_password()
+        self.g.save()
+        GoogleAccount.objects.create(user=self.g, sub="google-sub-1", email="gee@gmail.com")
+        self.e = User.objects.create_user(username="mail", email="mail@example.com", password=PASSWORD)
+
+    def test_list_flags_and_filter(self):
+        rows = {u["username"]: u for u in get(self.client, f"{API}/admin/users", self.token).json()["results"]}
+        self.assertTrue(rows["gee"]["google"])
+        self.assertEqual(rows["gee"]["googleEmail"], "gee@gmail.com")
+        self.assertFalse(rows["mail"]["google"])
+        names = [u["username"] for u in get(self.client, f"{API}/admin/users?filter=google", self.token).json()["results"]]
+        self.assertEqual(names, ["gee"])
+
+    def test_user_page_profile(self):
+        p = get(self.client, f"{API}/admin/users/{self.g.id}", self.token).json()["profile"]
+        self.assertTrue(p["google"])
+        self.assertEqual(p["googleEmail"], "gee@gmail.com")
+        self.assertFalse(get(self.client, f"{API}/admin/users/{self.e.id}", self.token).json()["profile"]["google"])

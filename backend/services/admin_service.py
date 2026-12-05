@@ -25,7 +25,9 @@ from ytmusic.models import (AuthToken, Blend, BlendMember, Follow, LikedSong, Lo
                             PlaybackEvent, Report, SavedItem, SearchHistory, SearchRecentItem, Song, TasteProfile)
 
 from . import listening, report_service
-from .auth_service import GUEST_EMAIL, GUEST_USERNAME, NO_EMAIL_DOMAIN
+from accounts.models import GoogleAccount
+
+from .auth_service import GUEST_EMAIL, GUEST_USERNAME, NO_EMAIL_DOMAIN, _google_json
 
 CHART_DAYS = 30
 TOP_DAYS = 7
@@ -419,7 +421,7 @@ def overview(tz_offset_min: int = 0, period: str = "7d", now=None) -> dict:
 
 # ---------- listeners (GET admin/users) ----------
 USER_SORTS = ("joined", "seen", "plays", "minutes", "name", "likes", "searches")
-USER_FILTERS = ("verified", "unverified", "admin", "active7d", "inactive30d", "new7d", "noplays")
+USER_FILTERS = ("verified", "unverified", "google", "admin", "active7d", "inactive30d", "new7d", "noplays")
 
 
 def users_list(q: str = "", sort: str = "joined", direction: str = "desc", flt: str = "", page=1, size=25) -> dict:
@@ -431,6 +433,8 @@ def users_list(q: str = "", sort: str = "joined", direction: str = "desc", flt: 
         qs = qs.filter(email_verified_at__isnull=False)
     elif flt == "unverified":
         qs = qs.filter(email_verified_at__isnull=True)
+    elif flt == "google":
+        qs = qs.filter(google_account__isnull=False)
     elif flt == "admin":
         qs = qs.filter(is_staff=True)
     elif flt == "new7d":
@@ -449,6 +453,7 @@ def users_list(q: str = "", sort: str = "joined", direction: str = "desc", flt: 
     likes = dict(LikedSong.objects.filter(user_id__in=ids).values("user").annotate(n=Count("id")).values_list("user", "n"))
     playlists = dict(LocalPlaylist.objects.filter(user_id__in=ids).values("user").annotate(n=Count("id")).values_list("user", "n"))
     searches = dict(SearchHistory.objects.filter(user_id__in=ids).values("user").annotate(n=Count("id")).values_list("user", "n"))
+    google = dict(GoogleAccount.objects.filter(user_id__in=ids).values_list("user_id", "email"))
     reports = dict(Report.objects.filter(user_id__in=ids).values("user").annotate(n=Count("id")).values_list("user", "n"))
     seen = _last_seen_map()
     if flt == "noplays":
@@ -460,6 +465,8 @@ def users_list(q: str = "", sort: str = "joined", direction: str = "desc", flt: 
         return {"id": u.id, "username": u.username, "displayName": u.display_name or "", "email": show_email(u.email),
                 "avatar": u.avatar or None, "joined": u.date_joined, "verified": bool(u.email_verified_at),
                 "hasPassword": bool(u.has_usable_password()), "isAdmin": bool(u.is_staff), "isActive": bool(u.is_active), "lastSeen": last,
+                # how they sign in (admins asked 2026-12-05): a linked Google account = "Continue with Google"
+                "google": u.id in google, "googleEmail": google.get(u.id) or "",
                 "activeNow": bool(last and now - last <= ACTIVE_NOW),
                 "plays": p.get("plays", 0), "minutes": p.get("seconds", 0) // 60,
                 "plays7d": week.get(u.id, {}).get("plays", 0), "minutes7d": week.get(u.id, {}).get("seconds", 0) // 60,
@@ -612,6 +619,7 @@ def user_detail(uid, tz_offset_min: int = 0) -> dict:
                     "avatar": u.avatar or None, "joined": u.date_joined, "lastLogin": u.last_login, "lastSeen": seen,
                     "activeNow": bool(seen and now - seen <= ACTIVE_NOW), "verified": bool(u.email_verified_at),
                     "verifiedAt": u.email_verified_at, "hasPassword": bool(u.has_usable_password()),
+                    "google": _google_json(u) is not None, "googleEmail": (_google_json(u) or {}).get("email", ""),
                     "isAdmin": bool(u.is_staff), "isActive": bool(u.is_active),
                     "starterPlaylistsAt": u.starter_playlists_at, "isGuest": u.username.lower() == GUEST_USERNAME},
         "totals": {

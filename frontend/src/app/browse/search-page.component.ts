@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
 import { SearchService } from './search.service';
 import { RecentItem, SearchHistoryService } from './search-history.service';
 import { SongCardComponent } from './song-card.component';
@@ -164,9 +165,11 @@ export class SearchPageComponent {
     return { songs: songs.filter((s) => !seen.has(String(s.id)) && seen.add(String(s.id))).slice(0, 4), collections };
   });
 
-  // Voice search (Web Speech API where the browser has it: Chrome desktop / Android Chrome; not the app's WebView)
+  // Voice search (Web Speech API where the browser has it: Chrome desktop / Android Chrome). NOT in the native app:
+  // Android's WebView defines webkitSpeechRecognition but it never starts (no mic permission / speech service), so the
+  // button did nothing there (user report 2026-12-05). Native voice search would need a plugin = a new APK.
   private readonly Recognition: any =
-    typeof window !== 'undefined' ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : null;
+    typeof window !== 'undefined' && !Capacitor.isNativePlatform() ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : null;
   protected readonly speech = !!this.Recognition;
   protected readonly listening = signal(false);
   private recognition: any = null;

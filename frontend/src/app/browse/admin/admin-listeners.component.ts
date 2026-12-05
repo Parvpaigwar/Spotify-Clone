@@ -7,7 +7,7 @@ import { AdminVerifyComponent } from './admin-verify.component';
 
 const FILTERS = [
   { id: '', label: 'Everyone' }, { id: 'active7d', label: 'Active this week' }, { id: 'new7d', label: 'New this week' },
-  { id: 'verified', label: 'Verified' }, { id: 'unverified', label: 'Not verified' }, { id: 'noplays', label: 'Never played' },
+  { id: 'verified', label: 'Verified' }, { id: 'unverified', label: 'Not verified' }, { id: 'google', label: 'Google sign-in' }, { id: 'noplays', label: 'Never played' },
   { id: 'inactive30d', label: 'Gone quiet (30 days)' }, { id: 'admin', label: 'Admins' },
 ];
 const SORTS = [
@@ -46,7 +46,7 @@ const SORTS = [
             <button type="button" class="adm-row" (click)="open(u)">
               @if (u.avatar) {<img class="adm-av" [src]="u.avatar" alt="" />} @else {<span class="adm-av">{{ u.username[0] }}</span>}
               <span class="adm-main">
-                <b>{{ u.username }}@if (u.isAdmin) {<em class="adm-tag">admin</em>}@if (u.activeNow) {<em class="adm-tag adm-tag--live">now</em>}</b>
+                <b>{{ u.username }}@if (u.isAdmin) {<em class="adm-tag">admin</em>}@if (u.activeNow) {<em class="adm-tag adm-tag--live">now</em>}@if (u.google) {<em class="adm-tag adm-tag--google" title="Signs in with Google"><i class="fa-brands fa-google" aria-hidden="true"></i> Google</em>}</b>
                 <small>{{ u.email || 'no email' }}@if (u.verified) { <i class="fa-solid fa-circle-check adm-ok" title="Email verified" aria-label="verified"></i>}</small>
                 <small>joined {{ u.joined | date: 'd MMM y, HH:mm' }} · seen {{ ago(u.lastSeen) }}</small>
                 <small>{{ u.likes }} likes · {{ u.playlists }} playlists · {{ u.searches }} searches · {{ u.plays7d }} plays this week@if (u.reports) { · {{ u.reports }} reports}</small>

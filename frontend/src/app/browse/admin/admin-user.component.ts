@@ -26,6 +26,7 @@ import { AdminVerifyComponent, VerifyResult } from './admin-verify.component';
           <p class="ytm-kicker">Listener</p>
           <h1 class="adm-title">{{ p.displayName || p.username }}</h1>
           <p class="adm-sub">&#64;{{ p.username }}@if (p.isAdmin) {<em class="adm-tag">admin</em>}@if (p.activeNow) {<em class="adm-tag adm-tag--live">active now</em>}@if (!p.isActive) {<em class="adm-tag">disabled</em>}</p>
+          <p class="adm-sub adm-signin">@if (p.google) {<em class="adm-tag adm-tag--google"><i class="fa-brands fa-google" aria-hidden="true"></i> Google</em> signs in with Google@if (p.googleEmail && p.googleEmail !== p.email) { ({{ p.googleEmail }})}@if (p.hasPassword) { · also has a password}} @else {<em class="adm-tag"><i class="fa-solid fa-envelope" aria-hidden="true"></i> Email</em> signs in with username / email + password}</p>
           <p class="adm-sub">{{ p.email || 'no email' }}@if (p.verified) { <i class="fa-solid fa-circle-check adm-ok" aria-label="verified"></i> verified {{ when(p.verifiedAt) }}} @else if (p.email) { · not verified}@if (p.hasPassword === false) { · no password yet}</p>
           <div app-adm-verify class="adm-verify--page" [userId]="p.id" [verified]="p.verified" [label]="p.username" (changed)="verifiedChanged($event)"></div>
         </div>
