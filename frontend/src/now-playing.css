@@ -2408,3 +2408,26 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   .App__now-panel.is-expanded .App__now-viz-btn,
   .App__now-panel.is-expanded.is-viz-hero .App__viz { display: none !important; }
 }
+
+/* ===== Player bar "Save to a playlist" (+) next to the heart (2026-12-10): opens the same picker as the song page ===== */
+.function .music .App__bar-add {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--text-sub);
+  font-size: 17px;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s, transform 0.15s;
+}
+.function .music .App__bar-add:hover { color: var(--text); transform: scale(1.1); }
+.function .music .App__bar-add:active { transform: scale(0.9); }
+@media (max-width: 768px) {
+  .function .music .App__bar-add { width: 44px; height: 44px; font-size: 24px; }
+  .function .music .App__bar-add:hover { transform: none; }
+}
+/* narrow phones: the two icons sit a little closer so the title keeps its room */
+@media (max-width: 400px) {
+  .function .music .App__bar-add,
+  .function .music .likeButton { width: 40px; }
+}

@@ -1414,7 +1414,7 @@ speaker connect (and another for the phone speaker; best effort: `devicechange` 
   stored file that errors falls back to the network once (nobody blamed). Offline (`offlineMode`): NavigationService
   only takes downloaded songs from the queue (`playableOffline`), then the next song of Downloads (`nextOffline`).
 - **UI:** download button (arrow → dashed ring queued → progress ring → check; tap on done asks "Remove?" inline,
-  3 s) on the Now Playing song page + phone page and on search result rows; "Download / Downloaded / 3 of 10" pill on
+  3 s) on the Now Playing song page + phone page (search result rows: in their ⋮ menu since 2026-12-10); "Download / Downloaded / 3 of 10" pill on
   playlist / album / Liked Songs pages; ⋮ item in track lists + the home song menu; badge on downloaded rows / cards;
   Downloads page (view kind `'downloads'`, pinned in the sidebar under Liked Songs + a library chip + Profile →
   Settings row with the Wi-Fi switch); Home "You're offline · Downloads" banner.
@@ -1429,3 +1429,20 @@ speaker connect (and another for the phone speaker; best effort: `devicechange` 
   ring, 403 re-resolve, page + sizes, CDP offline playback from blob:, offline autoplay, remove, reload + queue
   resume, Download all, no audio request to Django, Web-mode sheet without requests; screenshots
   `test/out/downloads/`), `node test/downloads-native.mjs` (12, mocked CapacitorHttp).
+
+## "Save to playlist" (+) on search rows and in the player bar (2026-12-10)
+User (Android screenshots): the search rows' ⬇ button became a + and the player bar got a + too; both open the
+existing "Save to playlist" picker (`LibraryActionsService.openPicker` / `addCurrentToPlaylist`, the same as the song
+page's +: desktop pop-over, phone bottom sheet above the player bar; Back closes it through the existing 'menu'
+overlay in `app.ts`). OTA only (no APK).
+- Search rows (`browse/song-card.component.ts` input `actionsRow` + output `menu`, used by
+  `browse/search-page.component.ts` for the Top results list and the Songs groups): `.cardAdd` (+) and `.cardMore` (⋮)
+  at the row's end. ⋮ / long-press / right-click = the home song menu (`home-viz/song-menu.component.ts`: Play next,
+  Save to playlist, Like, **Download**, Go to artist), so Download moved there; a downloaded song keeps the badge on its
+  cover. The song menu now closes on the search body's scroll too and opens upward whenever it would reach the player
+  bar (measured height, was a fixed 150 px). CSS at the end of `src/search-page.css`.
+- Player bar (`now-playing/player-bar.component.ts`): `.App__bar-add` (+) before the heart in `.love`, same size as the
+  heart (32 desktop, 44 phone, 40 below 400 px). CSS at the end of `src/now-playing.css`.
+- Test: `frontend/test/add-to-playlist.mjs` (App mode; makes one verified throwaway `atp_*` user, so it needs
+  `DB=<the SQLite copy the API runs on>`; desktop 32/32, `MOBILE=1` 390 33/33, `WIDTH=360` 33/33; screenshots
+  `test/out/add-to-playlist/`). `test/downloads.mjs` now starts its downloads from the rows' ⋮ menu (desktop 56/56).

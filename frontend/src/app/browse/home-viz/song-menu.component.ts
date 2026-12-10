@@ -53,7 +53,7 @@ export class SongMenuComponent {
     // a scroll of the page closes it (it's fixed to where the button was)
     effect((onCleanup) => {
       if (!this.at()) return;
-      const main = this.el.nativeElement.closest('main');
+      const main = this.el.nativeElement.closest('main') ?? this.el.nativeElement.closest('.sp-page')?.querySelector('.sp-body'); // search page: its body scrolls
       const close = () => this.close();
       main?.addEventListener('scroll', close, { passive: true, once: true });
       onCleanup(() => main?.removeEventListener('scroll', close));
@@ -63,8 +63,9 @@ export class SongMenuComponent {
   open({ song, anchor }: SongMenuRequest): void {
     if (this.at()?.song === song) return this.close();
     const r = anchor.getBoundingClientRect();
-    const height = 5 * 44 + 56;
-    const up = r.bottom + 4 + height > window.innerHeight - 150; // keep it above the player bar
+    const height = 5 * 44 + 72; // 5 items + the song header
+    const bar = document.getElementById('playingBar')?.getBoundingClientRect().height || 150;
+    const up = r.bottom + 4 + height > window.innerHeight - bar - 8; // keep it above the player bar
     this.at.set({ song, x: Math.max(8, Math.min(r.right - 232, window.innerWidth - 240)), y: up ? Math.max(8, r.top - 4 - height) : r.bottom + 4, up });
   }
   close(): void {
