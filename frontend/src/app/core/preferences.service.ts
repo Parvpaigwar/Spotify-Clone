@@ -60,6 +60,8 @@ export class PreferencesService {
   /** Current preferences (local copy first, then the server's once it answered). */
   readonly value = signal<Preferences>(readLocal());
   private pending: Preferences = this.readUnsynced();
+  /** Keys changed here that the server hasn't confirmed yet (e.g. the equalizer's "Saved ✓"). */
+  readonly unsynced = signal<string[]>(Object.keys(this.pending));
   private timer: any = null;
 
   constructor() {
@@ -145,7 +147,14 @@ export class PreferencesService {
     }
   }
 
+  /** Send waiting changes now (a "Save" button); normally they go 600 ms after the last change. */
+  flushNow(): void {
+    this.flush();
+  }
+
   private saveUnsynced() {
+    const keys = Object.keys(this.pending);
+    if (keys.join() !== this.unsynced().join()) this.unsynced.set(keys);
     try {
       if (Object.keys(this.pending).length) localStorage.setItem(UNSYNCED_KEY, JSON.stringify(this.pending));
       else localStorage.removeItem(UNSYNCED_KEY);

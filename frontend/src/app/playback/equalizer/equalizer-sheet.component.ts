@@ -1,12 +1,14 @@
 // The Equalizer sheet (EqualizerService.open()): phones = a full-height bottom sheet, desktop = a centred dialog.
-// Master switch, presets (built-in + the listener's own, save / delete), 5 / 10 / 12 vertical band sliders over a
-// response curve, Bass boost / Virtualizer / Volume boost, Limiter (with fine-tuning), auto-apply on output
-// changes, backup / restore. CSS: src/equalizer.css.
+// Sections top to bottom (2026-12-10 layout): the big master switch, Presets (built-in + the listener's own, save /
+// delete), Bands (5 / 10 / 12 vertical sliders over a response curve), Bass & effects (bass boost / 3D surround /
+// volume boost), Limiter (with fine-tuning), Left & right balance (a level per ear + one balance slider + "Test
+// left / right"; works with the equalizer off), Auto-apply, Backup. A footer keeps "Reset all" and the "Saved ✓" /
+// Save button in reach. CSS: src/equalizer.css.
 // Smooth: every slider drag runs outside Angular (pointer events, one rAF per frame), moves only transforms (CSS var
 // --p) and changes the sound directly (EqualizerService.preview); the settings signal is written once at the end.
 import { Component, ElementRef, NgZone, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { EqualizerService } from './equalizer.service';
-import { BAND_COUNTS, EqSettings, LimiterSettings, MAX_DB, MIN_DB, fmtDb, fmtHz } from './eq-model';
+import { BAL_MAX, BAND_COUNTS, BalanceSettings, EqSettings, LimiterSettings, MAX_DB, MIN_DB, balanceEven, fmtDb, fmtHz, panOf, withPan } from './eq-model';
 
 interface SliderDef {
   key: string;
@@ -38,11 +40,19 @@ const LIMITER_ROWS: { k: keyof LimiterSettings; label: string; min: number; max:
         <h2 id="eqTitle">Equalizer</h2>
         <p class="eq-sub" id="eqStatus">{{ status() }}</p>
       </div>
-      <button type="button" class="eq-switch eq-switch--big" id="eqMaster" role="switch" [class.is-on]="s().on" [attr.aria-checked]="s().on" aria-label="Equalizer on" (click)="toggle('on')"><i></i></button>
       <button type="button" class="eq-close" aria-label="Close" title="Close" (click)="eq.close()"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </header>
 
     <div class="eq-scroll">
+      <!-- master switch: the one obvious on / off -->
+      <section class="eq-card eq-master" [class.is-on]="s().on">
+        <button type="button" class="eq-master-row" (click)="toggle('on')" tabindex="-1" aria-hidden="true">
+          <span class="eq-master-text"><b>{{ s().on ? 'Equalizer is on' : 'Equalizer is off' }}</b>
+            <small>{{ s().on ? 'Your bands and effects shape every song' : 'Songs play as recorded. Switch on to tune them.' }}</small></span>
+        </button>
+        <button type="button" class="eq-switch eq-switch--big" id="eqMaster" role="switch" [class.is-on]="s().on" [attr.aria-checked]="s().on" aria-label="Equalizer on" (click)="toggle('on')"><i></i><span class="eq-switch-word" aria-hidden="true">{{ s().on ? 'ON' : 'OFF' }}</span></button>
+      </section>
+
       @if (eq.unavailable()) {
         <p class="eq-note" id="eqNote"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>
           The video player can't be tuned. Your sound settings work on every song in the Marrow app and on previews here.</p>
@@ -51,7 +61,7 @@ const LIMITER_ROWS: { k: keyof LimiterSettings; label: string; min: number; max:
       <!-- presets -->
       <section class="eq-card eq-presets">
         <div class="eq-card-head">
-          <h3>Presets</h3>
+          <h3><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Presets</h3>
           <button type="button" class="eq-text-btn" id="eqSaveOpen" (click)="startNaming()"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> Save current</button>
         </div>
         @if (naming()) {
@@ -82,12 +92,12 @@ const LIMITER_ROWS: { k: keyof LimiterSettings; label: string; min: number; max:
       <section class="eq-card eq-bands-card" [class.is-dim]="!s().eqOn">
         <div class="eq-card-head">
           <h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> Bands</h3>
-          <div class="eq-seg" role="radiogroup" aria-label="Number of bands">
+          <div class="eq-seg" role="radiogroup" aria-label="Number of bands" title="How many sliders">
             @for (n of counts; track n) {
               <button type="button" role="radio" [class.is-on]="s().bands === n" [attr.aria-checked]="s().bands === n" [attr.data-bands]="n" (click)="eq.setBands(n)">{{ n }}</button>
             }
           </div>
-          <button type="button" class="eq-icon-btn" id="eqReset" aria-label="Reset bands to flat" title="Reset" (click)="eq.reset()"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
+          <button type="button" class="eq-icon-btn" id="eqReset" aria-label="Reset bands to flat" title="Flat (all 0)" (click)="eq.reset()"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
           <button type="button" class="eq-switch" id="eqBandsOn" role="switch" [class.is-on]="s().eqOn" [attr.aria-checked]="s().eqOn" aria-label="Bands on" (click)="toggle('eqOn')"><i></i></button>
         </div>
         <div class="eq-bands" [style.--n]="s().bands" [attr.data-n]="s().bands">
@@ -115,6 +125,7 @@ const LIMITER_ROWS: { k: keyof LimiterSettings; label: string; min: number; max:
       <div class="eq-pair">
         <!-- effects -->
         <section class="eq-card eq-fx">
+          <h3 class="eq-card-title"><i class="fa-solid fa-drum" aria-hidden="true"></i> Bass &amp; effects</h3>
           @for (fx of effects; track fx.key) {
             <div class="eq-fx-row" [class.is-dim]="!fxOn(fx.key)" [attr.data-fx]="fx.key">
               <div class="eq-fx-head">
@@ -136,11 +147,11 @@ const LIMITER_ROWS: { k: keyof LimiterSettings; label: string; min: number; max:
         <section class="eq-card eq-limiter" [class.is-dim]="!s().limiter.on">
           <div class="eq-fx-head">
             <span class="eq-fx-icon" aria-hidden="true"><i class="fa-solid fa-wave-square"></i></span>
-            <div class="eq-fx-text"><b>Limiter</b><small>No crackle when you push it loud</small></div>
+            <div class="eq-fx-text"><b>Limiter</b><small>Stops crackle when you push it loud</small></div>
             <button type="button" class="eq-switch" id="eqLimiterOn" role="switch" [class.is-on]="s().limiter.on" [attr.aria-checked]="s().limiter.on" aria-label="Limiter on" (click)="toggleLimiter()"><i></i></button>
           </div>
           <button type="button" class="eq-text-btn eq-tune" [attr.aria-expanded]="tuneOpen()" (click)="tuneOpen.set(!tuneOpen())">
-            Fine-tune <i class="fa-solid fa-chevron-down" [class.is-up]="tuneOpen()" aria-hidden="true"></i></button>
+            Fine-tune (for experts) <i class="fa-solid fa-chevron-down" [class.is-up]="tuneOpen()" aria-hidden="true"></i></button>
           @if (tuneOpen()) {
             <div class="eq-tune-rows">
               @for (r of limiterRows; track r.k) {
@@ -159,6 +170,49 @@ const LIMITER_ROWS: { k: keyof LimiterSettings; label: string; min: number; max:
           }
         </section>
       </div>
+
+      <!-- left / right balance -->
+      <section class="eq-card eq-balance" id="eqBalance" [class.is-even]="even()">
+        <div class="eq-card-head">
+          <h3><i class="fa-solid fa-headphones-simple" aria-hidden="true"></i> Left &amp; right balance</h3>
+          <button type="button" class="eq-text-btn" id="eqBalReset" [disabled]="even()" (click)="eq.resetBalance()"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Even</button>
+        </div>
+        <p class="eq-hint">One earbud quieter? Turn that side up or the other side down. Works even with the equalizer off.</p>
+        <div class="eq-ears">
+          @for (ear of ears; track ear.side) {
+            <div class="eq-ear" [attr.data-ear]="ear.side">
+              <div class="eq-ear-head">
+                <span class="eq-ear-badge" aria-hidden="true" [style.--lv]="earLevel(ear.side) / balMax">{{ ear.short }}</span>
+                <b>{{ ear.label }}</b>
+                <output class="eq-ear-val" [attr.data-out]="'bal:' + ear.side">{{ earLevel(ear.side) }}%</output>
+              </div>
+              <div class="eq-slider is-v is-level" role="slider" tabindex="0" [attr.data-key]="'bal:' + ear.side" [attr.aria-label]="ear.label + ' ear volume'"
+                aria-valuemin="0" [attr.aria-valuemax]="balMax" [attr.aria-valuenow]="earLevel(ear.side)" [attr.aria-valuetext]="earLevel(ear.side) + ' percent'"
+                [style.--p]="pos(earLevel(ear.side), 0, balMax)" (keydown)="key($event)">
+                <span class="eq-rail"></span><span class="eq-fill eq-fill--v"></span>
+                <span class="eq-mark" aria-hidden="true"><em>100%</em></span>
+                <span class="eq-thumb-run"><span class="eq-thumb"></span></span>
+              </div>
+              <button type="button" class="eq-pill eq-test" [attr.id]="ear.side === 'left' ? 'eqTestLeft' : 'eqTestRight'" [class.is-playing]="eq.testing() === ear.side" (click)="eq.testEar(ear.side)">
+                <i class="fa-solid" [class.fa-play]="eq.testing() !== ear.side" [class.fa-volume-high]="eq.testing() === ear.side" aria-hidden="true"></i>
+                {{ eq.testing() === ear.side ? 'Playing…' : 'Test ' + ear.label.toLowerCase() }}</button>
+            </div>
+          }
+        </div>
+        <div class="eq-pan">
+          <div class="eq-pan-head"><span>Balance</span><output id="eqPanText" data-out="bal:pan">{{ panText(pan()) }}</output></div>
+          <div class="eq-pan-row">
+            <span class="eq-pan-end" aria-hidden="true">L</span>
+            <div class="eq-slider is-h is-pan" role="slider" tabindex="0" data-key="bal:pan" aria-label="Balance between left and right"
+              aria-valuemin="-100" aria-valuemax="100" [attr.aria-valuenow]="pan()" [attr.aria-valuetext]="panText(pan())"
+              [style.--p]="pos(pan(), -100, 100)" (keydown)="key($event)">
+              <span class="eq-rail"></span><span class="eq-fill eq-fill--from-mid"></span><span class="eq-centre" aria-hidden="true"></span>
+              <span class="eq-thumb-run"><span class="eq-thumb"></span></span>
+            </div>
+            <span class="eq-pan-end" aria-hidden="true">R</span>
+          </div>
+        </div>
+      </section>
 
       <div class="eq-pair">
         <!-- auto-apply -->
@@ -197,6 +251,18 @@ const LIMITER_ROWS: { k: keyof LimiterSettings; label: string; min: number; max:
         </section>
       </div>
     </div>
+
+    <footer class="eq-foot">
+      <button type="button" class="eq-pill" id="eqResetAll" [class.is-confirm]="confirmReset()" (click)="resetAll()">
+        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> {{ confirmReset() ? 'Tap again to reset everything' : 'Reset all' }}</button>
+      <button type="button" class="eq-pill eq-save" id="eqSave" [attr.data-state]="eq.saveState()" [disabled]="eq.saveState() !== 'saving'" (click)="eq.saveNow()" aria-live="polite">
+        @switch (eq.saveState()) {
+          @case ('saving') { <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Saving… }
+          @case ('device') { <i class="fa-solid fa-check" aria-hidden="true"></i> Saved on this device }
+          @default { <i class="fa-solid fa-check" aria-hidden="true"></i> Saved }
+        }
+      </button>
+    </footer>
   </section>
 </div>
 }`,
@@ -216,18 +282,29 @@ export class EqualizerSheetComponent {
   private readonly sheet = viewChild<ElementRef<HTMLElement>>('sheet');
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
 
+  protected readonly balMax = BAL_MAX;
+  protected readonly ears = [
+    { side: 'left', label: 'Left', short: 'L' },
+    { side: 'right', label: 'Right', short: 'R' },
+  ] as const;
+  protected readonly even = computed(() => balanceEven(this.s().balance));
+  protected readonly pan = computed(() => panOf(this.s().balance));
+  protected readonly confirmReset = signal(false);
+  private confirmTimer: any = null;
+
   protected readonly effects = [
     { key: 'bass', on: 'bassOn', label: 'Bass boost', hint: 'Deeper low end', icon: 'fa-solid fa-drum' },
-    { key: 'virt', on: 'virtOn', label: 'Virtualizer', hint: 'Wider 3D stereo', icon: 'fa-solid fa-headphones' },
+    { key: 'virt', on: 'virtOn', label: '3D surround', hint: 'Wider stereo sound', icon: 'fa-solid fa-headphones' },
     { key: 'boost', on: 'boostOn', label: 'Volume boost', hint: 'Louder, for noisy places', icon: 'fa-solid fa-volume-high' },
   ] as const;
 
   protected readonly status = computed(() => {
     const s = this.s();
-    if (!s.on) return 'Off · songs play untouched';
+    const bal = balanceEven(s.balance) ? '' : ' · balance set';
+    if (!s.on) return `Off · songs play untouched${bal}`;
     if (this.eq.unavailable()) return 'On · waiting for a song it can tune';
     const name = s.preset === 'custom' ? 'Custom' : this.eq.presetName(s.preset) || 'Custom';
-    return this.eq.live() ? `On · ${name}` : `On · ${name} · starts with the music`;
+    return this.eq.live() ? `On · ${name}${bal}` : `On · ${name} · starts with the music`;
   });
 
   protected readonly allPresets = computed(() => [...this.s().custom.map((p) => ({ id: p.id, name: p.name })), ...this.eq.presets.map((p) => ({ id: p.id, name: p.name }))]);
@@ -265,6 +342,26 @@ export class EqualizerSheetComponent {
     const r = LIMITER_ROWS.find((x) => x.k === k)!;
     const n = Number(v);
     return k === 'ratio' ? `${n.toFixed(1)}:1` : `${r.unit === 'dB' ? fmtDb(n) : Math.round(n)} ${r.unit}`;
+  }
+
+  protected earLevel(side: 'left' | 'right'): number {
+    return this.s().balance[side];
+  }
+  protected panText(p: number): string {
+    if (p === 0) return 'Even';
+    if (p <= -100) return 'Left only';
+    if (p >= 100) return 'Right only';
+    return p < 0 ? `Left louder` : `Right louder`;
+  }
+  protected resetAll(): void {
+    clearTimeout(this.confirmTimer);
+    if (!this.confirmReset()) {
+      this.confirmReset.set(true);
+      this.confirmTimer = setTimeout(() => this.confirmReset.set(false), 3500);
+      return;
+    }
+    this.confirmReset.set(false);
+    this.eq.resetAll();
   }
 
   // ---------- switches ----------
@@ -337,6 +434,8 @@ export class EqualizerSheetComponent {
     const key = el.dataset['key'] || '';
     if (key.startsWith('band:')) return { key, min: MIN_DB, max: MAX_DB, step: 0.5 };
     if (key === 'bass' || key === 'virt' || key === 'boost') return { key, min: 0, max: 100, step: 1 };
+    if (key === 'bal:left' || key === 'bal:right') return { key, min: 0, max: BAL_MAX, step: 1 };
+    if (key === 'bal:pan') return { key, min: -100, max: 100, step: 1 };
     const r = LIMITER_ROWS.find((x) => `lim:${x.k}` === key);
     return r ? { key, min: r.min, max: r.max, step: r.step } : null;
   }
@@ -344,6 +443,8 @@ export class EqualizerSheetComponent {
   private value(key: string): number {
     const s = this.s();
     if (key.startsWith('band:')) return s.gains[+key.slice(5)] ?? 0;
+    if (key === 'bal:pan') return panOf(s.balance);
+    if (key.startsWith('bal:')) return s.balance[key.slice(4) as 'left' | 'right'];
     if (key.startsWith('lim:')) return Number(s.limiter[key.slice(4) as keyof LimiterSettings]);
     return (s as any)[key];
   }
@@ -356,6 +457,9 @@ export class EqualizerSheetComponent {
       gains[+key.slice(5)] = v;
       return { gains, preset: 'custom', eqOn: true, on: true };
     }
+    // balance never switches the equalizer on (it works by itself)
+    if (key === 'bal:pan') return { balance: withPan(s.balance, v) };
+    if (key.startsWith('bal:')) return { balance: { ...s.balance, [key.slice(4)]: v } };
     if (key.startsWith('lim:')) return { limiter: { ...s.limiter, [key.slice(4)]: v, on: true }, on: true };
     const on = key === 'bass' ? 'bassOn' : key === 'virt' ? 'virtOn' : 'boostOn';
     return { [key]: v, [on]: true, on: true } as Partial<EqSettings>;
@@ -363,6 +467,8 @@ export class EqualizerSheetComponent {
 
   private text(key: string, v: number): string {
     if (key.startsWith('band:')) return fmtDb(v);
+    if (key === 'bal:pan') return this.panText(v);
+    if (key.startsWith('bal:')) return `${v}%`;
     if (key.startsWith('lim:')) return this.limText(key.slice(4) as keyof LimiterSettings, v);
     return this.fxText(key, v);
   }
@@ -378,6 +484,7 @@ export class EqualizerSheetComponent {
     else if (e.key === 'Home') v = d.min;
     else if (e.key === 'End') v = d.max;
     else if (e.key === '0' && d.key.startsWith('band:')) v = 0;
+    else if (e.key === '0' && d.key === 'bal:pan') v = 0;
     else return;
     e.preventDefault();
     v = Math.min(d.max, Math.max(d.min, Math.round(v / d.step) * d.step));
@@ -410,6 +517,7 @@ export class EqualizerSheetComponent {
       if (txt && txt.nodeType === Node.TEXT_NODE) txt.nodeValue = this.text(d.key, v);
       else if (out) out.textContent = this.text(d.key, v);
       const patch = this.patch(d.key, v);
+      if (patch.balance) paintBalance(root, patch.balance, d.key, (k, x) => this.text(k, x));
       if (patch.gains) {
         const paths = curvePaths(patch.gains);
         root.querySelector('.eq-curve-line')?.setAttribute('d', paths.line);
@@ -429,10 +537,11 @@ export class EqualizerSheetComponent {
       active = { el, d, rect: el.getBoundingClientRect(), v: v0, v0, id: e.pointerId, raf: 0, x0: e.clientX, y0: e.clientY, started: vertical || e.pointerType === 'mouse' };
       if (!active.started) return;
       el.classList.add('is-dragging');
-      // double tap / double click on a band = back to 0 dB
+      // double tap / double click on a band = back to 0 dB (an ear = 100 %, the balance = even)
       const now = performance.now();
-      if (d.key.startsWith('band:') && now - (lastTaps.get(el) || 0) < 320) {
-        active.v = 0;
+      const home = d.key.startsWith('band:') || d.key === 'bal:pan' ? 0 : d.key.startsWith('bal:') ? 100 : null;
+      if (home !== null && now - (lastTaps.get(el) || 0) < 320) {
+        active.v = home;
         lastTaps.delete(el);
       } else {
         lastTaps.set(el, now);
@@ -488,6 +597,24 @@ export class EqualizerSheetComponent {
       root.removeEventListener('pointerup', up);
       root.removeEventListener('pointercancel', cancel);
     };
+  }
+}
+
+/** While dragging one balance control, move the other two with it (ears ↔ the balance slider). */
+function paintBalance(root: HTMLElement, b: BalanceSettings, dragging: string, text: (key: string, v: number) => string): void {
+  const vals: Record<string, [number, number, number]> = {
+    'bal:left': [b.left, 0, BAL_MAX],
+    'bal:right': [b.right, 0, BAL_MAX],
+    'bal:pan': [panOf(b), -100, 100],
+  };
+  for (const [key, [v, min, max]] of Object.entries(vals)) {
+    if (key === dragging) continue;
+    const el = root.querySelector<HTMLElement>(`.eq-slider[data-key="${key}"]`);
+    el?.style.setProperty('--p', ((v - min) / (max - min)).toFixed(4));
+    el?.setAttribute('aria-valuenow', String(v));
+    const out = root.querySelector<HTMLElement>(`[data-out="${key}"]`);
+    const txt = out?.firstChild;
+    if (txt && txt.nodeType === Node.TEXT_NODE) txt.nodeValue = text(key, v);
   }
 }
 

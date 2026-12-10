@@ -6,6 +6,8 @@
 //  - genre presets + the listener's own saved presets
 //  - auto-apply a preset when headphones / a speaker connect, and another one for the phone speaker
 //  - backup / restore of the saved presets (a JSON file), plus the account copy (preferences key `eq`)
+//  - Left / right balance (2026-12-10, user: "one earbud is quieter, let me set more volume in one ear"): a level per
+//    ear, 0 … 150 % (100 = as recorded). Independent of the master switch (it's a hearing fix, not an effect).
 
 export type BandCount = 5 | 10 | 12;
 export const BAND_COUNTS: BandCount[] = [5, 10, 12];
@@ -28,6 +30,13 @@ export interface LimiterSettings {
   postGain: number; // dB, -12 … +12
 }
 
+/** Level per ear in % (0 … BAL_MAX, 100 = as recorded). */
+export interface BalanceSettings {
+  left: number;
+  right: number;
+}
+export const BAL_MAX = 150;
+
 export interface EqSettings {
   v: 1;
   /** master switch: off = the element's sound is not processed at all */
@@ -47,6 +56,8 @@ export interface EqSettings {
   custom: CustomPreset[];
   /** auto-apply: preset ids for "headphones / speaker connected" and "phone speaker" ('' = leave as is) */
   auto: { on: boolean; external: string; builtin: string };
+  /** left / right ear levels (added 2026-12-10; older saved settings without it = even) */
+  balance: BalanceSettings;
 }
 
 export interface CustomPreset {
@@ -133,6 +144,7 @@ export function defaultSettings(): EqSettings {
     limiter: { on: true, threshold: -3, ratio: 12, attack: 3, release: 250, postGain: 0 },
     custom: [],
     auto: { on: false, external: '', builtin: '' },
+    balance: { left: 100, right: 100 },
   };
 }
 
@@ -170,6 +182,10 @@ export function sanitize(raw: any): EqSettings {
       external: typeof raw.auto?.external === 'string' ? raw.auto.external.slice(0, 40) : '',
       builtin: typeof raw.auto?.builtin === 'string' ? raw.auto.builtin.slice(0, 40) : '',
     },
+    balance: {
+      left: Math.round(clamp(raw.balance?.left, 0, BAL_MAX, 100)),
+      right: Math.round(clamp(raw.balance?.right, 0, BAL_MAX, 100)),
+    },
   };
 }
 
@@ -195,11 +211,34 @@ export function sanitizeCustom(list: any): CustomPreset[] {
   return out;
 }
 
-/** Does anything actually change the sound? (false = no need to route the element at all) */
-export function isActive(s: EqSettings): boolean {
+/** Both ears at 100 % (nothing to do). */
+export const balanceEven = (b: BalanceSettings) => b.left === 100 && b.right === 100;
+
+/** One balance number from the two levels: −100 = only left … 0 = even … +100 = only right. */
+export function panOf(b: BalanceSettings): number {
+  if (b.left === b.right) return 0;
+  return b.left > b.right ? -Math.round((1 - b.right / b.left) * 100) : Math.round((1 - b.left / b.right) * 100);
+}
+
+/** Levels for a balance number, keeping the louder ear where it is (100 % when both are silent). */
+export function withPan(b: BalanceSettings, pan: number): BalanceSettings {
+  const top = Math.max(b.left, b.right) || 100;
+  const p = Math.max(-100, Math.min(100, Math.round(pan)));
+  if (p < 0) return { left: top, right: Math.round(top * (1 + p / 100)) };
+  if (p > 0) return { left: Math.round(top * (1 - p / 100)), right: top };
+  return { left: top, right: top };
+}
+
+/** The equalizer / effects part changes the sound (master on + something on). */
+export function effectsActive(s: EqSettings): boolean {
   if (!s.on) return false;
   const eq = s.eqOn && s.gains.some((g) => Math.abs(g) >= 0.05);
   return eq || (s.bassOn && s.bass > 0) || (s.virtOn && s.virt > 0) || (s.boostOn && s.boost > 0) || s.limiter.on;
+}
+
+/** Does anything actually change the sound? (false = no need to route the element at all) */
+export function isActive(s: EqSettings): boolean {
+  return effectsActive(s) || !balanceEven(s.balance);
 }
 
 export const fmtHz = (hz: number) => (hz >= 1000 ? `${+(hz / 1000).toFixed(hz % 1000 ? 1 : 0)}k` : `${hz}`);

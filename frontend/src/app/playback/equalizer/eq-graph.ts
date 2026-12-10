@@ -2,10 +2,14 @@
 //
 //   input → headroom → [bands: lowshelf · peaking … · highshelf] → bass (lowshelf 90 Hz + peaking 55 Hz)
 //         → virtualizer (mid/side: side widened, bass kept centred, a short delayed side copy for depth)
-//         → volume boost (gain) → limiter (dry / compressor crossfade) → post gain → soft clipper → output
+//         → volume boost (gain) → limiter (dry / compressor crossfade) → post gain → soft clipper
+//         → balance (stereo up-mix → splitter → left gain / right gain → merger → guard limiter, only engaged
+//           when an ear is above 100 %) → output
 //
 // Every switch is a parameter change (smoothed with setTargetAtTime, no clicks, no reconnecting while playing),
-// except the master switch, which connects input → output directly (nothing in between) when off.
+// except the master switch, which connects input → balance directly (no equalizer / effects in between) when off.
+// The balance stage is always in the routed path (at 100 % / 100 % it is an exact pass-through), so balance works
+// with the equalizer on or off.
 import { BAND_FREQS, EqSettings } from './eq-model';
 
 const RAMP = 0.03; // s, time constant of every parameter change
@@ -28,14 +32,26 @@ export class EqGraph {
   private readonly comp: DynamicsCompressorNode;
   private readonly post: GainNode;
   private readonly clip: WaveShaperNode;
+  private readonly balIn: GainNode;
+  private readonly earL: GainNode;
+  private readonly earR: GainNode;
+  private readonly guardDry: GainNode;
+  private readonly guardWet: GainNode;
+  private readonly guard: DynamicsCompressorNode;
   private bandCount = 0;
   private wired: boolean | null = null;
+  private ears = { left: 1, right: 1 };
+  private solo: 'left' | 'right' | null = null;
 
   constructor(ctx: AudioContext, input: AudioNode, output: AudioNode) {
     this.ctx = ctx;
     this.input = input;
     this.output = output;
     this.head = ctx.createGain();
+    // stereo from here on (the virtualizer's splitter reads channels 'discrete': a mono source would be left-only)
+    this.head.channelCount = 2;
+    this.head.channelCountMode = 'explicit';
+    this.head.channelInterpretation = 'speakers';
     this.bandsOut = ctx.createGain();
 
     // bass boost
@@ -99,6 +115,34 @@ export class EqGraph {
     this.clip.curve = softClipCurve();
     this.clip.oversample = '2x';
     this.post.connect(this.clip);
+
+    // balance: up-mix to stereo first (a mono source would otherwise land in the left ear only: the splitter reads
+    // channels 'discrete'), then one gain per ear. Levels above 100 % go through a guard limiter (no clipping).
+    this.balIn = ctx.createGain();
+    this.balIn.channelCount = 2;
+    this.balIn.channelCountMode = 'explicit';
+    this.balIn.channelInterpretation = 'speakers';
+    const bSplit = ctx.createChannelSplitter(2);
+    const bMerge = ctx.createChannelMerger(2);
+    this.earL = ctx.createGain();
+    this.earR = ctx.createGain();
+    this.balIn.connect(bSplit);
+    bSplit.connect(this.earL, 0).connect(bMerge, 0, 0);
+    bSplit.connect(this.earR, 1).connect(bMerge, 0, 1);
+    this.guardDry = ctx.createGain();
+    this.guardWet = ctx.createGain();
+    this.guardWet.gain.value = 0;
+    this.guard = ctx.createDynamicsCompressor();
+    this.guard.threshold.value = -1;
+    this.guard.knee.value = 0;
+    this.guard.ratio.value = 20;
+    this.guard.attack.value = 0.002;
+    this.guard.release.value = 0.12;
+    bMerge.connect(this.guardDry).connect(this.output);
+    const guardClip = ctx.createWaveShaper(); // the compressor's attack lets a few samples through: never above 1
+    guardClip.curve = softClipCurve();
+    guardClip.oversample = '2x';
+    bMerge.connect(this.guard).connect(guardClip).connect(this.guardWet).connect(this.output);
   }
 
   /** Apply settings (smoothly). Rebuilds only the band filters when the band count changes. */
@@ -134,6 +178,24 @@ export class EqGraph {
     set(this.dry.gain, l.on ? 0 : 1);
     set(this.wet.gain, l.on ? 1 : 0);
     set(this.post.gain, dbToGain(l.on ? l.postGain : 0));
+    this.ears = { left: s.balance.left / 100, right: s.balance.right / 100 };
+    this.applyEars();
+  }
+
+  /** "Test left / right": only one ear for a moment (null = both again). */
+  soloEar(side: 'left' | 'right' | null): void {
+    this.solo = side;
+    this.applyEars();
+  }
+
+  private applyEars(): void {
+    const t = this.ctx.currentTime;
+    const { left, right } = this.ears;
+    this.earL.gain.setTargetAtTime(this.solo === 'right' ? 0 : left, t, RAMP);
+    this.earR.gain.setTargetAtTime(this.solo === 'left' ? 0 : right, t, RAMP);
+    const hot = Math.max(left, right) > 1.001;
+    this.guardDry.gain.setTargetAtTime(hot ? 0 : 1, t, RAMP);
+    this.guardWet.gain.setTargetAtTime(hot ? 1 : 0, t, RAMP);
   }
 
   /** Test hook: the values the chain uses right now. */
@@ -146,6 +208,7 @@ export class EqGraph {
       boost: +this.boost.gain.value.toFixed(3),
       limiter: { wet: +this.wet.gain.value.toFixed(2), threshold: this.comp.threshold.value, ratio: this.comp.ratio.value, reduction: +this.comp.reduction.toFixed(2) },
       post: +this.post.gain.value.toFixed(3),
+      balance: { left: +this.earL.gain.value.toFixed(3), right: +this.earR.gain.value.toFixed(3), guard: +this.guardWet.gain.value.toFixed(2), solo: this.solo },
       ctx: this.ctx.state,
     };
   }
@@ -161,9 +224,9 @@ export class EqGraph {
     } catch {}
     if (on) {
       this.input.connect(this.head);
-      this.clip.connect(this.output);
+      this.clip.connect(this.balIn);
     } else {
-      this.input.connect(this.output); // master off: nothing in between
+      this.input.connect(this.balIn); // master off: only the balance (a pass-through at 100 % / 100 %)
     }
   }
 
