@@ -5,7 +5,8 @@
 //  - web: iTunes albums by that artist, newest first (real release dates).
 // The bell shows a dot when something is newer than PreferencesService `whatsNewSeenAt` (set when the page opens).
 // Loaded once a few seconds after startup and again when the page opens (if older than an hour).
-import { Injectable, NgZone, computed, inject, signal } from '@angular/core';
+import { Injectable, NgZone, computed, effect, inject, signal, untracked } from '@angular/core';
+import { AccountService } from '../core/account.service';
 import { isWeb } from '../core/mode';
 import { TasteService } from '../core/taste.service';
 import { StorageService } from '../core/storage.service';
@@ -48,6 +49,7 @@ export class WhatsNewService {
   private readonly prefs = inject(PreferencesService);
   private readonly api = inject(YtMusicApi);
   private readonly zone = inject(NgZone);
+  private readonly account = inject(AccountService);
 
   readonly releases = signal<Release[]>([]);
   readonly artists = signal<string[]>([]);
@@ -62,6 +64,14 @@ export class WhatsNewService {
 
   constructor() {
     afterStartup(() => this.zone.run(() => this.refresh()), START_DELAY); // after the first screen, when nobody scrolls
+    // back online: a load that found nothing (offline) tries again
+    let seen = this.account.reconnects();
+    effect(() => {
+      const n = this.account.reconnects();
+      if (n === seen) return;
+      seen = n;
+      untracked(() => this.loadedAt && !this.releases().length && this.artists().length && this.refresh(true));
+    });
   }
 
   /** The page opened: everything on it is now seen. */

@@ -1,13 +1,15 @@
 // Actions on songs used by the new pages: play a list, like / unlike (Liked Songs + the server copy for stats),
 // Play next, and the "Save to playlist" picker (local playlists live on the Django backend).
-import { Injectable, Injector, effect, inject, signal } from '@angular/core';
+import { Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
+import { AccountService } from '../core/account.service';
+import { isNetworkError } from '../core/network.service';
 import { JamService } from '../jam/jam.service';
 import { SongData, SongId } from '../core/models';
 import { PlayQueueService } from '../core/play-queue.service';
 import { StorageService } from '../core/storage.service';
 import { TasteService } from '../core/taste.service';
 import { UiStateService } from '../core/ui-state.service';
-import { LocalPlaylist, SavedItem, SavedKind, YtMusicApi, backendKey, songToTrack } from '../core/ytmusic';
+import { LocalPlaylist, SavedItem, SavedKind, YtMusicApi, YtTrack, backendKey, songToTrack } from '../core/ytmusic';
 import { PlaySongService } from '../playback/play-song.service';
 import { RadioService } from '../playback/radio.service';
 import { ToastService } from '../ui/toast.service';
@@ -29,6 +31,7 @@ export class LibraryActionsService {
   private readonly radio = inject(RadioService);
   private readonly toast = inject(ToastService);
   private readonly ui = inject(UiStateService);
+  private readonly account = inject(AccountService);
 
   /** Liked song ids (mirrors localStorage likedsongDataLS, so hearts update everywhere). */
   readonly likedIds = signal<ReadonlySet<string>>(new Set(this.storage.getLikedsongData().map(String)));
@@ -51,6 +54,12 @@ export class LibraryActionsService {
   constructor() {
     this.refreshPlaylists();
     this.refreshSaved();
+    // Likes made while the server couldn't be reached are sent at startup and whenever it is reachable again
+    effect(() => {
+      this.account.reconnects();
+      this.account.user();
+      untracked(() => this.flushLikes());
+    });
     // Started = the player plays and no link / file is being loaded any more
     effect(() => {
       if (this.starting() && this.ui.isPlaying() && !this.ui.isLoading()) this.endStarting();
@@ -167,11 +176,76 @@ export class LibraryActionsService {
     const track = songToTrack(song);
     if (has) {
       this.toast.showToast('unliked', song.name);
-      this.api.unlike(backendKey(song)).catch(() => {});
     } else {
       this.toast.showToast('add', song.name);
       this.taste.recordTaste({ songSinger: song.singer, genre: song.genre }, 'like');
-      this.api.like(backendKey(song), track).catch(() => {});
+    }
+    this.sendLike(backendKey(song), !has, track);
+  }
+
+  // ---------- likes outbox (2026-12-10: a like made offline reaches the server when it is reachable again) ----------
+  /** localStorage marrowLikeOutboxLS = {scope ('u<id>' | 'guest'): {songKey: {like, track}}}: the latest change per
+   *  song wins; kept per account, so it is only ever sent with that account's login. */
+  private likeScope = () => (this.account.user() ? `u${this.account.user()!.id}` : 'guest');
+
+  private outbox(): Record<string, Record<string, { like: boolean; track?: YtTrack }>> {
+    try {
+      return JSON.parse(localStorage.getItem(LIKE_OUTBOX) || '{}') || {};
+    } catch {
+      return {};
+    }
+  }
+
+  private setOutbox(scope: string, key: string, entry: { like: boolean; track?: YtTrack } | null): void {
+    const all = this.outbox();
+    const mine = { ...(all[scope] || {}) };
+    if (entry) mine[key] = entry;
+    else delete mine[key];
+    if (Object.keys(mine).length) all[scope] = mine;
+    else delete all[scope];
+    try {
+      if (Object.keys(all).length) localStorage.setItem(LIKE_OUTBOX, JSON.stringify(all));
+      else localStorage.removeItem(LIKE_OUTBOX);
+    } catch {}
+  }
+
+  private sendLike(key: string, like: boolean, track?: YtTrack): void {
+    const scope = this.likeScope();
+    this.setOutbox(scope, key, { like, track }); // until the server confirms
+    (like ? this.api.like(key, track!) : this.api.unlike(key)).then(
+      () => {
+        const now = this.outbox()[scope]?.[key];
+        if (now && now.like === like) this.setOutbox(scope, key, null);
+      },
+      (e) => {
+        // offline / server down: stays waiting. Anything else (refused): dropped, a retry wouldn't help
+        if (!isNetworkError(e)) this.setOutbox(scope, key, null);
+      },
+    );
+  }
+
+  private flushing = false;
+  private async flushLikes(): Promise<void> {
+    if (this.flushing) return;
+    const scope = this.likeScope();
+    if (scope !== 'guest' && !this.account.hasSession()) return;
+    const waiting = Object.entries(this.outbox()[scope] || {});
+    if (!waiting.length) return;
+    this.flushing = true;
+    try {
+      for (const [key, { like, track }] of waiting) {
+        try {
+          if (like) await this.api.like(key, track || ({ videoId: key } as YtTrack));
+          else await this.api.unlike(key);
+          const now = this.outbox()[scope]?.[key];
+          if (now && now.like === like) this.setOutbox(scope, key, null);
+        } catch (e) {
+          if (isNetworkError(e)) break; // still offline: the next reconnect tries again
+          this.setOutbox(scope, key, null);
+        }
+      }
+    } finally {
+      this.flushing = false;
     }
   }
 
@@ -222,3 +296,5 @@ export class LibraryActionsService {
     }
   }
 }
+
+const LIKE_OUTBOX = 'marrowLikeOutboxLS';

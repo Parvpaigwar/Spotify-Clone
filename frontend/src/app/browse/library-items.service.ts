@@ -69,6 +69,7 @@ export class LibraryItemsService {
     let first = true;
     effect(() => {
       this.account.changes();
+      this.account.reconnects(); // back online: playlists / saved items that didn't load offline
       if (first) return void (first = false); // LibraryActionsService loaded them already
       untracked(() => {
         this.actions.refreshPlaylists();

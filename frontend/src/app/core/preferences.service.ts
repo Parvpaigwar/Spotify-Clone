@@ -70,9 +70,11 @@ export class PreferencesService {
     const away = () => this.flush(true);
     window.addEventListener('pagehide', away);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && away());
-    // Load from the server at startup and after every login / logout
+    // Load from the server at startup, after every login / logout and when the server is reachable again (keys
+    // changed offline are sent then: load() flushes them)
     effect(() => {
       this.account.changes();
+      this.account.reconnects();
       untracked(() => this.load());
     });
   }

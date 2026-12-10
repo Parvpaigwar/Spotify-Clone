@@ -10,7 +10,7 @@ import { SongData } from './core/models';
 import { StorageService } from './core/storage.service';
 import { PlaySongService } from './playback/play-song.service';
 import { ResumeService } from './playback/resume.service';
-import { installImageFallback } from './core/image-fallback';
+import { installImageFallback, retryFallenCovers } from './core/image-fallback';
 import { installTouchFeel } from './core/touch-feel';
 import { startLiveUpdates } from './core/live-update';
 import { NavigationService } from './playback/navigation.service';
@@ -137,7 +137,17 @@ export class App {
     // broken / missing covers → retry once, then the skeleton cover. Outside Angular's zone: it only touches the
     // <img>, and inside the zone every cover that loads (dozens while scrolling the home) ran change detection
     // for the whole app (measured 2026-11-29: ~30 full checks per home scroll, long tasks on phones).
-    inject(NgZone).runOutsideAngular(() => installImageFallback());
+    const zone = inject(NgZone);
+    zone.runOutsideAngular(() => installImageFallback());
+    // back online (core/network.service.ts → AccountService.reconnects): skeleton covers from the offline time load
+    // their real picture again
+    let reconnects = this.account.reconnects();
+    effect(() => {
+      const n = this.account.reconnects();
+      if (n === reconnects) return;
+      reconnects = n;
+      zone.runOutsideAngular(() => retryFallenCovers());
+    });
     installTouchFeel(); // touch screens: no stuck :hover highlights (core/touch-feel.ts)
     // Android app: newer web code from GitHub arrives by itself, switched in only when nothing plays (core/live-update.ts)
     const liveUi = inject(UiStateService);

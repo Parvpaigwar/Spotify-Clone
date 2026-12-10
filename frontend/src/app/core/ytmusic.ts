@@ -9,6 +9,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { environment } from '../../environments/environment';
 import { SongData } from './models';
 import { FALLBACK_COVER } from './image-fallback';
+import { netStatus } from './network.service';
 import { isApp } from './mode';
 import { DeviceMusic } from './device/device-music.service';
 import { mediaUrl, setProxyBase } from './device/http';
@@ -343,8 +344,10 @@ export class YtMusicApi {
       res = await fetch(`${API}/${path.replace(/^\//, '')}`, init);
     } catch (error) {
       if (error.name === 'AbortError') throw error;
+      netStatus.fail(); // core/network.service.ts: everything recovers when the server answers again
       throw new ApiError('OFFLINE', "Marrow's server isn't reachable (locally: cd backend && venv/bin/python manage.py runserver)");
     }
+    netStatus.ok();
     if (res.status === 204) return null as T;
     const data = await res.json().catch(() => null);
     if (!res.ok) {

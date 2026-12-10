@@ -19,10 +19,29 @@ const retryUrl = (src: string): string => {
   return '';
 };
 
-const fallback = (img: HTMLImageElement) => {
+const ORIGINAL = 'coverOriginal';
+
+const fallback = (img: HTMLImageElement, original = '') => {
   img.classList.add('is-cover-fallback');
+  if (original) img.dataset[ORIGINAL] = original; // tried again when the network is back (retryFallenCovers)
   img.src = FALLBACK_COVER;
 };
+
+/** The network is back (2026-12-10): covers that fell back to the skeleton (most of them because the phone was
+ *  offline) load their real picture again, each with its own retry + fallback. */
+export function retryFallenCovers(doc: Document = document): number {
+  let n = 0;
+  doc.querySelectorAll<HTMLImageElement>('img.is-cover-fallback').forEach((img) => {
+    const original = img.dataset[ORIGINAL];
+    if (!original || n >= 300) return;
+    n++;
+    delete img.dataset[ORIGINAL];
+    delete img.dataset[RETRIED];
+    img.classList.remove('is-cover-fallback');
+    img.src = original;
+  });
+  return n;
+}
 
 export function installImageFallback(doc: Document = document): void {
   doc.addEventListener(
@@ -43,7 +62,7 @@ export function installImageFallback(doc: Document = document): void {
         img.src = retry;
         return;
       }
-      fallback(img);
+      fallback(img, src); // (after a retry, src is the retry URL: the same picture at another size)
     },
     true, // 'error' doesn't bubble: listen in the capture phase
   );
@@ -55,6 +74,7 @@ export function installImageFallback(doc: Document = document): void {
       if (img instanceof HTMLImageElement && img.classList.contains('is-cover-fallback') && !img.src.endsWith(FALLBACK_COVER)) {
         img.classList.remove('is-cover-fallback');
         delete img.dataset[RETRIED];
+        delete img.dataset[ORIGINAL];
       }
     },
     true,

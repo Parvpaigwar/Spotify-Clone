@@ -43,8 +43,18 @@ export class SearchHistoryService {
   /** Whose lists are shown: a user id, or null = this browser (logged out / guest). */
   private owner: number | null | undefined = undefined;
   private loadSeq = 0;
+  /** The last server load failed (offline). */
+  private failed = false;
 
   constructor() {
+    // back online: lists that couldn't load offline load now
+    let seenReconnects = this.account.reconnects();
+    effect(() => {
+      const n = this.account.reconnects();
+      if (n === seenReconnects) return;
+      seenReconnects = n;
+      untracked(() => this.failed && this.refresh());
+    });
     effect(() => {
       const uid = this.account.user()?.id ?? null;
       const waiting = !uid && this.account.hasSession(); // a saved login still loading: don't flash local lists
@@ -68,6 +78,7 @@ export class SearchHistoryService {
     }
     this.queries.set([]);
     this.items.set([]);
+    this.failed = false;
     this.api
       .searchHistory()
       .then((r) => {
@@ -75,7 +86,10 @@ export class SearchHistoryService {
         this.queries.set((r?.history || []).slice(0, MAX_QUERIES));
         this.items.set((r?.items || []).slice(0, MAX_ITEMS));
       })
-      .catch((e) => console.warn('[search] history did not load:', e?.message || e));
+      .catch((e) => {
+        if (seq === this.loadSeq) this.failed = true;
+        console.warn('[search] history did not load:', e?.message || e);
+      });
   }
 
   /** Reload (the page opens: another device may have searched meanwhile). */

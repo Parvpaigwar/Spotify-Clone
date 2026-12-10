@@ -39,6 +39,7 @@ export class BlendService {
     effect(() => {
       this.account.changes();
       this.account.user();
+      this.account.reconnects(); // back online
       untracked(() => this.refresh());
     });
   }

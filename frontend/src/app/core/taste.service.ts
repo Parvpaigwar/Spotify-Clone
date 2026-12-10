@@ -119,6 +119,17 @@ export class TasteService {
         // a session whose user is still loading: keep the scope we started with
       });
     });
+    // The server is reachable again: send the deltas that waited offline, then take the account's copy + seeds
+    let seenReconnects = this.account.reconnects();
+    effect(() => {
+      const n = this.account.reconnects();
+      if (n === seenReconnects) return;
+      seenReconnects = n;
+      untracked(() => {
+        const scope = this.scope();
+        if (scope?.startsWith('u')) this.loading = this.refresh(scope);
+      });
+    });
     // A saved login whose user never answers (offline at the first start after the update): taste as a guest
     if (!this.scope()) setTimeout(() => !this.scope() && this.switchTo('guest'), 4000);
     const away = () => this.send(true);
