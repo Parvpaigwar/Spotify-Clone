@@ -1429,3 +1429,17 @@ speaker connect (and another for the phone speaker; best effort: `devicechange` 
   ring, 403 re-resolve, page + sizes, CDP offline playback from blob:, offline autoplay, remove, reload + queue
   resume, Download all, no audio request to Django, Web-mode sheet without requests; screenshots
   `test/out/downloads/`), `node test/downloads-native.mjs` (12, mocked CapacitorHttp).
+
+## Pause when headphones / Bluetooth go away (2026-12-10, user report on v1.1.1)
+Like every music app: unplugging wired headphones or a Bluetooth audio device disconnecting PAUSES (it used to keep
+playing on the phone speaker). Native (needs a new APK): `media/NowPlaying.java` registers a receiver for
+`AudioManager.ACTION_AUDIO_BECOMING_NOISY` while the player is shown (playing or paused; `ContextCompat.registerReceiver`
+with RECEIVER_EXPORTED: protected system broadcast, NOT_EXPORTED would add a permission the system sender lacks on
+Android < 13), unregistered on `clear()`. `MarrowMediaPlugin` sends JS the event `becomingNoisy` (or, if the web app
+has no such listener, a plain `pause` action). JS (`playback/media-session.service.ts becomingNoisy`): only if playing
+or loading → the player bar's Play button (`NavigationService.pauseButton`: pauses / cancels a loading song; bar, lock
+screen and resume stay right); the same unplug from two sources counts once (3 s). OTA fallback (`watchOutputs`):
+`devicechange` + `enumerateDevices` real `audiooutput` count dropping. It never fires without a media permission (ids
+empty) and the Android WebView lists no audio outputs, so on the phone with APK 1.1.1 there is NO reliable JS signal:
+only the new APK fixes it. Dev hook `window.__marrowBecomingNoisy()`. Test: `test/noisy.mjs` (desktop 10/10,
+`MOBILE=1` 10/10). Untested on a phone (Java compiled only by CI).

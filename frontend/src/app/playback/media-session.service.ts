@@ -19,6 +19,7 @@ interface MarrowMediaPlugin {
   setPlaybackState(options: { state: 'playing' | 'paused' | 'none'; position?: number; duration?: number }): Promise<void>;
   setPositionState(options: { position: number; duration: number; playbackRate?: number }): Promise<void>;
   addListener(event: 'action', cb: (e: { action: NativeAction; seekTime?: number }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'becomingNoisy', cb: () => void): Promise<PluginListenerHandle>;
 }
 interface MediaActions {
   next: () => void;
@@ -31,6 +32,7 @@ const MarrowMedia = registerPlugin<MarrowMediaPlugin>('MarrowMedia');
 const LOGO_PATH = '/icons/marrow-artwork-512.png';
 const PAUSED_KEEP_MS = 10 * 60_000; // paused this long → the notification / lock-screen player goes away
 const POSITION_EVERY_MS = 5_000; // the system moves the progress bar by itself in between
+const NOISY_DEDUPE_MS = 3_000; // the native event and a device change for the same unplug count once
 
 /** The biggest version of a cover the image servers offer (they're scaled down to ~384 px on the phone). */
 export const largestCover = (src: string): string =>
@@ -48,6 +50,7 @@ export class MediaSessionService {
   private readonly LOGO = { src: new URL(LOGO_PATH, location.href).href, sizes: '512x512', type: 'image/png' };
   private playing = false;
   private loading = false; // a song is being found / buffered (the player bar's ring spins)
+  private lastNoisy = 0;
 
   // Native only
   private reportState: (isPlaying: boolean) => void = () => {};
@@ -94,8 +97,11 @@ export class MediaSessionService {
     // Dev builds: the same handler the Android plugin's "action" event calls (test/media-resume.mjs)
     if (MODE_SWITCH) {
       (window as any).__marrowMediaAction = (action: NativeAction, seekTime?: number) => this.handleNativeAction(action, seekTime, actions);
+      // ...and the one its "becomingNoisy" event calls (test/noisy.mjs)
+      (window as any).__marrowBecomingNoisy = () => this.becomingNoisy('native', actions);
       if (!this.native) this.player.onPlayStateChange((isPlaying) => (this.playing = isPlaying));
     }
+    this.watchOutputs(actions);
     if (!this.supported) return;
     if (this.native) return this.setupNative(actions);
     const { onPlayStateChange, onTimeUpdate, seek, toggle } = this.player;
@@ -170,10 +176,45 @@ export class MediaSessionService {
     }
   }
 
+  // ---- headphones / Bluetooth going away: pause, like every music app ----
+
+  /** The sound is about to move to the phone / computer speaker: pause through the player bar's Play button (so the
+   *  bar, lock screen and resume point stay right). A song still loading is cancelled (it would start on the speaker).
+   *  Nothing playing → nothing happens; the native event and a device change for the same unplug count once. */
+  private becomingNoisy(source: 'native' | 'devices', a: MediaActions) {
+    const now = Date.now();
+    const playing = this.player.getPlaybackTime().playing || this.loading;
+    console.info(`[media] audio output went away (${source}; playing ${playing})`);
+    if (!playing || now - this.lastNoisy < NOISY_DEDUPE_MS) return;
+    this.lastNoisy = now;
+    a.playPause();
+  }
+
+  /** JS fallback that works without a new APK where the browser tells: the number of real audio outputs dropped
+   *  (devicechange + enumerateDevices). Browsers list real outputs only after a media permission (empty ids before),
+   *  so without one this never fires: it can't pause wrongly, it only helps where devices are visible. The Android
+   *  WebView doesn't list audio outputs at all, so on the phone the native event above is what works. */
+  private watchOutputs(a: MediaActions) {
+    const md = navigator.mediaDevices;
+    if (!md?.enumerateDevices || !md.addEventListener) return;
+    const count = async () =>
+      (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications').length;
+    let outputs = -1;
+    count().then((n) => (outputs = n), () => {});
+    md.addEventListener('devicechange', async () => {
+      const n = await count().catch(() => -1);
+      const before = outputs;
+      outputs = n;
+      if (n >= 0 && before > 0 && n < before) this.becomingNoisy('devices', a);
+    });
+  }
+
   private setupNative(a: MediaActions) {
     const { onPlayStateChange, onTimeUpdate } = this.player;
     let last = { current: 0, duration: 0 };
 
+    // Headphones unplugged / Bluetooth audio gone (Android's ACTION_AUDIO_BECOMING_NOISY; APKs after 1.1.1)
+    void MarrowMedia.addListener('becomingNoisy', () => this.becomingNoisy('native', a)).catch(() => {});
     void MarrowMedia.addListener('action', ({ action, seekTime }) => this.handleNativeAction(action, seekTime, a)).catch((e) =>
       console.warn('[media] could not listen to the system controls:', e),
     );
