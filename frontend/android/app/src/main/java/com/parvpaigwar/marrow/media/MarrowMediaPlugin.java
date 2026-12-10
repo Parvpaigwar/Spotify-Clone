@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   setPlaybackState({state: playing|paused|none, position?, duration?})   seconds; none = hide everything
  *   setPositionState({position, duration, playbackRate?})
  *   event "action" {action: play|pause|stop|nexttrack|previoustrack|seekto, seekTime?}
+ *   event "becomingNoisy" {}   headphones unplugged / Bluetooth audio disconnected (ACTION_AUDIO_BECOMING_NOISY)
  */
 @CapacitorPlugin(name = "MarrowMedia")
 public class MarrowMediaPlugin extends Plugin {
@@ -52,6 +53,15 @@ public class MarrowMediaPlugin extends Plugin {
     public void load() {
         main.post(() -> {
             NowPlaying.get(getContext()).setListener((action, seekTime) -> {
+                if (NowPlaying.ACTION_BECOMING_NOISY.equals(action)) {
+                    // Headphones / Bluetooth gone: the web app pauses (event "becomingNoisy"); a web app without that
+                    // listener gets a plain pause, which only pauses while something plays.
+                    if (hasListeners("becomingNoisy")) {
+                        notifyListeners("becomingNoisy", new JSObject());
+                        return;
+                    }
+                    action = "pause";
+                }
                 JSObject data = new JSObject();
                 data.put("action", action);
                 if (!Double.isNaN(seekTime)) data.put("seekTime", seekTime);

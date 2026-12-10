@@ -3,15 +3,19 @@ package com.parvpaigwar.marrow.media;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.SystemClock;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import com.parvpaigwar.marrow.MarrowActivity;
 import com.parvpaigwar.marrow.R;
 
@@ -28,8 +32,11 @@ final class NowPlaying {
     static final int NOTIFICATION_ID = 4710;
     static final String CHANNEL_ID = "marrow_playback";
 
+    /** Sent to the listener (not a media-session action) when headphones / a Bluetooth speaker go away. */
+    static final String ACTION_BECOMING_NOISY = "becomingnoisy";
+
     interface Listener {
-        /** action = play | pause | stop | nexttrack | previoustrack | seekto; seekTime in seconds (seekto only). */
+        /** action = play | pause | stop | nexttrack | previoustrack | seekto | becomingnoisy; seekTime in seconds (seekto only). */
         void onAction(String action, double seekTime);
     }
 
@@ -67,6 +74,19 @@ final class NowPlaying {
     private long durationMs = 0;
     private float speed = 1f;
     private long positionAt = SystemClock.elapsedRealtime();
+
+    // Headphones unplugged / Bluetooth audio disconnected (AudioManager.ACTION_AUDIO_BECOMING_NOISY): Android is about
+    // to move the sound to the phone speaker, so the web app pauses (like every music app). Registered only while the
+    // player is shown (playing or paused: a song may be loading between two songs); the web app decides what to do.
+    private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || !AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) return;
+            android.util.Log.i("MarrowMedia", "audio becoming noisy (state " + state + ")");
+            if (listener != null) listener.onAction(ACTION_BECOMING_NOISY, Double.NaN);
+        }
+    };
+    private boolean noisyRegistered;
 
     private NowPlaying(Context app) {
         this.app = app;
@@ -204,7 +224,31 @@ final class NowPlaying {
         return durationChanged;
     }
 
+    private void updateNoisyReceiver() {
+        boolean want = state != PlaybackStateCompat.STATE_NONE;
+        if (want == noisyRegistered) return;
+        try {
+            if (want) {
+                // A protected system broadcast (no other app can send it), so exporting is safe; NOT_EXPORTED would make
+                // ContextCompat add a permission on Android < 13 that the system sender doesn't hold.
+                ContextCompat.registerReceiver(
+                    app,
+                    noisyReceiver,
+                    new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    ContextCompat.RECEIVER_EXPORTED
+                );
+            } else {
+                app.unregisterReceiver(noisyReceiver);
+            }
+            noisyRegistered = want;
+        } catch (RuntimeException e) {
+            android.util.Log.w("MarrowMedia", "noisy receiver " + (want ? "register" : "unregister") + " failed", e);
+            if (!want) noisyRegistered = false;
+        }
+    }
+
     private void applyState() {
+        updateNoisyReceiver();
         session.setPlaybackState(
             new PlaybackStateCompat.Builder()
                 .setActions(ACTIONS)
