@@ -1429,3 +1429,29 @@ speaker connect (and another for the phone speaker; best effort: `devicechange` 
   ring, 403 re-resolve, page + sizes, CDP offline playback from blob:, offline autoplay, remove, reload + queue
   resume, Download all, no audio request to Django, Web-mode sheet without requests; screenshots
   `test/out/downloads/`), `node test/downloads-native.mjs` (12, mocked CapacitorHttp).
+
+## Offline never logs out; everything recovers when the network is back (2026-12-10)
+User report (Android): offline → Profile "Not logged in", plain initial avatar, skeleton covers; still logged out
+after the network came back until the app was restarted. Cause: at startup `auth/me` failed offline, so
+`AccountService.user` stayed null (the token was kept, but nothing showed who it was) and nothing ever asked again.
+- **Cached user per token**: localStorage `marrowUserLS` = {k: FNV hash of the token, user} (written by an effect on
+  every user change, used only while it matches `marrowTokenLS`). Shown at once at startup, also offline.
+  `AccountService.validate()` = auth/me: ONLY a 401 (INVALID_TOKEN / revoked) logs out (`forget()`: token + cache
+  gone, Log in screen); no network, timeouts, 5xx never do (`isNetworkError`).
+- **Reachability** `core/network.service.ts`: `netStatus` (plain module) is told by `YtMusicApi.request()` (fetch threw
+  = down, any HTTP answer = up) and by the window 'offline' event. `NetworkService` probes `GET config` while down
+  (backoff 3 s → 60 s) and at once on 'online', app resume (`@capacitor/app`) and when the page becomes visible.
+  First answer after being down → `back` → AccountService re-checks the login → **`AccountService.reconnects`**
+  (bumped; not a login change) → preferences load + send waiting keys, taste deltas + seeds (`TasteService.refresh`),
+  library playlists / saved items, blends, search history (only if its load failed), What's new (if empty), home
+  rows (`OnlineRowsService.recover()`: rebuilt only when some row failed; podcast rows too), skeleton covers
+  (`image-fallback.ts retryFallenCovers`: a fallback keeps the URL in `data-cover-original`).
+- **Likes outbox** (`LibraryActionsService.sendLike/flushLikes`): localStorage `marrowLikeOutboxLS` {scope u<id> |
+  guest: {songKey: {like, track}}}, latest change per song wins, sent at startup / login and on every reconnect;
+  dropped only when the server answered (or refused for a non-network reason).
+- The existing "You're offline · Downloads" banner on Home (downloads feature) is the only offline indicator.
+  No new packages (`@capacitor/network` isn't installed; the window events work in the Android WebView). All OTA.
+- Test: `frontend/test/offline-auth.mjs` (Django with `ALLOW_GUEST=false` on a DB copy, `SQLITE_PATH` + `PY` for the
+  verify step; desktop 28/28, `MOBILE=1` 28/28): offline reload keeps name / picture / profile / no Log in screen,
+  like + preference made offline reach the server after reconnect without a reload, home rows + covers come back,
+  server down without an 'offline' event recovers via the probe, a token revoked on the server logs out.

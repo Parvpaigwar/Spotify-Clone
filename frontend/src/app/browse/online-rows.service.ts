@@ -3,6 +3,7 @@ import { SongData } from '../core/models';
 import { OnlineSongsService } from '../core/online-songs.service';
 import { StorageService } from '../core/storage.service';
 import { TasteService } from '../core/taste.service';
+import { AccountService } from '../core/account.service';
 import { YtCollection, YtMusicApi, YtTrack, trackToSong } from '../core/ytmusic';
 import { isWeb } from '../core/mode';
 import { searchAlbums, searchPodcastEpisodes } from '../core/itunes';
@@ -102,6 +103,7 @@ export class OnlineRowsService {
   private readonly storage = inject(StorageService);
   private readonly taste = inject(TasteService);
   private readonly api = inject(YtMusicApi);
+  private readonly account = inject(AccountService);
 
   /** Sections inside #tasteRow (the personal rows) and #onlineRows, in page order. A removed section leaves the list. */
   readonly tasteRows = signal<OnlineRow[]>([]);
@@ -114,6 +116,10 @@ export class OnlineRowsService {
   private generation = 0;
   /** Whose home is on the page (TasteService.scope when it was built). */
   private builtFor: string | null | undefined = undefined;
+  /** Rows of the current build / of the podcast rows whose source failed (offline): rebuilt when the server is
+   *  reachable again (AccountService.reconnects), without an app restart. */
+  private failed = 0;
+  private podcastsFailed = 0;
 
   constructor() {
     // Another listener (log in / out / switch account): their own home, at once
@@ -123,6 +129,24 @@ export class OnlineRowsService {
         if (this.base && scope && this.builtFor !== undefined && scope !== this.builtFor) this.build();
       });
     });
+    // Back online: the rows that failed come back (the whole home is rebuilt only when some failed)
+    let seen = this.account.reconnects();
+    effect(() => {
+      const n = this.account.reconnects();
+      if (n === seen) return;
+      seen = n;
+      untracked(() => this.recover());
+    });
+  }
+
+  /** Rebuild what failed to load (offline). Public for tests / pull to refresh. */
+  recover(): void {
+    if (this.base && this.failed > 0) this.build();
+    if (this.podcastsLoaded && this.podcastsFailed > 0) {
+      this.podcastsLoaded = false;
+      this.podcastRows.set([]);
+      this.loadPodcasts();
+    }
   }
 
   private createSection(title: string, note: string): OnlineRow {
@@ -139,7 +163,7 @@ export class OnlineRowsService {
   }
 
   // Add one row: { title, note, load, mood?, skull? }. Shown when its songs arrive, removed if none.
-  private addRow(list: WritableSignal<OnlineRow[]>, { title, note, load, mood, genre, skull, grave }: RowSource, seenIds: Set<string>, gen: number | null = null) {
+  private addRow(list: WritableSignal<OnlineRow[]>, { title, note, load, mood, genre, skull, grave }: RowSource, seenIds: Set<string>, gen: number | null = null, onFail = () => void this.failed++) {
     const section = this.createSection(title, note);
     if (skull) section.skull = `/theme/pins/${skull}.webp`;
     if (grave) section.grave = true;
@@ -169,6 +193,7 @@ export class OnlineRowsService {
       })
       .catch((error) => {
         if (gen !== null && gen !== this.generation) return;
+        onFail();
         console.warn(`Couldn't load "${title}":`, error.message);
         this.arrive(remove);
       });
@@ -208,6 +233,7 @@ export class OnlineRowsService {
 
   private async build(): Promise<void> {
     const gen = ++this.generation;
+    this.failed = 0;
     this.tasteRows.set([]);
     this.rows.set([]);
     this.skullIndex = 0;
@@ -342,6 +368,7 @@ export class OnlineRowsService {
   loadPodcasts(): void {
     if (this.podcastsLoaded) return;
     this.podcastsLoaded = true;
+    this.podcastsFailed = 0;
     const seen = new Set<string>();
     for (const row of this.PODCASTS) {
       // same rows in both modes; the website has no show pages, so its "shows" rows hold episodes
@@ -354,7 +381,7 @@ export class OnlineRowsService {
         const { tracks } = await this.api.search(row.query, 'episodes');
         return { songs: tracks.filter((t) => !t.isLive).map(episodeSong), collections: [], podcast: true };
       };
-      this.addRow(this.podcastRows, { title: row.title, note: '', load, skull: 'headphones-rock' }, seen);
+      this.addRow(this.podcastRows, { title: row.title, note: '', load, skull: 'headphones-rock' }, seen, null, () => void this.podcastsFailed++);
     }
   }
 }
