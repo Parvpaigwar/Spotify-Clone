@@ -361,3 +361,35 @@
   .sp-big { margin: 6px -16px 18px; padding: 0 10px; scroll-padding: 0 10px; gap: 4px; }
   .sp-big > .App__section-grid-item { flex: 0 0 160px; padding: 6px; }
 }
+
+/* ---------- song rows: "Save to playlist" (+) and ⋮ at the row's end (2026-12-10, replaced the Download button;
+   Download now lives in the ⋮ menu / long-press, a downloaded song keeps its badge on the cover) ---------- */
+.sp-songs > .App__section-grid-item:has(.cardAdd) { grid-template-columns: 52px minmax(0, 1fr) 40px 32px; column-gap: 0; }
+.sp-songs > .App__section-grid-item:has(.cardAdd) h3,
+.sp-songs > .App__section-grid-item:has(.cardAdd) .songSinger { margin-left: 12px; margin-right: 4px; }
+.sp-songs .cardAdd,
+.sp-songs .cardMore {
+  grid-row: 1 / 3;
+  align-self: center;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--text-sub);
+  font-size: 20px;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s, background-color 0.15s, transform 0.15s;
+}
+.sp-songs .cardAdd { grid-column: 3; }
+.sp-songs .cardMore { grid-column: 4; width: 32px; font-size: 17px; }
+.sp-songs .cardAdd:hover,
+.sp-songs .cardMore:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.sp-songs .cardAdd:active { transform: scale(0.9); }
+.sp-songs .cardAdd:focus-visible,
+.sp-songs .cardMore:focus-visible { outline: 2px solid var(--mood-accent, var(--ytm-accent, #b07cff)); outline-offset: -2px; }
+@media (max-width: 768px) {
+  .sp-songs .cardAdd { width: 44px; height: 44px; font-size: 22px; }
+  .sp-songs > .App__section-grid-item:has(.cardAdd) { grid-template-columns: 52px minmax(0, 1fr) 44px 32px; }
+}

@@ -54,7 +54,7 @@ await waitFor(`!!${DL} && ${DL}.ready() && document.querySelector('#searchInput'
 check("downloads service ready in App mode", await p.evaluate(`${DL}.available === true && ${DL}.count() === 0`));
 check("sidebar / drawer has the pinned Downloads item", await p.evaluate(`!!document.querySelector('[data-lib-key="downloads:all"]')`));
 
-// ---------- search → Download buttons on the result rows ----------
+// ---------- search → Download from the result rows' ⋮ menu (the row's own button is "Save to playlist" since 2026-12-10) ----------
 const INPUT = MOBILE ? "#searchPageInput" : "#searchInput";
 await js(`const i = document.querySelector('#searchInput'); i.focus(); i.click();`);
 await sleep(500);
@@ -62,8 +62,8 @@ await js(`const i = document.querySelector('${INPUT}'); i.focus(); i.select();`)
 await p.send("Input.insertText", { text: "arijit singh" });
 await sleep(300);
 await js(`document.querySelector('${INPUT}').closest('form').requestSubmit();`);
-const rows = await waitFor(`document.querySelectorAll('#searchResults .sp-songs .cardDl').length >= 4 && document.querySelectorAll('#searchResults .sp-songs .cardDl').length`, 40000);
-check("search result rows have Download buttons", rows >= 4, `${rows}`);
+const rows = await waitFor(`document.querySelectorAll('#searchResults .sp-songs .cardMore').length >= 4 && document.querySelectorAll('#searchResults .sp-songs .cardMore').length`, 40000);
+check("search result rows have a ⋮ menu (Download inside)", rows >= 4, `${rows}`);
 
 // a refused link on the first range request of the FIRST download: must be resolved again (next client) and finish
 await p.send("Fetch.enable", { patterns: [{ urlPattern: "*__yt/gv/*", requestStage: "Request" }] });
@@ -77,10 +77,15 @@ p.on(async (m) => {
   } else await p.send("Fetch.continueRequest", { requestId }).catch(() => {});
 });
 
-const ids = await p.evaluate(`[...document.querySelectorAll('#searchResults .sp-songs [data-song-id^="yt:"]')].filter((c) => c.querySelector('.cardDl')).slice(0, 3).map((c) => c.dataset.songId)`);
-for (const id of ids) await js(`document.querySelector('#searchResults .sp-songs [data-song-id="${id}"] .cardDl').click()`);
-const ringSeen = await waitFor(`document.querySelector('#searchResults .cardDl[data-dl="downloading"] .dl-ring-fill') && [...document.querySelectorAll('#searchResults .cardDl')].map((b) => b.dataset.dl).join(',')`, 20000);
-check("progress ring while downloading (2 at a time, 3rd queued)", !!ringSeen && /downloading/.test(ringSeen), ringSeen || "");
+const ids = await p.evaluate(`[...document.querySelectorAll('#searchResults .sp-songs [data-song-id^="yt:"]')].filter((c) => c.querySelector('.cardMore')).slice(0, 3).map((c) => c.dataset.songId)`);
+for (const id of ids) {
+  await js(`document.querySelector('#searchResults .sp-songs [data-song-id="${id}"] .cardMore').click()`);
+  await sleep(250);
+  await js(`document.querySelector('.pl-menu.m-menu .dl-menuitem').click()`);
+  await sleep(150);
+}
+const ringSeen = await waitFor(`(() => { const st = ${JSON.stringify(ids)}.map((id) => ${DL}.state(id)?.status || 'none').join(','); return /downloading/.test(st) && st; })()`, 20000);
+check("downloading from the ⋮ menu (2 at a time, 3rd queued)", !!ringSeen, ringSeen || "");
 const activeNow = await p.evaluate(`${DL}.queue().filter((s) => ${DL}.state(s.id)?.status === 'downloading').length`);
 check("at most 2 downloads at a time", activeNow <= 2, `${activeNow}`);
 check("queue is persisted (marrowDlQueueLS)", await p.evaluate(`(JSON.parse(localStorage.getItem('marrowDlQueueLS') || '[]')).length >= 1`));
@@ -89,7 +94,7 @@ const all3 = await waitFor(`${DL}.count() >= 3`, 120000);
 check("3 songs downloaded", !!all3, `count=${await p.evaluate(`${DL}.count()`)} failed=${await p.evaluate(`JSON.stringify(${DL}.failedSongs())`)}`);
 check("a refused link (403) was resolved again and the download finished", refused === 1 && !!all3, `refused=${refused}`);
 await p.send("Fetch.disable");
-check("downloaded rows show the check", await p.evaluate(`[...document.querySelectorAll('#searchResults .cardDl')].filter((b) => b.dataset.dl === 'done').length >= 3`));
+check("downloaded rows show the badge on the cover", await p.evaluate(`document.querySelectorAll('#searchResults .sp-songs .cardDlBadge').length >= 3`));
 const metas = await p.evaluate(`${DL}.items().map((m) => ({ id: m.id, size: m.size, mime: m.mime, itag: m.itag, cover: m.coverSize }))`);
 check("stored as audio files of real size (AAC/m4a first)", metas.every((m) => m.size > 500000 && /^audio\//.test(m.mime)), JSON.stringify(metas));
 const refused429 = p.logs.some((l) => l.includes("cover not stored: cover 429"));

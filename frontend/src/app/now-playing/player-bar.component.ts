@@ -12,6 +12,7 @@ import { PlaybackModeService } from '../playback/playback-mode.service';
 import { PlayQueueService } from '../core/play-queue.service';
 import { NavStackService } from '../core/nav-stack.service';
 import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
+import { LibraryActionsService } from '../browse/library-actions.service';
 
 // ===== Bottom: player bar ===== (old index.html player bar + progressBar.js + volume.js + its main.js wiring)
 @Component({
@@ -34,6 +35,8 @@ import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
     <button type="button" class="boneBars App__now-menu-toggle" [class.is-open]="menuOpen()" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
       aria-label="Now Playing: lyrics, song, queue, visualizer" title="Lyrics · Song · Queue · Visualizer · Sleep timer" (click)="toggleMenu($event)"><i></i><i></i><i></i><i></i></button>
     <div class="love">
+      <!-- "Save to playlist" for the playing song: the same picker as the song page's + (pop-over / phone sheet) -->
+      <button type="button" class="App__bar-add" aria-label="Save to a playlist" title="Save to a playlist" (click)="actions.addCurrentToPlaylist($event)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
       <!-- A toggle: filled = in Liked Songs (same state as the song page's heart and the Liked Songs list) -->
       <button class="likeButton" [class.is-liked]="like.liked()" [attr.aria-pressed]="like.liked()" [attr.aria-label]="like.liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" [title]="like.liked() ? 'Remove from Liked Songs' : 'Add to Liked Songs'" (click)="like.likeButton()">
         <i id="likeButton" [attr.class]="like.liked() ? 'fa-solid fa-heart' : 'fa-regular fa-heart'"></i>
@@ -101,6 +104,7 @@ export class PlayerBarComponent implements AfterViewInit, OnDestroy {
   protected readonly modes = inject(PlaybackModeService);
   protected readonly view = inject(NowViewService);
   protected readonly sleep = inject(SleepTimerService);
+  protected readonly actions = inject(LibraryActionsService);
   /** "Connect to a device" pop-over */
   protected readonly devicesOpen = signal(false);
   private readonly navDevices = inject(NavStackService).overlay('menu', () => this.devicesOpen(), () => this.devicesOpen.set(false)); // Back closes it

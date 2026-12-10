@@ -5,6 +5,7 @@ import { isWeb } from '../core/mode';
 import { RecentItem, SearchHistoryService } from './search-history.service';
 import { SongCardComponent } from './song-card.component';
 import { CollectionCardComponent } from './collection-card.component';
+import { SongMenuComponent } from './home-viz/song-menu.component';
 import { ViewService } from './view.service';
 import { SongData } from '../core/models';
 import { FALLBACK_IMAGE } from '../core/media';
@@ -30,7 +31,7 @@ const BIG = 6;
 
 @Component({
   selector: 'section[app-search-page]',
-  imports: [SongCardComponent, CollectionCardComponent],
+  imports: [SongCardComponent, CollectionCardComponent, SongMenuComponent],
   host: {
     class: 'sp-page',
     role: 'dialog',
@@ -114,7 +115,7 @@ const BIG = 6;
             <div class="sp-section-head sp-top-head"><h2>Top results</h2></div>
             <div class="sp-top sp-songs">
               @for (item of top().collections; track item.browseId) {<div app-collection-card [item]="item" (click)="history.addCollection(item)" (keydown.enter)="history.addCollection(item)"></div>}
-              @for (song of top().songs; track song.id) {<div app-song-card [song]="song" [download]="true" (click)="history.addSong(song)"></div>}
+              @for (song of top().songs; track song.id) {<div app-song-card [song]="song" [actionsRow]="true" (menu)="songMenu.open($event)" (click)="history.addSong(song)"></div>}
             </div>
           }
         }
@@ -133,7 +134,7 @@ const BIG = 6;
           <div class="App__search-group sp-group" [attr.data-group]="group.title">
             <div class="App__section-header"><h3>{{ group.title }}</h3><span class="App__search-note">{{ group.note }}</span></div>
             @if (group.songs().length) {
-              <div class="sp-songs">@for (song of listSongs(group); track $index) {<div app-song-card [song]="song" [download]="true" (click)="history.addSong(song)"></div>}</div>
+              <div class="sp-songs">@for (song of listSongs(group); track $index) {<div app-song-card [song]="song" [actionsRow]="true" (menu)="songMenu.open($event)" (click)="history.addSong(song)"></div>}</div>
             }
             @if (group.collections().length) {
               <div class="App__section-grid-container songRow sp-cards">@for (item of group.collections(); track item.browseId) {<div app-collection-card [item]="item" (click)="history.addCollection(item)" (keydown.enter)="history.addCollection(item)"></div>}</div>
@@ -144,6 +145,8 @@ const BIG = 6;
         }
       </div>
     </div>
+    <!-- ⋮ / long-press on a song row: Play next, Save to playlist, Like, Download, Go to artist -->
+    <div app-song-menu #songMenu></div>
   `,
 })
 export class SearchPageComponent {
