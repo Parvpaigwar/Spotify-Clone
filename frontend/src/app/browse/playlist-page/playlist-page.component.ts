@@ -78,7 +78,7 @@ export class PlaylistPageComponent {
   protected readonly pickingCover = signal(false);
   protected readonly owner = computed(() => (this.mix() ? 'Marrow' : this.shared()?.owner.displayName || this.account.user()?.username || 'You'));
   protected readonly ownerPic = computed(() => this.shared()?.owner.avatar || '/icons/nocturne-32.png');
-  /** "Share · copy link": own playlists, the shared one, and every mix that is a list of songs (not Your Episodes). */
+  /** "Share": own playlists, the shared one, and every mix that is a list of songs (not Your Episodes). */
   protected readonly shareable = computed(() => !!this.local() || !!this.shared() || (!!this.mix() && this.mix()!.id !== 'episodes' && this.songs().length > 0));
   protected readonly saving = signal(false);
   protected readonly total = computed(() => {
@@ -303,7 +303,7 @@ export class PlaylistPageComponent {
     if (this.songs().length) this.actions.openPicker(event, this.songs());
   }
 
-  /** "Share · copy link": own playlist → its stable token; a mix → a snapshot of the songs on screen. */
+  /** "Share" (the share sheet): own playlist → its stable token; a mix → a snapshot of the songs on screen. */
   protected async shareLink(): Promise<void> {
     this.menuOpen.set(false);
     const title = this.title();
@@ -316,7 +316,8 @@ export class PlaylistPageComponent {
       else if (sh) path = `/p/${sh.token}`;
       else if (mix) path = (await this.share.snapshotLink({ source: `mix:${mix.id}`, title, image: mix.image, tracks: this.share.toTracks(this.songs()) })).path;
       else return;
-      await this.share.copy(this.share.url(path), title);
+      const cover = this.cover();
+      await this.share.copy(this.share.url(path), title, { heading: 'Share playlist', subtitle: `${this.songs().length} songs`, image: typeof cover === 'string' && cover ? cover : undefined });
     } catch {
       this.toast.showToast('serverDown');
     }

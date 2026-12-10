@@ -7,6 +7,7 @@ import { LibraryActionsService } from '../library-actions.service';
 import { ViewService } from '../view.service';
 import type { SongMenuRequest } from './viz-base';
 import { NavStackService } from '../../core/nav-stack.service';
+import { ShareService } from '../share/share.service';
 import { DownloadsService, dlMenuIcon, dlMenuLabel } from '../../playback/downloads/downloads.service';
 
 // The ⋮ menu of a home song (phone list rows and every home visual, phone and desktop): Play next, Save to
@@ -28,6 +29,9 @@ import { DownloadsService, dlMenuIcon, dlMenuLabel } from '../../playback/downlo
         @if (dl.canDownload(m.song)) {
           <button role="menuitem" class="dl-menuitem" [attr.data-dl]="dl.state(m.song)?.status || 'none'" (click)="download(m.song)"><i [class]="dlIcon(m.song)" aria-hidden="true"></i> {{ dlLabel(m.song) }}</button>
         }
+        @if (!isEpisode(m.song)) {
+          <button role="menuitem" class="m-menu-share" (click)="shareSong(m.song)"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Share</button>
+        }
         @if (artistOf(m.song); as a) {
           <button role="menuitem" (click)="artist(m.song)"><i class="fa-solid fa-user" aria-hidden="true"></i> Go to {{ a.name }}</button>
         }
@@ -43,6 +47,7 @@ export class SongMenuComponent {
   private readonly views = inject(ViewService);
   private readonly queue = inject(PlayQueueService);
   private readonly toast = inject(ToastService);
+  private readonly share = inject(ShareService);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly at = signal<{ song: SongData; x: number; y: number; up: boolean } | null>(null);
@@ -63,13 +68,18 @@ export class SongMenuComponent {
   open({ song, anchor }: SongMenuRequest): void {
     if (this.at()?.song === song) return this.close();
     const r = anchor.getBoundingClientRect();
-    const height = 5 * 44 + 72; // 5 items + the song header
+    const height = 6 * 44 + 72; // 6 items (with Share) + the song header
     const bar = document.getElementById('playingBar')?.getBoundingClientRect().height || 150;
     const up = r.bottom + 4 + height > window.innerHeight - bar - 8; // keep it above the player bar
     this.at.set({ song, x: Math.max(8, Math.min(r.right - 232, window.innerWidth - 240)), y: up ? Math.max(8, r.top - 4 - height) : r.bottom + 4, up });
   }
   close(): void {
     if (this.at()) this.at.set(null);
+  }
+  protected isEpisode = (song: SongData) => String(song.id).startsWith('pod:') || !!song['episode'];
+  protected shareSong(song: SongData): void {
+    this.close();
+    void this.share.shareSong(song);
   }
 
   protected isQueued = (song: SongData) => this.queue.isInUpNext(song.id);

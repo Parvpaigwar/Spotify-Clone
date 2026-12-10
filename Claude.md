@@ -1513,3 +1513,37 @@ overlay in `app.ts`). OTA only (no APK).
   touch drag, no horizontal scroll; screenshots `test/out/eq-balance/`). `test/equalizer.mjs` still 56/56.
 - Untested without a phone: how Android Bluetooth earbuds react (should be identical: plain stereo gains), the tone
   with the screen off.
+## Share sheet: every app, not just "copy link" (2026-12-10, branch f1210-share)
+User (Android app): "Share only copies the link; I want a share UI like other apps: WhatsApp, Instagram, Telegram…".
+ONE API for every Share button: `ShareService.open({url, title, text?, subtitle?, image?, heading?})`
+(`browse/share/share.service.ts`; `copy(url, title, extra)` = old name, same thing), `shareSong(song)` for songs.
+- Order: (1) Android app with the **@capacitor/share 7.0.4** plugin (pinned; NEW APK needed: package.json +
+  `android/capacitor.settings.gradle` / `app/capacitor.build.gradle`, CI's `npx cap sync android` writes the plugin
+  list) → Android's own share sheet (every installed app; cancel = nothing). (2) A phone browser with
+  `navigator.share` → the system sheet. (3) Everything else (APK 1.1.1 without the plugin = the Android WebView has no
+  Web Share; desktop browsers) → **Marrow's own sheet** `ui/share-sheet.component.ts` + `src/share-sheet.css` (in
+  app.html; bottom sheet with grip / drag on phones, 440 px dialog on desktop; NavStack overlay `share`, so Back /
+  Escape / backdrop / ✕ close it): cover + "Share song / Share playlist / Invite to …" + title + subtitle, round
+  buttons WhatsApp (`wa.me/?text=`), Instagram (no share address: copies the link, opens instagram.com = the app,
+  toast "Paste it in Instagram"), Telegram (`t.me/share/url`), X (`twitter.com/intent/tweet`), Facebook (sharer),
+  Messages (`sms:?&body=`), Email (`mailto:`), Copy link, More… (navigator.share, only where it exists), then the
+  link row with Copy. Addresses: `shareTargetUrl()`. Leaving: `openExternal()` = `window.open(url, '_blank')`
+  (Capacitor's WebViewClient hands every non-app address to Android = ACTION_VIEW → WhatsApp / mail / SMS app; the
+  WebView never navigates away); in a browser mailto: / sms: go through a hidden anchor click. Brand icons = Font
+  Awesome brands (fetched when a share starts, `warmIcons`); X is an inline SVG (FA 6.0 has no X logo).
+- Song links: a one-song snapshot share (`POST library/shares`, source `song:<id>`) → `/listen/p/<token>`, which
+  opens in Marrow (website + app) like any shared playlist. Logged out / offline / podcast episodes → the text
+  "<title> – <artist>" + the website address. (Before: the song page copied a music.youtube.com / Apple link.)
+- Entry points: Now Playing phone page share icon (`.App__np-share`, spinner while the link is made) + song ⋯ menu
+  "Share" (`.App__song-menu-share`), home song ⋮ menu (`.m-menu-share`), track-list ⋮ menu (`.pl-menu-share`,
+  every playlist / album / shared page), playlist page ⋯ "Share" (own playlists, mixes, shared pages), catalog
+  playlist "Share" pill, Bone Blend Invite (+ "Share link" on the story), Jam Invite ("Invite sent" when handed
+  over). The Blend story PICTURE still uses navigator.share with files / saves the image (sharing a file natively
+  would need the Filesystem plugin).
+- Dev builds: `window.__marrowShareMock = {share(opts)}` (set before start) stands in for the native plugin.
+- Test: `frontend/test/share-sheet.mjs` (App mode, guest; desktop 24: every button's address via a recorded
+  window.open / anchor click, copy + toast, More…, Back / Escape / backdrop, song link opens a 1-song shared page,
+  playlist ⋯ and track ⋮ Share; `MOBILE=1` 390 and `WIDTH=360` 11: bottom sheet geometry, Back keeps the Now Playing
+  page, mocked native plugin used instead of the sheet, phone browser → navigator.share). `share-blend.mjs` / `jam.mjs`
+  pick "Copy link" in the sheet automatically. Untested without a phone: the real Android share sheet (plugin is
+  compiled only by CI) and the WebView handing wa.me / mailto: / sms: links to the apps.

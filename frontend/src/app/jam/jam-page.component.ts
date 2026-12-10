@@ -78,7 +78,7 @@ import { JamInvite, JamPerson, JamService } from './jam.service';
   <button class="ytm-pill" (click)="load()">Try again</button>
 } @else if (jam.jam(); as j) {
   <div class="pl-actions">
-    <button class="ytm-pill ytm-pill--primary" id="jamInvite" (click)="inviteLink()"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Invite' }}</button>
+    <button class="ytm-pill ytm-pill--primary" id="jamInvite" (click)="inviteLink()"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> {{ copied() ? 'Invite sent' : 'Invite' }}</button>
     @if (j.isHost) {
       @if (confirmEnd()) {
         <button class="ytm-pill jam-danger" id="jamEndYes" (click)="jam.end()">End for everyone</button>
@@ -206,7 +206,7 @@ export class JamPageComponent {
   protected async inviteLink(): Promise<void> {
     const j = this.jam.jam();
     if (!j) return;
-    if (await this.share.copy(this.jam.url(j.invitePath), `${this.hostName()}'s Jam on Marrow`)) {
+    if (await this.share.copy(this.jam.url(j.invitePath), `${this.hostName()}'s Jam on Marrow`, { heading: 'Invite to the Jam', subtitle: 'Listen together, in sync' })) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 1600);
     }

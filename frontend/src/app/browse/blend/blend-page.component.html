@@ -63,7 +63,7 @@
       <button class="ytm-icon pl-action" (click)="toggleMenu($event)" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" [attr.aria-label]="'More options for ' + title()" title="More options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
       @if (menuOpen()) {
         <div class="pl-menu pl-menu--header" role="menu" (click)="$event.stopPropagation()" (document:click)="closeMenus()" (keydown.escape)="closeMenus()">
-          @if (canInvite()) {<button role="menuitem" (click)="inviteLink()"><i class="fa-solid fa-link" aria-hidden="true"></i> Invite friends · copy link</button>}
+          @if (canInvite()) {<button role="menuitem" (click)="inviteLink()"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Invite friends</button>}
           <button role="menuitem" (click)="openStory()"><i class="fa-regular fa-image" aria-hidden="true"></i> Show the story</button>
           <button role="menuitem" (click)="openMembers()"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Members</button>
           @if (songs().length) {<button role="menuitem" (click)="saveAll($event)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save all to a playlist</button>}
@@ -142,7 +142,7 @@
       <div class="bb-story-actions">
         <button class="ytm-pill ytm-pill--primary" (click)="shareStory()" [disabled]="!storyUrl()"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Share</button>
         <button class="ytm-pill" (click)="saveStory()" [disabled]="!storyUrl()"><i class="fa-solid fa-download" aria-hidden="true"></i> Save image</button>
-        <button class="ytm-pill" (click)="inviteLink()"><i class="fa-solid fa-link" aria-hidden="true"></i> Copy link</button>
+        <button class="ytm-pill" (click)="inviteLink()"><i class="fa-solid fa-link" aria-hidden="true"></i> Share link</button>
         <button class="ytm-icon" (click)="closeStory()" aria-label="Close" title="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
     </section>

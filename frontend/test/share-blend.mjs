@@ -49,6 +49,8 @@ const api = async (method, path, body, token) => {
 const INIT = `(() => {
   window.__copied = [];
   try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied.push(t); } }, configurable: true }); } catch {}
+  // Share opens Marrow's share sheet on desktop (test/share-sheet.mjs covers it): pick "Copy link" at once
+  new MutationObserver(() => { const b = document.querySelector('.sh-app[data-target="copy"]'); if (b && !b.__picked) { b.__picked = 1; b.click(); } }).observe(document, { childList: true, subtree: true });
   try { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); } catch {}
 })();`;
 const lastCopied = (p) => p.evaluate(`window.__copied[window.__copied.length - 1] || null`);

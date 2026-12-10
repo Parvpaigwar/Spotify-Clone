@@ -167,7 +167,7 @@ export class BlendPageComponent {
   protected inviteLink(): void {
     const b = this.blend();
     this.closeMenus();
-    if (b) this.share.copy(this.share.url(b.invitePath), `Join my Bone Blend “${b.title}” on Marrow`);
+    if (b) this.share.copy(this.share.url(b.invitePath), `Join my Bone Blend “${b.title}” on Marrow`, { heading: 'Invite to your Bone Blend', subtitle: b.title, image: this.cover() || undefined });
   }
 
   // ---------- playing ----------

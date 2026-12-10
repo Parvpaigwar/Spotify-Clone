@@ -40,7 +40,7 @@
     <button class="ytm-icon pl-action" (click)="toggleMenu($event)" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" [attr.aria-label]="'More options for ' + title()" title="More options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
     @if (menuOpen()) {
       <div class="pl-menu pl-menu--header" role="menu" (click)="$event.stopPropagation()" (document:click)="closeMenus()" (keydown.escape)="closeMenus()">
-        @if (shareable()) {<button role="menuitem" class="pl-share" (click)="shareLink()"><i class="fa-solid fa-link" aria-hidden="true"></i> Share · copy link</button>}
+        @if (shareable()) {<button role="menuitem" class="pl-share" (click)="shareLink()"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Share</button>}
         @if (shared() && !shared()!.isOwner) {<button role="menuitem" (click)="saveShared()"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> Save to your library</button>}
         @if (songs().length) {<button role="menuitem" (click)="saveAll($event)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save all to a playlist</button>}
         @if (refreshable()) {<button role="menuitem" (click)="refreshMix()"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Dig up a fresh mix</button>}

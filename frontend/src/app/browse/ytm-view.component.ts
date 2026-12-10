@@ -270,15 +270,16 @@ export class YtmViewComponent {
     return !!kind && this.actions.isSaved(kind, this.view()?.id);
   };
 
-  /** Catalog playlist → "Share · copy link": a snapshot of the songs on screen (share/share.service.ts). */
+  /** Catalog playlist → "Share" (the share sheet): a snapshot of the songs on screen (share/share.service.ts). */
   protected async shareCollection(): Promise<void> {
     const v = this.view();
     const d = this.data();
     if (!v?.id || !d?.songs?.length) return;
     const title = d.header?.title || v.title || 'Playlist';
     try {
-      const { path } = await this.share.snapshotLink({ source: `${v.kind}:${v.id}`.slice(0, 96), title, image: /^(https:|\/theme\/)/.test(this.cover(d.header)) ? this.cover(d.header) : '', tracks: this.share.toTracks(d.songs) });
-      await this.share.copy(this.share.url(path), title);
+      const image = /^(https:|\/theme\/)/.test(this.cover(d.header)) ? this.cover(d.header) : '';
+      const { path } = await this.share.snapshotLink({ source: `${v.kind}:${v.id}`.slice(0, 96), title, image, tracks: this.share.toTracks(d.songs) });
+      await this.share.copy(this.share.url(path), title, { heading: 'Share playlist', subtitle: `${d.songs.length} songs`, image: image || undefined });
     } catch {
       this.toast.showToast('serverDown');
     }
