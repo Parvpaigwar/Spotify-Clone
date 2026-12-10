@@ -2431,3 +2431,9 @@ body:not(.is-playing) .boneBars i:nth-child(4) { transform: scaleY(0.35); }
   .function .music .App__bar-add,
   .function .music .likeButton { width: 40px; }
 }
+
+/* Phones: no equalizer-bars button in the player bar (user 2026-12-11: "no use"). On phones it only opened the
+   Now Playing page, which a tap on the song does too. Desktop keeps it (its menu: Lyrics / Song / Queue / Visualizer). */
+@media (max-width: 768px) {
+  #playingBar .App__now-menu-toggle { display: none !important; }
+}
