@@ -1,0 +1,5 @@
+{
+  "_comment": "Which installed APK versions get the live web bundle (web-bundle.yml, core/live-update.ts). The bundle is always built from package.json; it is ALSO offered to the older APKs listed in alsoFor (their JS falls back when a newer native plugin is missing). bundleJsonFor = the APK that the shared bundle.json targets: APKs <= 1.2.0 shipped code that reads ONLY bundle.json, so keep it on the oldest APK that still needs updates; once most phones run newer code (which reads manifest-<version>.json first), point it at the newest APK. Remove a version from alsoFor when its users should move to a newer APK.",
+  "alsoFor": ["1.1.1"],
+  "bundleJsonFor": "1.1.1"
+}

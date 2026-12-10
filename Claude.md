@@ -1547,3 +1547,13 @@ ONE API for every Share button: `ShareService.open({url, title, text?, subtitle?
   page, mocked native plugin used instead of the sheet, phone browser → navigator.share). `share-blend.mjs` / `jam.mjs`
   pick "Copy link" in the sheet automatically. Untested without a phone: the real Android share sheet (plugin is
   compiled only by CI) and the WebView handing wa.me / mailto: / sms: links to the apps.
+
+## OTA for older APKs (2026-12-10, after v1.2.0)
+Bumping package.json to 1.2.0 made every new web bundle target only APK 1.2.0, so phones still on APK 1.1.1 stopped
+getting live updates. Fix: `frontend/ota-apks.json` lists older APKs that ALSO take the bundle (`alsoFor`); web-bundle.yml
+publishes `manifest-<apk>.json` for each (+ the current package version) and the shared `bundle.json` for
+`bundleJsonFor`. `core/live-update.ts` reads `manifest-<installed apk>.json` first, then `bundle.json`. APK ≤ 1.2.0
+builtin code reads ONLY bundle.json, so bundleJsonFor stays "1.1.1" until 1.1.1 phones have taken one new bundle;
+**then (≈ a week, ~2026-12-17) set bundleJsonFor to "1.2.0"** so APK-1.2.0 phones get OTA again (they run the same
+code built in until then). The update popup now compares with the INSTALLED APK version (`App.getInfo`), not the
+bundle's package version, so a 1.1.1 phone running a 1.2.0-built bundle is still offered the 1.2.0 APK.

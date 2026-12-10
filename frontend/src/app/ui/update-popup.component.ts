@@ -325,7 +325,10 @@ const mb = (n: number) => (n / 1048576).toFixed(1);
 export class UpdatePopupComponent {
   protected readonly state = signal<UpdatePopup>({ kind: 'none' });
   protected readonly phase = signal<InstallPhase>({ k: 'idle' });
-  protected readonly version = environment.appVersion;
+  /** The INSTALLED APK's version (App.getInfo), not the web code's: an OTA bundle built for a newer package.json
+   *  can run on an older APK (web-bundle.yml also publishes for older APKs), and that phone must still be offered
+   *  the newer APK. Starts as the build's version, corrected before the first check. */
+  protected version = environment.appVersion;
   private readonly device = isApp ? inject(DeviceMusic) : null;
   private readonly zone = inject(NgZone);
   private latest: ReleaseInfo | null = null;
@@ -406,7 +409,10 @@ export class UpdatePopupComponent {
   }
 
   private check(): void {
-    checkForUpdate(this.version, environment.releasesUrl).then((r) => ((this.latest = r), this.show()));
+    App.getInfo()
+      .then((i) => i.version || environment.appVersion, () => environment.appVersion)
+      .then((v) => ((this.version = v), checkForUpdate(v, environment.releasesUrl)))
+      .then((r) => ((this.latest = r), this.show()));
   }
 
   private show(): void {

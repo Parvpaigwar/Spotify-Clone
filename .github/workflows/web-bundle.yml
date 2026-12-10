@@ -58,8 +58,18 @@ jobs:
           (cd dist/frontend/browser && test -f index.html && zip -qr "$RUNNER_TEMP/$ZIP" .)
           SUM="$(sha256sum "$RUNNER_TEMP/$ZIP" | cut -d' ' -f1)"
           URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/web-bundle/${ZIP}"
-          node -e "require('fs').writeFileSync(process.env.RUNNER_TEMP + '/bundle.json', JSON.stringify({version: '$VERSION', url: '$URL', checksum: '$SUM', nativeVersion: '$NATIVE', commit: process.env.GITHUB_SHA, builtAt: new Date().toISOString()}, null, 2))"
-          cat "$RUNNER_TEMP/bundle.json"
+          # one manifest per APK version that takes this bundle (manifest-<apk>.json) + the shared bundle.json for code
+          # that reads only that file (frontend/ota-apks.json explains the two lists)
+          VERSION="$VERSION" URL="$URL" SUM="$SUM" NATIVE="$NATIVE" node -e '
+            const fs = require("fs"), out = process.env.RUNNER_TEMP, e = process.env;
+            let cfg = {}; try { cfg = JSON.parse(fs.readFileSync("ota-apks.json", "utf8")); } catch {}
+            const apks = [...new Set([e.NATIVE, ...(cfg.alsoFor || [])])];
+            const make = (apk) => JSON.stringify({ version: e.VERSION, url: e.URL, checksum: e.SUM, nativeVersion: apk, commit: e.GITHUB_SHA, builtAt: new Date().toISOString() }, null, 2);
+            for (const apk of apks) fs.writeFileSync(`${out}/manifest-${apk}.json`, make(apk));
+            fs.writeFileSync(`${out}/bundle.json`, make(apks.includes(cfg.bundleJsonFor) ? cfg.bundleJsonFor : e.NATIVE));
+            fs.writeFileSync(`${out}/manifests.txt`, apks.map((a) => `manifest-${a}.json`).join("\n") + "\n");
+          '
+          cat "$RUNNER_TEMP"/manifest-*.json "$RUNNER_TEMP/bundle.json"
           ls -l "$RUNNER_TEMP/$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
 
@@ -75,6 +85,7 @@ jobs:
           fi
           # the zip first, then the manifest that points at it (a phone never sees a manifest without its zip)
           gh release upload web-bundle "$RUNNER_TEMP/$ZIP" --clobber
+          while read -r m; do gh release upload web-bundle "$RUNNER_TEMP/$m" --clobber; done < "$RUNNER_TEMP/manifests.txt"
           gh release upload web-bundle "$RUNNER_TEMP/bundle.json" --clobber
           # keep the newest 5 zips (phones mid-download of an older one still finish)
           gh release view web-bundle --json assets --jq '.assets[] | select(.name | startswith("bundle-")) | "\(.createdAt) \(.name)"' \

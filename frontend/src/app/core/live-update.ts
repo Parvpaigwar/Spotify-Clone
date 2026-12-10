@@ -71,12 +71,18 @@ async function check(force = false): Promise<void> {
   if (!force && Date.now() - last < CHECK_EVERY_MS) return;
   write(LAST_CHECK_KEY, String(Date.now()));
   try {
-    // native request: no CORS, and it follows GitHub's redirect to the download host
-    const res = await CapacitorHttp.get({ url: `${MANIFEST_URL}?t=${Date.now()}`, responseType: 'json' });
-    if (res.status !== 200) return;
-    const manifest: BundleManifest = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
     const [{ bundle }, info] = await Promise.all([CapacitorUpdater.current(), App.getInfo()]);
     const nativeVersion = info.version || environment.appVersion;
+    // native request: no CORS, and it follows GitHub's redirect to the download host. First this APK's own manifest
+    // (manifest-<apk version>.json: web-bundle.yml publishes one per supported APK), else the shared bundle.json
+    // (what older code reads).
+    const get = async (url: string) => {
+      const res = await CapacitorHttp.get({ url: `${url}?t=${Date.now()}`, responseType: 'json' });
+      if (res.status !== 200) return null;
+      return (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as BundleManifest;
+    };
+    const manifest = (await get(MANIFEST_URL.replace(/bundle\.json$/, `manifest-${nativeVersion}.json`)).catch(() => null)) || (await get(MANIFEST_URL));
+    if (!manifest) return;
     if (!wantsBundle(manifest, nativeVersion, bundle?.version || 'builtin')) return;
     // Already downloaded earlier (e.g. the switch was postponed)?
     const { bundles } = await CapacitorUpdater.list();
