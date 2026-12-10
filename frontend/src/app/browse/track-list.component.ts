@@ -6,6 +6,7 @@ import { UiStateService } from '../core/ui-state.service';
 import { LibraryActionsService } from './library-actions.service';
 import { ViewService } from './view.service';
 import { NavStackService } from '../core/nav-stack.service';
+import { ShareService } from './share/share.service';
 import { DragReorder } from '../ui/drag-reorder';
 import { DownloadsService, dlMenuIcon, dlMenuLabel } from '../playback/downloads/downloads.service';
 
@@ -80,6 +81,9 @@ export interface TrackMove {
         @if (dl.canDownload(s)) {
           <button role="menuitem" class="dl-menuitem" [attr.data-dl]="dl.state(s)?.status || 'none'" (click)="menuAt.set(null); dl.toggle(s)"><i [class]="dlIcon(s)" aria-hidden="true"></i> {{ dlLabel(s) }}</button>
         }
+        @if (!s['episode'] && !isPod(s)) {
+          <button role="menuitem" class="pl-menu-share" (click)="menuAt.set(null); share.shareSong(s)"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Share</button>
+        }
         @if (s['episode']) {
           <button role="menuitem" (click)="menuAt.set(null); actions.toggleSaved(actions.episodeItem(s))"><i [class]="actions.isSaved('episode', key(s)) ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark'" aria-hidden="true"></i> {{ actions.isSaved('episode', key(s)) ? 'Remove from Your Episodes' : 'Save to Your Episodes' }}</button>
         }
@@ -98,6 +102,8 @@ export class TrackListComponent {
   protected readonly views = inject(ViewService);
   protected readonly actions = inject(LibraryActionsService);
   protected readonly dl = inject(DownloadsService);
+  protected readonly share = inject(ShareService);
+  protected readonly isPod = (s: SongData) => String(s.id).startsWith('pod:');
   protected readonly dlIcon = (s: SongData) => dlMenuIcon(this.dl.state(s)?.status);
   protected readonly dlLabel = (s: SongData) => dlMenuLabel(this.dl.state(s));
   private readonly storage = inject(StorageService);

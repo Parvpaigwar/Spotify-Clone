@@ -42,6 +42,8 @@
 @import "./equalizer.css";
 /* Offline downloads: Download buttons + ring, Downloads page, "in the app" sheet, offline banner (playback/downloads/) */
 @import "./downloads.css";
+/* Share sheet: WhatsApp / Telegram / … / Copy link buttons (ui/share-sheet.component.ts) */
+@import "./share-sheet.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
 app-root,

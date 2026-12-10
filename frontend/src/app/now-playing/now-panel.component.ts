@@ -21,7 +21,7 @@ import { SongDetailsComponent } from './song-details.component';
 import { VisualizerComponent } from './visualizer/visualizer.component';
 import { SongDetailsService } from './song-details.service';
 import { SongData } from '../core/models';
-import { videoIdOf } from '../core/ytmusic';
+import { ShareService } from '../browse/share/share.service';
 import { JamService } from '../jam/jam.service';
 import { PlaybackModeService } from '../playback/playback-mode.service';
 import { SeekBarComponent } from './seek-bar.component';
@@ -154,7 +154,7 @@ import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
           @if (meta().albumView) {<button type="button" role="menuitem" (click)="openPage(meta().albumView)"><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> Go to album</button>}
           <button type="button" role="menuitem" class="App__song-menu-jam" (click)="openJam()"><i class="fa-solid fa-headphones" aria-hidden="true"></i> {{ jam.inJam() ? 'Your Jam' : 'Start a Jam' }}</button>
           <button type="button" role="menuitem" class="App__song-menu-eq" (click)="openEqualizer()"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Equalizer</button>
-          <button type="button" role="menuitem" (click)="share()"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ copied() ? 'Link copied' : 'Share · copy link' }}</button>
+          <button type="button" role="menuitem" class="App__song-menu-share" (click)="share()"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Share</button>
           <button type="button" role="menuitem" class="App__song-menu-sleep" (click)="openSleep()"><i class="fa-solid fa-moon" aria-hidden="true"></i> Sleep timer@if (sleep.active()) {<small class="App__song-menu-note">{{ sleep.label() }}</small>}</button>
         </div>
       }
@@ -183,7 +183,7 @@ import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
       <!-- Sleep timer: moon (off) / moon + countdown (running) → the picker -->
       <button type="button" class="App__np-icon App__np-sleep" [class.is-on]="sleep.active()" [class.is-fading]="sleep.fading()" [attr.aria-label]="sleep.active() ? 'Sleep timer: ' + sleep.label() : 'Sleep timer'" title="Sleep timer" (click)="sleep.openPicker()"><i class="fa-solid fa-moon" aria-hidden="true"></i>@if (sleep.active()) {<span>{{ sleep.label() }}</span>}</button>
       <span class="App__np-gap"></span>
-      <button type="button" class="App__np-icon" [attr.aria-label]="copied() ? 'Link copied' : 'Share'" (click)="share()"><i [class]="copied() ? 'fa-solid fa-check' : 'fa-solid fa-share-nodes'" aria-hidden="true"></i></button>
+      <button type="button" class="App__np-icon App__np-share" aria-label="Share" title="Share" [attr.aria-busy]="sharing.preparing()" (click)="share()"><i [class]="sharing.preparing() ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-share-nodes'" aria-hidden="true"></i></button>
       <button type="button" class="App__np-icon" aria-label="Queue" (click)="scrollToQueue()"><i class="fa-solid fa-list" aria-hidden="true"></i></button>
     </div>
   </div>
@@ -309,7 +309,7 @@ export class NowPanelComponent {
   private readonly navMenu = inject(NavStackService).overlay('menu', () => this.menuOpen(), () => this.menuOpen.set(false)); // Back closes it
   /** Length the player reports (for songs whose data has none, e.g. Marrow's own files). */
   private readonly playerDuration = signal(0);
-  protected readonly copied = signal(false);
+  protected readonly sharing = inject(ShareService);
   protected readonly queueCount = computed(() => {
     this.queue.changes();
     return this.queue.peekUpNext().length + this.queue.upcoming().length;
@@ -380,23 +380,10 @@ export class NowPanelComponent {
     if (song) this.actions.playNext(song);
   }
 
-  /** Share sheet where there is one, else copy a link to the song. */
-  protected async share(): Promise<void> {
-    const s = this.ui.nowSong();
-    if (!s) return;
-    const videoId = s.videoId || videoIdOf(s.id);
-    const id = String(s.id);
-    const url = videoId
-      ? `https://music.youtube.com/watch?v=${videoId}`
-      : id.startsWith('itunes:') ? `https://music.apple.com/in/song/${id.slice(7)}` : `${location.origin}/listen`; // the player (the site root is the landing page)
-    try {
-      await navigator.clipboard.writeText(url);
-      this.copied.set(true);
-      setTimeout(() => (this.copied.set(false), this.menuOpen.set(false)), 1400);
-    } catch {
-      if (navigator.share) navigator.share({ title: s.songName, text: `${s.songName} · ${s.songSinger}`, url }).catch(() => {});
-      this.menuOpen.set(false);
-    }
+  /** Share the playing song: Android's share sheet / the system one / Marrow's (browse/share/share.service.ts). */
+  protected share(): void {
+    this.menuOpen.set(false);
+    void this.sharing.shareSong(this.current());
   }
 
   protected closeMenu(event: Event): void {

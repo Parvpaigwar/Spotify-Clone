@@ -335,7 +335,7 @@
               <button class="ytm-pill" (click)="playFrom(d.songs, 0, true)" [disabled]="busy(true)" [class.is-busy]="busy(true)" [attr.aria-busy]="busy(true)"><i [class]="busy(true) ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-shuffle'" aria-hidden="true"></i> Shuffle</button>
               <button class="ytm-pill" (click)="actions.openPicker($event, d.songs)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Save all</button>
               <button app-download-all [songs]="d.songs"></button>
-              @if (view()?.kind === 'playlist') {<button class="ytm-pill ytm-share" (click)="shareCollection()"><i class="fa-solid fa-link" aria-hidden="true"></i> Share</button>}
+              @if (view()?.kind === 'playlist') {<button class="ytm-pill ytm-share" (click)="shareCollection()"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Share</button>}
             }
             <button class="ytm-pill ytm-follow" [class.is-on]="isSaved()" [attr.aria-pressed]="isSaved()" (click)="toggleSave()">@if (isSaved()) {<i class="fa-solid fa-check" aria-hidden="true"></i> In Your Library} @else {<i class="fa-regular fa-bookmark" aria-hidden="true"></i> Save {{ view()?.kind === 'album' ? 'album' : 'playlist' }}}</button>
           </div>
