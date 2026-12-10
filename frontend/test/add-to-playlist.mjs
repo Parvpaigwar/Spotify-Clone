@@ -71,12 +71,12 @@ await sleep(2500);
 // ---- player bar layout ----
 const bar = JSON.parse(await p.evaluate(`JSON.stringify((() => {
   const r = (s) => document.querySelector(s)?.getBoundingClientRect();
-  const add = r('#playingBar .App__bar-add'), heart = r('#playingBar .likeButton'), name = r('#playingBar .music .details'), bars = r('#playingBar .boneBars');
-  return { add, heart, name, bars, sw: document.scrollingElement.scrollWidth };
+  const add = r('#playingBar .App__bar-add'), heart = r('#playingBar .likeButton'), name = r('#playingBar .music .details'), bars = r('#playingBar .boneBars'), music = r('#playingBar .music');
+  return { add, heart, name, bars, music, sw: document.scrollingElement.scrollWidth };
 })())`));
 check("player bar: + is there, next to the heart", !!bar.add && bar.add.width > 0 && Math.abs(bar.add.top - bar.heart.top) < 4 && bar.add.right <= bar.heart.left + 1, JSON.stringify({ add: bar.add?.left, heart: bar.heart?.left }));
 check("player bar: + same size as the heart", Math.abs(bar.add.height - bar.heart.height) < 1 && Math.abs(bar.add.width - bar.heart.width) < 1, `${bar.add.width}x${bar.add.height} vs ${bar.heart.width}x${bar.heart.height}`);
-check("player bar: inside the screen, title keeps its room", bar.heart.right <= WIDTH && bar.sw <= WIDTH + 1 && bar.name.width >= (MOBILE ? 80 : 120), `title ${Math.round(bar.name.width)}px, sw ${bar.sw}`);
+check("player bar: inside the screen, title keeps its room", bar.heart.right <= WIDTH && bar.sw <= WIDTH + 1 && bar.music.width - (bar.name.left - bar.music.left) >= (MOBILE ? 80 : 120), `title room ${Math.round(bar.music.width - (bar.name.left - bar.music.left))}px, sw ${bar.sw}`);
 
 // ---- player bar +: Marrow's own startup song ----
 const own = await barSong();
