@@ -1484,3 +1484,32 @@ overlay in `app.ts`). OTA only (no APK).
 - Test: `frontend/test/add-to-playlist.mjs` (App mode; makes one verified throwaway `atp_*` user, so it needs
   `DB=<the SQLite copy the API runs on>`; desktop 32/32, `MOBILE=1` 390 33/33, `WIDTH=360` 33/33; screenshots
   `test/out/add-to-playlist/`). `test/downloads.mjs` now starts its downloads from the rows' ⋮ menu (desktop 56/56).
+## Equalizer: left / right balance + friendlier sheet (2026-12-10, user: "one earbud is quieter, let me set more volume in one ear")
+- **Balance** (`eq-model.ts` `balance: {left, right}` 0…150 %, 100 = as recorded; old saved settings without it = even;
+  `panOf` / `withPan` turn the two levels into one −100…+100 balance number and back). In the Web Audio chain
+  (`eq-graph.ts`) a balance stage sits right before `output`: up-mix to stereo (GainNode channelCount 2 / explicit /
+  speakers, so a MONO source reaches both ears; the virtualizer's input `head` got the same fix) → splitter → one gain
+  per ear → merger → guard (dry, or compressor −1 dB 20:1 + soft clipper, only while an ear is above 100 %).
+  **Independent of the master switch**: master off = input → balance → output. `isActive` = effects active OR balance
+  not even, so a balance alone routes the player (MediaSource path in the app, as before) and equalizer off + even =
+  still NOT routed. "Test left / right" (`EqualizerService.testEar`): routed + playing → the music in that ear only for
+  2.4 s (`EqGraph.soloEar`); otherwise three soft pips (440 Hz) in that ear at its level through the shared
+  AudioContext (does not route the player).
+- **Saving**: every change writes `marrowEqLS` at once and sends preferences key `eq` 400 ms after the last change
+  (`saveState`: saving / saved / device = the account hasn't confirmed within 5 s); `PreferencesService.unsynced` (new
+  signal: keys the server hasn't confirmed) + `flushNow()`. A pending local change wins over a server copy arriving
+  meanwhile. Footer button "Saving…" (tap = save now) / "Saved ✓" / "Saved on this device". Backend unchanged (no shape
+  check, 64 KB limit); `backend/ytmusic/tests/test_eq_preferences.py` (2) proves both shapes save.
+- **Sheet layout**: big master card ("Equalizer is on / off" + ON/OFF switch `#eqMaster`), Presets, Bands, Bass &
+  effects (Virtualizer is labelled "3D surround"), Limiter ("Fine-tune (for experts)"), Left & right balance
+  (`#eqBalance`: two vertical ear sliders `bal:left` / `bal:right` with a 100 % mark, "Test left" / "Test right",
+  one balance slider `bal:pan` with "Even / Left louder / Right only…" text, "Even" reset; double-tap = back to
+  100 % / even), Auto-apply, Backup; sticky footer "Reset all" (tap twice; keeps own presets + auto-apply) + Save.
+  Phones: touch targets ≥ 40 px (chips, test buttons, footer, close, master), switches 48×28. The balance card is never
+  dimmed when the equalizer is off.
+- Test: `frontend/test/eq-balance.mjs` (App mode; per-channel analysers via `__marrowEq.ears()` → {left, right, peak}:
+  50 % left halves the L/R ratio, 0 % = silence in that ear, Test right mutes the left ear, 150 % keeps peaks ≤ 1,
+  saved + account copy + reload + fresh device, Reset all → un-routed after reload; phones 390 / 360: targets,
+  touch drag, no horizontal scroll; screenshots `test/out/eq-balance/`). `test/equalizer.mjs` still 56/56.
+- Untested without a phone: how Android Bluetooth earbuds react (should be identical: plain stereo gains), the tone
+  with the screen off.

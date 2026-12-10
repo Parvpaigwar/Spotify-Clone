@@ -13,7 +13,10 @@
 //    songs are fed through a same-origin MediaSource (byte-stream.ts, bytes over CapacitorHttp). Switching it on
 //    during a song reloads that song at the same second through the MediaSource.
 //  - Web mode's video player (cross-origin iframe) can't be processed: the sheet says so; previews still are.
-// Settings: localStorage `marrowEqLS` (applied at startup before the first song) + preferences key `eq` (account).
+// Settings: localStorage `marrowEqLS` (applied at startup before the first song) + preferences key `eq` (account),
+// saved by themselves 400 ms after the last change (`saveState` drives the sheet's "Saved ✓" button).
+// Left / right balance (settings.balance): independent of the master switch; a non-even balance alone routes the
+// element too (both even + equalizer off = not routed, as before). testEar() lets the listener check each ear.
 import { DOCUMENT, Injectable, NgZone, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NavStackService } from '../../core/nav-stack.service';
 import { PreferencesService } from '../../core/preferences.service';
@@ -23,10 +26,14 @@ import { audioRoute, corsSafe, routeElement, routeSafe } from '../../core/audio-
 import { PlayerService } from '../player.service';
 import { EqGraph } from './eq-graph';
 import { ByteStream, mseTypeFor } from './byte-stream';
-import { BAND_FREQS, BandCount, CustomPreset, EqSettings, PRESETS, isActive, presetGains, resample, sanitize, sanitizeCustom } from './eq-model';
+import { BAND_FREQS, BalanceSettings, BandCount, CustomPreset, EqSettings, PRESETS, defaultSettings, isActive, presetGains, resample, sanitize, sanitizeCustom } from './eq-model';
+import { audioContext } from '../../core/audio-route';
 
 const LS = 'marrowEqLS';
 const BYTES_LS = 'marrowEqBytesLS'; // dev/tests: '1' = feed same-origin catalog audio through the MediaSource too
+const SAVE_DELAY = 400; // ms after the last change
+const SLOW_SYNC = 5000; // ms: the account hasn't confirmed by then → "Saved on this device"
+const TEST_MS = 2400; // "Test left / right" length
 
 @Injectable({ providedIn: 'root' })
 export class EqualizerService {
@@ -44,6 +51,20 @@ export class EqualizerService {
   readonly unavailable = computed(() => this.ui.panelMode() === 'youtube');
   readonly presets = PRESETS;
   readonly freqs = computed(() => BAND_FREQS[this.settings().bands]);
+  /** Which ear "Test left / right" is playing right now. */
+  readonly testing = signal<'left' | 'right' | null>(null);
+  private readonly dirty = signal(false);
+  private readonly slow = signal(false);
+  /** saving = a change waits to be saved / sent; saved = on this device and (if possible) the account;
+   *  device = saved here, the account copy will follow when the server answers. */
+  readonly saveState = computed<'saving' | 'saved' | 'device'>(() => {
+    if (this.dirty()) return 'saving';
+    if (!this.prefs.unsynced().includes('eq')) return 'saved';
+    return this.slow() ? 'device' : 'saving';
+  });
+  private saveTimer: any = null;
+  private slowTimer: any = null;
+  private pendingSave: EqSettings | null = null;
 
   private graph: EqGraph | null = null;
   private stream: ByteStream | null = null;
@@ -62,6 +83,7 @@ export class EqualizerService {
       const clean = sanitize(remote);
       const text = JSON.stringify(clean);
       if (text === this.lastSaved) return;
+      if (untracked(() => this.dirty())) return; // a local change is about to be saved: it wins
       untracked(() => {
         this.lastSaved = text;
         this.settings.set(clean);
@@ -88,6 +110,9 @@ export class EqualizerService {
       };
       attach();
       window.addEventListener('pointerdown', () => this.routingWanted && !this.graph && this.sync(), { capture: true, passive: true });
+      // leaving: a change still waiting for its save goes now (PreferencesService sends it with keepalive)
+      window.addEventListener('pagehide', () => this.saveNow());
+      this.document.addEventListener('visibilitychange', () => this.document.visibilityState === 'hidden' && this.saveNow());
       this.watchDevices();
     });
     queueMicrotask(() => this.sync());
@@ -116,6 +141,19 @@ export class EqualizerService {
   preview(patch: Partial<EqSettings>): void {
     const next = { ...this.settings(), ...patch } as EqSettings;
     this.graph?.apply(next);
+  }
+
+  /** Save a waiting change right now (the "Save" button, leaving the page). */
+  saveNow(): void {
+    if (!this.pendingSave) return;
+    clearTimeout(this.saveTimer);
+    const s = this.pendingSave;
+    this.pendingSave = null;
+    this.writeLocal(s);
+    this.prefs.set('eq', s);
+    this.prefs.flushNow();
+    this.dirty.set(false);
+    this.watchSync();
   }
 
   setBand(i: number, db: number, opts?: { save?: boolean }): void {
@@ -147,6 +185,74 @@ export class EqualizerService {
       ...(mine.bass !== undefined ? { bass: mine.bass } : {}),
       ...(mine.virt !== undefined ? { virt: mine.virt } : {}),
     });
+  }
+
+  // ---------- left / right balance ----------
+  setBalance(b: BalanceSettings, opts?: { save?: boolean }): void {
+    this.update({ balance: b }, opts);
+  }
+  resetBalance(): void {
+    this.update({ balance: { left: 100, right: 100 } });
+  }
+
+  /** Play something in one ear only, so the listener can check it: the current music when it goes through the
+   *  chain (the other ear is muted for a moment), otherwise a soft tone at that ear's level. */
+  testEar(side: 'left' | 'right'): void {
+    clearTimeout(this.testTimer);
+    const el = this.document.getElementById('audioPlayer') as HTMLAudioElement | null;
+    const music = !!this.graph && !!el && !el.paused && this.player.currentEngine() === 'audio';
+    this.graph?.soloEar(null);
+    this.testing.set(side);
+    if (music) {
+      this.graph!.soloEar(side);
+      this.lastTest = { side, via: 'music' };
+    } else this.tone(side);
+    this.testTimer = setTimeout(() => {
+      this.graph?.soloEar(null);
+      this.testing.set(null);
+    }, TEST_MS);
+  }
+  private testTimer: any = null;
+  /** For tests: what the last ear test played. */
+  private lastTest: { side: string; via: 'music' | 'tone' } | null = null;
+
+  private tone(side: 'left' | 'right'): void {
+    const ctx = audioContext();
+    this.lastTest = { side, via: 'tone' };
+    if (!ctx) return;
+    ctx.resume().catch(() => {});
+    const b = this.settings().balance;
+    const level = (side === 'left' ? b.left : b.right) / 100;
+    const t0 = ctx.currentTime + 0.05;
+    const merge = ctx.createChannelMerger(2);
+    const ear = ctx.createGain();
+    ear.gain.value = Math.min(1.5, level);
+    merge.connect(ear).connect(ctx.destination);
+    // three soft pips (A4 + a quiet octave), each faded in / out: easy to hear, never harsh
+    for (let i = 0; i < 3; i++) {
+      const start = t0 + i * 0.55;
+      for (const [hz, vol] of [[440, 0.16], [880, 0.04]] as const) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = hz;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, start);
+        env.gain.linearRampToValueAtTime(vol, start + 0.04);
+        env.gain.setTargetAtTime(0, start + 0.3, 0.06);
+        osc.connect(env).connect(merge, 0, side === 'left' ? 0 : 1);
+        osc.start(start);
+        osc.stop(start + 0.6);
+      }
+    }
+    setTimeout(() => merge.disconnect(), TEST_MS + 400);
+  }
+
+  /** Everything back to the start (bands flat, effects off, balance even, equalizer off); the listener's own presets
+   *  and auto-apply choices stay. */
+  resetAll(): void {
+    const s = this.settings();
+    this.shaped = null;
+    this.update({ ...defaultSettings(), custom: s.custom, auto: s.auto });
   }
 
   /** Reset the bands to flat (effects keep their switches). */
@@ -298,15 +404,27 @@ export class EqualizerService {
       localStorage.setItem(LS, JSON.stringify(s));
     } catch {}
   }
+  /** Debounced: several quick changes (a drag, arrow keys) → one save. The local copy is written at once too, so a
+   *  reload right after a change keeps it. */
   private save(s: EqSettings): void {
-    this.writeLocal(s);
     this.lastSaved = JSON.stringify(s);
-    this.prefs.set('eq', s);
+    this.writeLocal(s);
+    this.pendingSave = s;
+    this.dirty.set(true);
+    this.slow.set(false);
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.saveNow(), SAVE_DELAY);
+  }
+  private watchSync(): void {
+    this.slow.set(false);
+    clearTimeout(this.slowTimer);
+    this.slowTimer = setTimeout(() => this.slow.set(true), SLOW_SYNC);
   }
 
   // ---------- tests (dev builds only) ----------
   private installTestHook(): void {
     let tap: AnalyserNode | null = null;
+    let ears: AnalyserNode[] | null = null;
     (window as any).__marrowEq = {
       /** RMS (0..1) of what leaves the graph right now (null = not routed): proves routed playback isn't silent */
       level: () => {
@@ -323,6 +441,37 @@ export class EqualizerService {
         for (const x of buf) sq += x * x;
         return Math.sqrt(sq / buf.length);
       },
+      /** RMS per ear of what leaves the graph: { left, right } (null = not routed) */
+      ears: () => {
+        const g = audioRoute.graph;
+        if (!g) return null;
+        if (!ears) {
+          const split = g.ctx.createChannelSplitter(2);
+          ears = [g.ctx.createAnalyser(), g.ctx.createAnalyser()];
+          g.output.connect(split);
+          ears.forEach((a, i) => {
+            a.fftSize = 2048;
+            split.connect(a, i);
+          });
+        }
+        const read = (a: AnalyserNode) => {
+          const buf = new Float32Array(a.fftSize);
+          a.getFloatTimeDomainData(buf);
+          let sq = 0;
+          let peak = 0;
+          for (const x of buf) {
+            sq += x * x;
+            peak = Math.max(peak, Math.abs(x));
+          }
+          return { rms: +Math.sqrt(sq / buf.length).toFixed(5), peak: +peak.toFixed(4) };
+        };
+        const l = read(ears[0]);
+        const r = read(ears[1]);
+        return { left: l.rms, right: r.rms, peak: Math.max(l.peak, r.peak) };
+      },
+      saveState: () => this.saveState(),
+      lastTest: () => this.lastTest,
+      testEar: (side: 'left' | 'right') => this.zone.run(() => this.testEar(side)),
       settings: () => this.settings(),
       graph: () => this.graph?.snapshot() ?? null,
       routed: () => audioRoute.routed,
