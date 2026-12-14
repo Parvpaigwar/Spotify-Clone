@@ -10,7 +10,7 @@ import { environment } from '../../environments/environment';
 
 const CLOUD_NAME = environment.cloudinaryCloudName;
 
-const isFullUrl = (path: string) => /^(https?:\/\/|data:)/.test(path);
+const isFullUrl = (path: string) => /^(https?:\/\/|data:|blob:)/.test(path); // blob: = files picked on this device
 
 const cloudinaryUrl = (path: string, resourceType: string, transformation = ''): string => {
   if (!CLOUD_NAME || isFullUrl(path)) return path;

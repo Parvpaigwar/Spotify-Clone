@@ -11,6 +11,7 @@ import { MIXES } from './mixes.service';
 import { View, ViewService } from './view.service';
 import { BlendService } from './blend/blend.service';
 import { DownloadsService, formatBytes } from '../playback/downloads/downloads.service';
+import { LocalMusicService } from './local-music/local-music.service';
 
 export type LibraryFilter = 'playlists' | 'artists' | 'albums' | 'podcasts' | null;
 export type LibrarySort = 'recents' | 'alpha' | 'creator';
@@ -52,6 +53,7 @@ export class LibraryItemsService {
   private readonly account = inject(AccountService);
   private readonly blends = inject(BlendService);
   private readonly downloads = inject(DownloadsService);
+  private readonly localMusic = inject(LocalMusicService);
 
   readonly filter = signal<LibraryFilter>(null);
   readonly query = signal('');
@@ -120,6 +122,10 @@ export class LibraryItemsService {
     const dl = this.downloads;
     const n = dl.count();
     add({ key: 'downloads:all', type: 'playlist', title: 'Downloads', meta: dl.available ? (n ? `Offline • ${n} ${n === 1 ? 'song' : 'songs'} • ${formatBytes(dl.totalBytes())}` : 'Offline • songs on this device') : 'Offline • in the app', creator: me, image: '/theme/pins/vinyl-skull.webp', coverClass: 'cover--pin', round: false, pinned: true, view: { kind: 'downloads', id: 'all', title: 'Downloads' } });
+    // On this phone (browse/local-music/): the phone's own audio files (website: files picked this visit)
+    const lm = this.localMusic;
+    const ln = lm.count();
+    add({ key: 'local-music:all', type: 'playlist', title: lm.title, meta: ln ? `Your files • ${ln} ${ln === 1 ? 'song' : 'songs'}` : lm.native ? 'Your files • songs saved on this phone' : 'Your files • play music from this device', creator: me, image: '/theme/pins/real-headphones.webp', coverClass: 'cover--pin', round: false, pinned: true, view: { kind: 'local-music', id: 'all', title: lm.title } });
     for (const pl of this.actions.playlists()) {
       add({ key: `local-playlist:${pl.id}`, type: 'playlist', title: pl.title, meta: `Playlist • ${me} • ${pl.count} ${pl.count === 1 ? 'song' : 'songs'}`, creator: me, ...playlistCover(pl), round: false, pinned: false, view: { kind: 'local-playlist', id: pl.id, title: pl.title } });
     }

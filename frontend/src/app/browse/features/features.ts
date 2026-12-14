@@ -18,6 +18,7 @@ import { AdminApiService } from '../admin/admin-api.service';
 import { SleepTimerService } from '../../playback/sleep-timer/sleep-timer.service';
 import { EqualizerService } from '../../playback/equalizer/equalizer.service';
 import { DownloadsService } from '../../playback/downloads/downloads.service';
+import { LocalMusicService } from '../local-music/local-music.service';
 
 export interface FeatureTile {
   id: string;
@@ -72,6 +73,10 @@ export const FEATURE_TILES: FeatureTile[] = [
   {
     id: 'downloads', icon: 'fa-solid fa-circle-down', label: 'Downloads', sub: 'Songs saved on this phone, play them offline', strip: true,
     action: (inj) => inj.get(DownloadsService).open(),
+  },
+  {
+    id: 'local-music', icon: 'fa-solid fa-mobile-screen-button', label: 'On this phone', sub: 'Play the songs already saved on your phone', strip: true,
+    action: (inj) => inj.get(LocalMusicService).open(),
   },
   {
     id: 'equalizer', icon: 'fa-solid fa-sliders', label: 'Equalizer', sub: 'Bass, bands and presets', strip: true,

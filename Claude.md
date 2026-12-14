@@ -19,7 +19,6 @@ Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[option
 |---|---|---|---|
 | 1 stutter | a never-played song starts within ~2 s and doesn't stop in its first 30 s, EQ on or off, on a 4G phone | Branch `f1214-stutter` (pushed) = origin/main + ONE commit: the unfinished, never-run measurement test `frontend/test/start-stutter.mjs` (cases off / eq / balance × 4g / slow net, CPU 4×; logs pause/seek/load calls with stacks; `marrowEqBytesLS=1` forces the EQ MediaSource path in the browser; it expects a `window.__marrowFetchCost` hook that does NOT exist yet). No cause found, no fix. | run the test on main → note stalls per case → find the cause (suspects in item 1) → fix → test shows ≤ 1 stall / ≤ 1.5 s → OTA |
 | 2 downloads | downloads survive app updates / reinstalls and live as real files in `Music/Marrow Music/` (or a folder the user picks) | Branch `f1214-dl-folder`: nothing written (only read the code). | first find WHY downloads vanished (item 2), then plugin `MarrowFiles` + JS + migration + test `downloads-folder.mjs` with a mocked plugin → APK v1.3.0 |
-| 3 on this phone | the phone's own songs play inside Marrow's UI | Branch `f1214-local-music`: nothing written. | plugin `MarrowLocalMusic` + page + file-picker fallback (OTA) + test `local-music.mjs` with a mocked plugin → APK v1.3.0 |
 | 4 resume | Play from earbuds / notification always restarts the song after a pause | not started (reported after the agents were stopped) | reproduce the cases in item 4, fix native + JS → APK v1.3.0 (JS part OTA) |
 1. **Start-of-song stutter (OTA):** songs never played before play ~1 s, stop, play 1 s… for the first 20–30 s
    (cached / downloaded songs are fine). Measure first (stalls in the first 30 s, throttled network, EQ off / on,
@@ -33,11 +32,6 @@ Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[option
    `Music/Marrow Music/` by default (MediaStore, "Artist - Title.ext"), "Choose folder…" setting (SAF tree URI),
    rebuild the list from the folder after a reinstall (sidecar index), migrate existing IndexedDB downloads, remove =
    delete the file. New local plugin `MarrowFiles`; old APKs keep IndexedDB (+ persist()).
-3. **"On this phone": play the phone's own audio files in Marrow (APK + OTA fallback):** plugin `MarrowLocalMusic`
-   (READ_MEDIA_AUDIO / READ_EXTERNAL_STORAGE asked on first open, MediaStore query, thumbnails), Library item +
-   Features tile + page (Songs / Albums / Artists / Folders, search, sort, Play / Shuffle), ids `local:<id>`, normal
-   player (lock screen, EQ, autoplay within the local list), no server load. Fallback without the plugin / website:
-   "Pick audio files" (file input → blob: URLs, this session).
 4. **Resume from earbuds / notification sometimes does nothing (APK + JS):** pause from Bluetooth buds, then play
    from the buds or the notification's Play button → sometimes nothing starts and the notification Play button
    seems not clickable. Check MarrowMedia (`android/.../media/`): MediaSession state/actions after a pause
@@ -47,6 +41,41 @@ Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[option
    keeping the renderer alive), and JS `PlayerService` stuck states (expired googlevideo URL after a long pause →
    must reload instead of play(); `reloadCurrent`).
 5. **~2026-12-17: OTA switch** — set `bundleJsonFor` in `frontend/ota-apks.json` to "1.2.0" (see "OTA for older APKs").
+
+## "On this phone": the phone's own audio files (2026-12-14, branch f1214-local-music)
+Files: `frontend/src/app/browse/local-music/` (`local-music.plugin.ts` plugin interface + mock hook,
+`local-music.service.ts` state / groups / play, `local-music-page.component.ts` view kind `'local-music'`, `id3.ts`),
+`src/local-music.css`; native `android/.../localmusic/` (`MarrowLocalMusicPlugin.java`, `LocalMusicRoutes.java`,
+`LocalMusicWebViewClient.java`, registered in MainActivity; manifest READ_MEDIA_AUDIO + READ_EXTERNAL_STORAGE
+maxSdkVersion 32). Entry points: pinned Library item `local-music:all` ("On this phone"; "On this device" without the
+plugin) and the Features tile `local-music` (also in the Your tools strip).
+- **APK with the plugin (1.3.0+)**: the page only CHECKS the permission; Android's dialog comes from the "Allow" tap;
+  denied → explanation + "Open settings" (+ Pick files instead); coming back to the app re-checks. `list({includeAll})`
+  = MediaStore.Audio on a background thread (IS_MUSIC or > 30 s; "Show short sounds too" switch = everything,
+  `marrowLocalAllLS`). WMA / AMR / MIDI … hidden and counted. Songs `local:<MediaStore id>`.
+- **Playable URL** (why not convertFileSrc): Capacitor's `_capacitor_file_` / `_capacitor_content_` routes answer a
+  Range request with the bytes from the START of the file labelled as the asked range (seeking would play garbage),
+  and content:// can't load from the https://localhost page. So `LocalMusicWebViewClient` (a BridgeWebViewClient that
+  forwards every other call to the previous client) answers `https://localhost/_marrow_local_/audio/<id>` itself with
+  real 206 answers from the MediaStore file descriptor, and `/art/<id>?s=<px>` with a small JPEG made on demand
+  (loadThumbnail on 10+, album art / embedded picture before; LRU 4 MB; 404 = skeleton fallback). Same origin →
+  equalizer / visualizer can route it; the lock-screen cover is read by JS into a data: URL. Screen off: same
+  WebView <audio>, kept alive by MarrowMedia's foreground service. If another plugin also wraps the WebView client,
+  wrap the CURRENT one the same way (`bridge.getWebViewClient()`), never replace it.
+- **No plugin (website, APK 1.2.0 and older via OTA)**: "Pick audio files" (`#lmFile`, multiple) → blob: URLs for this
+  visit (`local:f-<hash>`), names from ID3v2 (title / artist / album / cover) or "Artist - Title.ext", lengths from
+  metadata. After a reload such a song can't play (toast `localGone`, never a dead blob: autoplay).
+- Page: Play / Shuffle (the list from the tapped song, then its start; at most 500 songs), search (every word over
+  title / artist / album / folder), sort Recently added / Title / Artist / Album (`marrowLocalSortLS`), chips Songs /
+  Albums / Artists / Folders (a card opens its songs on the page; Back closes it = NavStack overlay `local-group`),
+  150 rows at a time + Show more, ⋮ = Play next / Show album / Show artist (no like / playlist / share: a `local:` id
+  means nothing on another device).
+- Playback: `PlaySongService.playLocal` (before the web/app split, so both modes): no library-copy match, no radio,
+  lyrics by title + artist, preload of the next one. Zero server load: `PlaybackExtrasService.send` and
+  `TasteService.recordTaste` skip `local:` ids (history stays on the device).
+- Test: `frontend/test/local-music.mjs` (mock `window.__marrowLocalMusicMock` gated by localStorage `lmMock`, a local
+  WAV server with Range = the plugin routes; App mode; desktop + `MOBILE=1`). Untested without a phone: the Java
+  (compiles only in CI), real MediaStore, thumbnails, permission dialogs, Range serving, screen-off playback.
 
 # PURPOSE: this whole project is a RESEARCH project (read first)
 Marrow exists **for research**: to study and compare how a music player can get its catalog, audio and lyrics,

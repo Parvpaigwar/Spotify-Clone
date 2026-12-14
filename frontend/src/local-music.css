@@ -1,0 +1,143 @@
+/* "On this phone": the phone's own audio files (browse/local-music/). Builds on the playlist page
+   (.pl-hero, .pl-actions, .pl-search, .pl-menu, .pl-empty from playlists.css; .dl-sort from downloads.css). */
+
+.lm-cover { position: relative; }
+.lm-cover-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--ytm-accent, #b07cff);
+  color: #0d0714;
+  font-size: 22px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.lm-stats { flex-wrap: wrap; }
+
+/* ---------- permission card ---------- */
+.lm-perm {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  max-width: 720px;
+  margin: 8px 0 24px;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(107, 43, 217, 0.28), rgba(30, 14, 48, 0.6));
+  border: 1px solid rgba(176, 124, 255, 0.22);
+}
+.lm-perm img { width: 104px; height: auto; flex: none; filter: drop-shadow(0 10px 24px rgba(107, 43, 217, 0.5)); }
+.lm-perm h2 { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+.lm-perm p { color: var(--text-sub); font-size: 14px; line-height: 1.5; margin-bottom: 14px; }
+.lm-perm p b { color: var(--text); }
+.lm-perm-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.lm-perm-actions .ytm-pill,
+.lm-pick,
+.lm-empty .ytm-pill { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; font-weight: 700; }
+
+/* ---------- action row ---------- */
+.lm-actions { flex-wrap: wrap; row-gap: 12px; }
+.lm-actions > .lm-search { margin-left: auto; }
+.lm-actions .lm-pick { white-space: nowrap; }
+.lm-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+
+/* ---------- song rows (like the Downloads page: no album column, ⋮ always visible) ---------- */
+.lm-tracks .ytm-track,
+.pl-tracks.lm-tracks:has(.ytm-track-cover):not(:has(.ytm-track-album)) .ytm-track:not(.ytm-track--static) {
+  grid-template-columns: 44px auto minmax(0, 1fr) auto 52px;
+}
+.lm-tracks .ytm-track-actions { opacity: 1; display: flex; align-items: center; }
+.lm-tracks .lm-more { color: var(--text-sub); }
+.lm-tracks .lm-more:hover { color: var(--text); }
+.lm-tracks .ytm-track-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-more-btn { display: block; margin: 12px auto 4px; }
+
+/* ---------- album / artist / folder cards ---------- */
+.lm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 18px 14px;
+}
+.lm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 12px;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+.lm-card:hover,
+.lm-card:focus-visible { background: rgba(255, 255, 255, 0.06); }
+.lm-card-art {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-bottom: 6px;
+  background: #24152f;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+.lm-card-art.is-round { border-radius: 50%; }
+.lm-card-art--folder {
+  display: grid;
+  place-items: center;
+  font-size: 44px;
+  color: var(--ytm-accent, #b07cff);
+  background: linear-gradient(145deg, rgba(107, 43, 217, 0.35), rgba(30, 14, 48, 0.8));
+}
+.lm-card b,
+.lm-card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-card b { font-size: 14px; font-weight: 700; }
+.lm-card small { color: var(--text-sub); font-size: 12.5px; }
+
+/* ---------- an open album / artist / folder ---------- */
+.lm-group-head { display: flex; flex-direction: column; gap: 14px; margin: 0 0 14px; }
+.lm-group-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+.lm-group-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.lm-group-title img { width: 72px; height: 72px; flex: none; border-radius: 8px; object-fit: cover; background: #24152f; }
+.lm-group-title img.is-round { border-radius: 50%; }
+.lm-group-title > div { min-width: 0; }
+.lm-group-title h2 { font-size: 22px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-group-title small { color: var(--text-sub); font-size: 13px; overflow-wrap: anywhere; }
+
+/* ---------- settings + notes ---------- */
+.lm-settings {
+  margin: 28px 0 8px;
+  padding: 6px 4px;
+  border-top: 1px solid var(--ytm-line, rgba(255, 255, 255, 0.1));
+  max-width: 640px;
+}
+.lm-note { color: var(--text-sub); font-size: 13px; margin: 14px 4px 4px; line-height: 1.5; }
+.lm-note .ytm-link { font-size: inherit; }
+.lm-empty .ytm-pill { margin-top: 12px; }
+
+/* ===================== Phones ===================== */
+@media (max-width: 768px) {
+  .lm-tracks .ytm-track,
+  .pl-tracks.lm-tracks:has(.ytm-track-cover):not(:has(.ytm-track-album)) .ytm-track:not(.ytm-track--static) {
+    grid-template-columns: 22px auto minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 4px 0;
+  }
+  .lm-tracks .ytm-track-time,
+  .lm-album { display: none; }
+  .lm-cover-badge { width: 38px; height: 38px; font-size: 19px; right: 8px; bottom: 8px; }
+  .lm-perm { flex-direction: column; text-align: center; padding: 18px 16px; }
+  .lm-perm img { width: 88px; }
+  .lm-perm-actions { justify-content: center; }
+  .lm-actions { gap: 14px; }
+  .lm-actions > .lm-search { order: 5; flex: 1 1 100%; width: 100%; margin-left: 0; }
+  .lm-actions .lm-pick { padding: 0 14px; }
+  .lm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
+  .lm-card { padding: 6px; }
+  .lm-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .lm-chips::-webkit-scrollbar { display: none; }
+}

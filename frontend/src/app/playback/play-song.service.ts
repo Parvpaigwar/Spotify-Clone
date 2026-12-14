@@ -29,6 +29,7 @@ import { RadioService } from './radio.service';
 import { PlaybackExtrasService } from './playback-extras.service';
 import { SessionHistoryService } from './session-history.service';
 import { DownloadsService } from './downloads/downloads.service';
+import { LocalMusicService, isLocalSongId } from '../browse/local-music/local-music.service';
 
 @Injectable({ providedIn: 'root' })
 export class PlaySongService {
@@ -51,6 +52,7 @@ export class PlaySongService {
   private readonly extras = inject(PlaybackExtrasService);
   private readonly session = inject(SessionHistoryService);
   private readonly downloads = inject(DownloadsService);
+  private readonly localMusic = inject(LocalMusicService);
 
   private request = 0; // latest playSong call; older lookups are ignored
   /** The song the player actually holds (its link / video was handed to the player); null while one is being found. */
@@ -115,7 +117,7 @@ export class PlaySongService {
     }
 
     // An online song we also have in our own library: play our copy (no server round-trip)
-    const copy = this.library.libraryCopy(existingsong, arrLocalStoragesong);
+    const copy = isLocalSongId(existingsong.id) ? null : this.library.libraryCopy(existingsong, arrLocalStoragesong);
     if (copy) {
       this.queue.removeFromUpNext(existingsong.id);
       return this.playSong(copy.id, { autoplay, fromHistory, resumeAt });
@@ -143,6 +145,7 @@ export class PlaySongService {
 
     const key = String(existingsong.id);
     const isItunes = key.startsWith('itunes:');
+    if (isLocalSongId(key)) return this.playLocal(existingsong, autoplay, startAt, resuming, myRequest);
     if (isWeb) return this.playWeb(existingsong, autoplay, myRequest);
 
     // Older iTunes cards: find the song on YouTube Music first (once; the video id is stored with the song)
@@ -237,6 +240,23 @@ export class PlaySongService {
     this.afterStart();
   };
 
+  // ---------- "On this phone" (browse/local-music/): the phone's own files, both modes ----------
+  // Plugin songs = a same-origin address served by MarrowLocalMusic (Range answers); picked files = a blob: URL of
+  // this session. No radio, no catalog lookups; lyrics by title + artist like Marrow's own songs.
+  private playLocal(song: StoredSong, autoplay: boolean, startAt: number, resuming: boolean, myRequest: number) {
+    this.nowPanel.setNowSource('library');
+    const url = this.localMusic.audioUrl(song);
+    if (!url) {
+      this.player.markLoading(false);
+      this.player.stop();
+      if (autoplay) this.toast.showToast('localGone', song.songName);
+      return;
+    }
+    if (!resuming) this.lyrics.showLyrics(song, { synced: true });
+    this.player.playAudio(url, { autoplay, startAt });
+    this.afterStart();
+  }
+
   private needsYouTube = (song: StoredSong, autoplay: boolean) =>
     autoplay && Boolean(this.youtube.youtubeEnabled && (song.youtubeQuery || song.videoId)) && !this.library.libraryCopy(song);
 
@@ -298,6 +318,11 @@ export class PlaySongService {
     const song = songs.find((s) => String(s.id) === String(id));
     const target = this.library.libraryCopy(song, songs) || song;
     if (!target) return;
+    if (isLocalSongId(target.id)) {
+      const url = this.localMusic.audioUrl(target);
+      if (url) this.player.preloadNext(url);
+      return;
+    }
     const online = String(target.id).startsWith('itunes:') || String(target.id).startsWith('yt:');
     if (isWeb) return online ? undefined : this.player.preloadNext(target.songAudio); // the IFrame player can't be warmed
     if (target.videoId) {
