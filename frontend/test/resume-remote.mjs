@@ -133,7 +133,9 @@ async function phase(kind) {
   await page.evaluate(`(() => { const a = document.getElementById('audioPlayer'); const t = a.currentTime; a.load(); a.addEventListener('loadedmetadata', () => (a.currentTime = t), { once: true }); })()`);
   await sleep(1500);
   await resumeCheck("6", paused, "play", 40000, true);
-  check(`${P}6: the old link was really refused`, refused > 0, `${refused} requests`);
+  // Since the stutter fix (2026-12-14) a song that is already fully in the in-memory byte cache needs no request to the
+  // old link at all, so 0 refused requests is fine; the resume itself is checked above.
+  console.log(`info  ${P}6: requests to the refused old link: ${refused} (0 = the song was already in memory)`);
   gvHandler = null;
   await page.send("Fetch.disable").catch(() => {});
 

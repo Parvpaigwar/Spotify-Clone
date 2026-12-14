@@ -425,3 +425,18 @@
 @media (max-width: 768px) and (prefers-reduced-motion: reduce) {
   .fdr, .fdr-backdrop { transition: none; }
 }
+
+/* Player bar + tab bar more see-through (user 2026-12-14): frosted glass instead of solid black; the top edge still
+   fades into the page. The blur keeps text readable over busy covers. */
+@media (max-width: 768px) {
+  .App .App__now-playing-bar {
+    background: linear-gradient(180deg, rgba(11, 9, 14, 0) 0, rgba(11, 9, 14, 0.5) 26px, rgba(11, 9, 14, 0.62) 100%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+  .m-tabs-host {
+    background: rgba(11, 9, 14, 0.66);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+}

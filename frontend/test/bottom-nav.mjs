@@ -68,7 +68,7 @@ async function phone(width, tag) {
     const s = await session(p, USER, true);
     // ---------- layout ----------
     const g = await p.evaluate(geometry);
-    check(`${tag}: 5 tabs in order Home · Jam · Your Library · Friends · Create`, g.labels.join("|") === "home:Home|jam:Jam|library:Your Library|friends:Friends|create:Create", g.labels.join("|"));
+    check(`${tag}: 5 tabs in order Your Library · Jam · Home · Friends · Create`, g.labels.join("|") === "library:Your Library|jam:Jam|home:Home|friends:Friends|create:Create", g.labels.join("|"));
     check(`${tag}: tab bar at the bottom edge`, g.tabs && g.tabs.bottom === g.h && g.tabs.h >= 56 && g.tabs.vis === "visible", JSON.stringify(g.tabs));
     check(`${tag}: player bar directly above the tab bar, fully on screen`, g.bar && Math.abs(g.bar.bottom - g.tabs.top) <= 1 && g.bar.top >= 0 && g.bar.vis === "visible", JSON.stringify(g.bar));
     check(`${tag}: player bar compact (≤ 170px)`, g.bar && g.bar.h <= 170, `h=${g.bar?.h}`);
