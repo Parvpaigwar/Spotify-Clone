@@ -26,7 +26,9 @@ public class MediaPlaybackService extends Service {
 
     private static final String TAG = "MarrowMedia";
     static final String ACTION_UPDATE = "com.parvpaigwar.marrow.media.UPDATE";
-    static final String ACTION_PLAY_PAUSE = "com.parvpaigwar.marrow.media.PLAY_PAUSE";
+    static final String ACTION_PLAY_PAUSE = "com.parvpaigwar.marrow.media.PLAY_PAUSE"; // notifications drawn by APKs ≤ 1.2.0
+    static final String ACTION_PLAY = "com.parvpaigwar.marrow.media.PLAY";
+    static final String ACTION_PAUSE = "com.parvpaigwar.marrow.media.PAUSE";
     static final String ACTION_NEXT = "com.parvpaigwar.marrow.media.NEXT";
     static final String ACTION_PREVIOUS = "com.parvpaigwar.marrow.media.PREVIOUS";
     static final String ACTION_DISMISS = "com.parvpaigwar.marrow.media.DISMISS";
@@ -107,7 +109,11 @@ public class MediaPlaybackService extends Service {
             return START_NOT_STICKY;
         }
         String action = intent != null ? intent.getAction() : null;
-        if (ACTION_PLAY_PAUSE.equals(action)) {
+        if (ACTION_PLAY.equals(action)) {
+            np.dispatch("play", Double.NaN);
+        } else if (ACTION_PAUSE.equals(action)) {
+            np.dispatch("pause", Double.NaN);
+        } else if (ACTION_PLAY_PAUSE.equals(action)) {
             np.dispatch(np.isPlaying() ? "pause" : "play", Double.NaN);
         } else if (ACTION_NEXT.equals(action)) {
             np.dispatch("nexttrack", Double.NaN);

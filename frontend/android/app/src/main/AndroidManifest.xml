@@ -126,6 +126,16 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Earbuds / headset Play while the lock-screen player is hidden (long pause): media/MediaButtonEvents.java.
+             Only reached through the session's own PendingIntent (sent as Marrow), so it isn't exported. -->
+        <receiver
+            android:name=".media.MediaButtonEvents"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
         <!-- In-app updates: downloaded release APKs handed to the system installer (updates/MarrowUpdaterPlugin.java) -->
         <provider
             android:name=".updates.UpdateFileProvider"
