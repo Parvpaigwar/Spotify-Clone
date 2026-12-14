@@ -12,6 +12,42 @@ This repo must ALWAYS use the **Parvpaigwar** GitHub account (`parvpaigwar@gmail
 - Do not pass `--author` or set `GIT_AUTHOR_*` / `GIT_COMMITTER_*` env vars to any other identity.
 
 ---
+# PENDING WORK (developer, 2026-12-14) — do these next, one agent each; remove an item once it ships
+Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[optional]` in the tag notes).
+**Where the stopped agents (2026-12-14) got to:**
+| # | Goal (done = …) | Got to | Next steps |
+|---|---|---|---|
+| 1 stutter | a never-played song starts within ~2 s and doesn't stop in its first 30 s, EQ on or off, on a 4G phone | Branch `f1214-stutter` (pushed) = origin/main + ONE commit: the unfinished, never-run measurement test `frontend/test/start-stutter.mjs` (cases off / eq / balance × 4g / slow net, CPU 4×; logs pause/seek/load calls with stacks; `marrowEqBytesLS=1` forces the EQ MediaSource path in the browser; it expects a `window.__marrowFetchCost` hook that does NOT exist yet). No cause found, no fix. | run the test on main → note stalls per case → find the cause (suspects in item 1) → fix → test shows ≤ 1 stall / ≤ 1.5 s → OTA |
+| 2 downloads | downloads survive app updates / reinstalls and live as real files in `Music/Marrow Music/` (or a folder the user picks) | Branch `f1214-dl-folder`: nothing written (only read the code). | first find WHY downloads vanished (item 2), then plugin `MarrowFiles` + JS + migration + test `downloads-folder.mjs` with a mocked plugin → APK v1.3.0 |
+| 3 on this phone | the phone's own songs play inside Marrow's UI | Branch `f1214-local-music`: nothing written. | plugin `MarrowLocalMusic` + page + file-picker fallback (OTA) + test `local-music.mjs` with a mocked plugin → APK v1.3.0 |
+| 4 resume | Play from earbuds / notification always restarts the song after a pause | not started (reported after the agents were stopped) | reproduce the cases in item 4, fix native + JS → APK v1.3.0 (JS part OTA) |
+1. **Start-of-song stutter (OTA):** songs never played before play ~1 s, stop, play 1 s… for the first 20–30 s
+   (cached / downloaded songs are fine). Measure first (stalls in the first 30 s, throttled network, EQ off / on,
+   balance changed). Suspects: the equalizer/balance MediaSource path (512 KB CapacitorHttp ranges too slow / not
+   read ahead; a saved balance that isn't exactly neutral routing everyone), competing fetches at song start
+   (visualizer analysis of the same song, next-song preload, cover colour), a pause/play/seek loop (start watchdog,
+   network.service reconnect, noisy pause, resume, sleep fade), throttled player-client URLs.
+2. **Downloads lost after an update + store them on the phone (APK):** a user's downloads vanished after updating.
+   Find the cause (OTA bundle switch changing origin → other IndexedDB? storage eviction without
+   navigator.storage.persist()? reinstall from the website?). Then save downloads as real files in
+   `Music/Marrow Music/` by default (MediaStore, "Artist - Title.ext"), "Choose folder…" setting (SAF tree URI),
+   rebuild the list from the folder after a reinstall (sidecar index), migrate existing IndexedDB downloads, remove =
+   delete the file. New local plugin `MarrowFiles`; old APKs keep IndexedDB (+ persist()).
+3. **"On this phone": play the phone's own audio files in Marrow (APK + OTA fallback):** plugin `MarrowLocalMusic`
+   (READ_MEDIA_AUDIO / READ_EXTERNAL_STORAGE asked on first open, MediaStore query, thumbnails), Library item +
+   Features tile + page (Songs / Albums / Artists / Folders, search, sort, Play / Shuffle), ids `local:<id>`, normal
+   player (lock screen, EQ, autoplay within the local list), no server load. Fallback without the plugin / website:
+   "Pick audio files" (file input → blob: URLs, this session).
+4. **Resume from earbuds / notification sometimes does nothing (APK + JS):** pause from Bluetooth buds, then play
+   from the buds or the notification's Play button → sometimes nothing starts and the notification Play button
+   seems not clickable. Check MarrowMedia (`android/.../media/`): MediaSession state/actions after a pause
+   (ACTION_PLAY kept in PlaybackState actions? session still active? foreground service demoted / notification
+   rebuilt without the play intent?), media-button routing after the noisy receiver (v1.2.0), the 60 s wake lock
+   after pause, the WebView being frozen when paused (JS listener never runs → needs a native resume path or
+   keeping the renderer alive), and JS `PlayerService` stuck states (expired googlevideo URL after a long pause →
+   must reload instead of play(); `reloadCurrent`).
+5. **~2026-12-17: OTA switch** — set `bundleJsonFor` in `frontend/ota-apks.json` to "1.2.0" (see "OTA for older APKs").
+
 # PURPOSE: this whole project is a RESEARCH project (read first)
 Marrow exists **for research**: to study and compare how a music player can get its catalog, audio and lyrics,
 specifically the architecture of **SimpMusic** (open-source YouTube Music client; design notes in
