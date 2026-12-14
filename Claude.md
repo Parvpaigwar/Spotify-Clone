@@ -12,6 +12,37 @@ This repo must ALWAYS use the **Parvpaigwar** GitHub account (`parvpaigwar@gmail
 - Do not pass `--author` or set `GIT_AUTHOR_*` / `GIT_COMMITTER_*` env vars to any other identity.
 
 ---
+# PENDING WORK (developer, 2026-12-14) — do these next, one agent each; remove an item once it ships
+Agents were started on 1–3 and stopped before finishing (branches f1214-stutter / f1214-dl-folder / f1214-local-music
+exist with NO useful commits; start fresh from origin/main). Ship OTA where possible; native parts → APK v1.3.0
+(optional release, `[optional]` in the tag notes).
+1. **Start-of-song stutter (OTA):** songs never played before play ~1 s, stop, play 1 s… for the first 20–30 s
+   (cached / downloaded songs are fine). Measure first (stalls in the first 30 s, throttled network, EQ off / on,
+   balance changed). Suspects: the equalizer/balance MediaSource path (512 KB CapacitorHttp ranges too slow / not
+   read ahead; a saved balance that isn't exactly neutral routing everyone), competing fetches at song start
+   (visualizer analysis of the same song, next-song preload, cover colour), a pause/play/seek loop (start watchdog,
+   network.service reconnect, noisy pause, resume, sleep fade), throttled player-client URLs.
+2. **Downloads lost after an update + store them on the phone (APK):** a user's downloads vanished after updating.
+   Find the cause (OTA bundle switch changing origin → other IndexedDB? storage eviction without
+   navigator.storage.persist()? reinstall from the website?). Then save downloads as real files in
+   `Music/Marrow Music/` by default (MediaStore, "Artist - Title.ext"), "Choose folder…" setting (SAF tree URI),
+   rebuild the list from the folder after a reinstall (sidecar index), migrate existing IndexedDB downloads, remove =
+   delete the file. New local plugin `MarrowFiles`; old APKs keep IndexedDB (+ persist()).
+3. **"On this phone": play the phone's own audio files in Marrow (APK + OTA fallback):** plugin `MarrowLocalMusic`
+   (READ_MEDIA_AUDIO / READ_EXTERNAL_STORAGE asked on first open, MediaStore query, thumbnails), Library item +
+   Features tile + page (Songs / Albums / Artists / Folders, search, sort, Play / Shuffle), ids `local:<id>`, normal
+   player (lock screen, EQ, autoplay within the local list), no server load. Fallback without the plugin / website:
+   "Pick audio files" (file input → blob: URLs, this session).
+4. **Resume from earbuds / notification sometimes does nothing (APK + JS):** pause from Bluetooth buds, then play
+   from the buds or the notification's Play button → sometimes nothing starts and the notification Play button
+   seems not clickable. Check MarrowMedia (`android/.../media/`): MediaSession state/actions after a pause
+   (ACTION_PLAY kept in PlaybackState actions? session still active? foreground service demoted / notification
+   rebuilt without the play intent?), media-button routing after the noisy receiver (v1.2.0), the 60 s wake lock
+   after pause, the WebView being frozen when paused (JS listener never runs → needs a native resume path or
+   keeping the renderer alive), and JS `PlayerService` stuck states (expired googlevideo URL after a long pause →
+   must reload instead of play(); `reloadCurrent`).
+5. **~2026-12-17: OTA switch** — set `bundleJsonFor` in `frontend/ota-apks.json` to "1.2.0" (see "OTA for older APKs").
+
 # PURPOSE: this whole project is a RESEARCH project (read first)
 Marrow exists **for research**: to study and compare how a music player can get its catalog, audio and lyrics,
 specifically the architecture of **SimpMusic** (open-source YouTube Music client; design notes in
