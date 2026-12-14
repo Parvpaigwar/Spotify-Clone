@@ -430,9 +430,9 @@
    the same fade-in from the page as before, only lighter, and no backdrop blur. */
 @media (max-width: 768px) {
   .App .App__now-playing-bar {
-    background: linear-gradient(180deg, rgba(11, 9, 14, 0) 0, rgba(11, 9, 14, 0.8) 22px, rgba(11, 9, 14, 0.9) 40%);
+    background: linear-gradient(180deg, rgba(11, 9, 14, 0) 0, rgba(11, 9, 14, 0.8) 22px, rgba(11, 9, 14, 0.9) 40%, #0b090e 100%);
   }
-  .m-tabs-host { background: rgba(11, 9, 14, 0.9); }
+  .m-tabs-host { background: #0b090e; } /* = the player bar's bottom colour: one surface, no seam */
 }
 
 /* Your Library tab: chips get the full width (they scroll, with a soft fade at the edge) and the sort sits on its own
