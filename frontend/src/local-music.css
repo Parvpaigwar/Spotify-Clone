@@ -141,3 +141,16 @@
   .lm-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .lm-chips::-webkit-scrollbar { display: none; }
 }
+
+/* Empty state: picture, text and button stacked and centred (the playlist empty row squeezed the button on phones) */
+.pl-empty.lm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 24px 16px 8px;
+}
+.pl-empty.lm-empty img { width: 120px; height: auto; margin: 0; }
+.pl-empty.lm-empty p { max-width: 320px; margin: 0; line-height: 1.45; }
+.pl-empty.lm-empty .ytm-pill { margin-top: 4px; white-space: nowrap; flex: 0 0 auto; }
