@@ -178,6 +178,10 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
             ["Link copied", "Send it to a fellow skeleton."],
         ],
     },
+    logCopied: {
+        art: [pin("vinyl-hands")],
+        lines: [["Log copied", "Paste it in a message to the people who build Marrow."]],
+    },
     linkCopiedInsta: {
         art: [pin("vinyl-hands"), pin("dancing-earbuds")],
         lines: [["Link copied", "Paste it in Instagram: a chat or your story."]],

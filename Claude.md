@@ -1648,6 +1648,40 @@ Test: `APP=http://localhost:4391/ CDP_PORT=9691 node --experimental-websocket te
 results, e.g. a long song); `equalizer.mjs` 56/56, `eq-balance.mjs` 47/47, `autoplay.mjs app` pass (run them one
 after another: they share the guest's preferences).
 
+## Phone: song restarting in its first 30 s (2026-12-15, branch f1215-phonefix, OTA)
+Report (Realme RMX3521, Android 14, APK 1.3.0 + OTA 1.3.0-web.20.1, App mode, a 10:16 catalog song, on weak Wi-Fi):
+the time ran 0:17 → 0:22, jumped to 0:00 with duration 0:00, came back ~0:25, paused, played…; worse after seeking to
+the middle and back. 0:00 / duration 0:00 = `markLookup` + `playAudio` of the player's error recovery (`recoverAt` →
+`reloadCurrent({resumeAt})` → fresh link → a NEW MediaSource from byte 0), i.e. the byte stream had failed.
+**Ways the native path ended in a reload (most likely first):** 1) any single range failing for a network reason
+(CapacitorHttp read timeout 30 s / connection reset / 5xx on a weak network) → `fail()` → `endOfStream('network')` →
+element error → reload; no retry at all (reproduced in Chrome: old code 3 src loads + 2 errors in the first 40 s);
+2) `QuotaExceededError` in the first 30 s: the whole song (up to 420 s ahead) was appended, and with nothing played
+yet to remove (`cut <= 1`) it failed with 'quota' (a 10-min song ≈ 10 MB, SourceBuffer audio quota ≈ 12 MB; after a
+seek to the middle both regions are kept → worse); replays from `byteCache` appended the whole song at once too;
+3) far seek: the pump kept waiting for the old position's range (CapacitorHttp can't be cancelled) and, after a
+seek BACK into audio that was already there, kept downloading at the far position → a gap → stall; 4) a refused
+link whose fresh link is another format (songKey differs) → fail → reload; 5) start watchdog (15 s) while the
+MediaSource was still filling on a slow phone network. Not found: total = 0 handling (a missing Content-Range fails
+before playing), 206 vs 200 (now handled anyway: a 200 is cut to the asked range).
+**Fix (all `frontend/src`):** `byte-stream.ts`: a range that fails for a network reason is asked again (3×, 0.6 / 1.2 /
+2.4 s); never more than 6 MB ahead of the playhead (`MAX_AHEAD_BYTES`); SourceBuffer full = remove long-played and
+far-away (earlier seek) audio, else keep the bytes and wait for the playhead (never an error); cached songs appended
+gradually; a seek wakes the pump at once (`wake`); `retarget()` moves the download back to where the playhead's part
+ends (seek back); stall check (playing, nothing buffered, no byte for 12 s → fail). **Safety net**
+(`EqualizerService.streamFailed`): a failed stream no longer errors the element: the SAME song continues at the same
+second from its direct link (as before v1.3.0), once per song; after 2 failures every song this session plays
+direct (`byteFallback`). Equalizer routed → one fresh stream instead (a direct link would be silent). Start watchdog:
+one more 15 s while bytes arrive (`SourceHook.busy`).
+**Playback log** (`playback/playback-log.ts`, localStorage `marrowPlayLogLS`, last 120): ranges (from-to, ms, bytes,
+failures / retries), element waiting / stalled / playing / pause / seeking / error, src changes (mediasource /
+direct, host + itag only), recoveries; failures + path switches also go to the device diag log. Admins: Profile →
+Settings → "Playback log" (`browse/playback-log.component.ts`, Copy log / Clear); `window.__marrowPlayLog()`.
+Test: `test/native-playback.mjs` (CapacitorHttp-like base64 + delay, CDP fails ranges `FAILS=4,9,15` / `DROPALL=1`,
+`NETTYPE=wifi|cellular`, a long song, seek to the middle and back; `MOBILE=1`; `window.__marrowNativeHttp` lets a
+test replace the native transport). Untested on the phone itself (release WebView not debuggable): the admin log is
+the way to read the next report.
+
 ## Data use + Data saver (2026-12-14, branch f1214-data, all OTA)
 User (Android app): "the app eats too much internet; use as little as possible, add a Data saver; audio quality must
 NOT get worse". Lead rules: playback must stay as smooth as before (Next / autoplay start at once, start-stutter 0

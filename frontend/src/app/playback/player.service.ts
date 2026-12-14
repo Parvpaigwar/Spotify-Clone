@@ -14,6 +14,7 @@ import { UiStateService } from '../core/ui-state.service';
 import { ToastService } from '../ui/toast.service';
 import { audioRoute, prepareCrossOrigin } from '../core/audio-route';
 import { smoothly } from '../core/view-transition';
+import { describeUrl, playLog } from './playback-log';
 
 type Listener = (value?: any) => void;
 
@@ -27,6 +28,8 @@ export interface SourceHook {
   release(): void;
   /** the next song (a URL takes() accepts): fetch it ahead in the hook's own way (after the current one is loaded) */
   prefetch?(url: string): void;
+  /** the hook's stream is receiving bytes right now (the start watchdog gives it more time) */
+  busy?(): boolean;
 }
 
 const MAX_ERRORS = 3;
@@ -160,10 +163,18 @@ export class PlayerService {
       clearTimeout(this.startTimer);
       this.emit('loading', false);
     });
-    audio.addEventListener('waiting', () => this.emit('loading', true));
+    audio.addEventListener('waiting', () => {
+      playLog('media', `waiting at ${audio.currentTime.toFixed(1)} s`);
+      this.emit('loading', true);
+    });
+    audio.addEventListener('playing', () => playLog('media', `playing at ${audio.currentTime.toFixed(1)} s / ${(audio.duration || 0).toFixed(0)} s`));
+    audio.addEventListener('stalled', () => playLog('media', `stalled at ${audio.currentTime.toFixed(1)} s`));
+    audio.addEventListener('seeking', () => playLog('media', `seeking to ${audio.currentTime.toFixed(1)} s`));
+    audio.addEventListener('pause', () => playLog('media', `pause at ${audio.currentTime.toFixed(1)} s`));
     audio.addEventListener('canplay', () => this.emit('loading', false));
     audio.addEventListener('error', () => {
       if (!audio.hasAttribute('src')) return; // src removed on purpose (link lookup), not a broken song ('' = broken)
+      playLog('media', `error code ${audio.error?.code} at ${audio.currentTime.toFixed(1)} s (${describeUrl(audio.currentSrc)})`, true);
       // A song that already played and is meant to play (Play after a long pause, or the link died mid-song):
       // a fresh link at the same second, instead of the song from 0:00 / the next song
       if (isAudio() && this.audioStarted && this.wantPlay) {
@@ -191,6 +202,7 @@ export class PlayerService {
     if (this.engine !== 'audio' || !this.audioAutoplay) return; // the startup song (not playing yet) just stays in the bar
     const fallback = this.audioFallback;
     this.audioFallback = null;
+    playLog('recover', `song failed (${reason})${fallback ? ': its fallback' : ''}`, true);
     if (fallback && fallback(reason) !== false) return;
     this.audioErrors += 1;
     console.warn(`Song failed to load (${this.audioErrors}/${MAX_ERRORS}):`, audio.currentSrc || audio.src);
@@ -204,7 +216,8 @@ export class PlayerService {
   }
 
   // Autoplay watchdog (see START_TIMEOUT). Buffering with data (readyState ≥ 3) is left alone.
-  private armStartWatchdog() {
+  // A MediaSource that is still receiving bytes (slow phone network) gets one more START_TIMEOUT.
+  private armStartWatchdog(extended = false) {
     clearTimeout(this.startTimer);
     const token = this.playToken;
     this.startTimer = this.watchdog(START_TIMEOUT, () => {
@@ -212,7 +225,12 @@ export class PlayerService {
       if (token !== this.playToken || this.engine !== 'audio' || this.audioStarted || audio.paused) return false;
       return audio.readyState < 3;
     }, () => {
+      if (!extended && this.sourceHook?.busy?.()) {
+        playLog('media', `not started after ${START_TIMEOUT / 1000} s but bytes are arriving: waiting longer`);
+        return this.armStartWatchdog(true);
+      }
       console.warn('Song did not start in time:', this.audio.currentSrc || this.audio.src);
+      playLog('media', `did not start in time (readyState ${this.audio.readyState})`, true);
       this.audioFailed('timeout');
     });
   }
@@ -259,6 +277,7 @@ export class PlayerService {
     this.wantPlay = true;
     this.audioAutoplay = true;
     console.warn(`[media] resume failed (${why}): fresh link, continuing at ${at.toFixed(1)} s (try ${this.resumeTries}/${RESUME_RETRIES})`);
+    playLog('recover', `fresh link at ${at.toFixed(1)} s (${why}, try ${this.resumeTries})`, true);
     const src = this.requestedUrl || this.audio.currentSrc || this.audio.getAttribute('src') || '';
     const fallback = this.audioFallback;
     if (this.reloadCurrent?.({ broken: true, resumeAt: at }) === false || !this.reloadCurrent) {
@@ -335,6 +354,7 @@ export class PlayerService {
     audio.pause();
     this.sourceHook?.release();
     this.requestedUrl = '';
+    playLog('src', 'cleared (looking up the next link)');
     audio.removeAttribute('src'); // the finished song must not restart from Play
     audio.load();
     this.audioStarted = false;
@@ -493,6 +513,7 @@ export class PlayerService {
     const mapped = url ? this.sourceHook?.map(this.requestedUrl, audio) ?? null : null;
     // CORS mode first (core/audio-route.ts): lets the visualizer / equalizer read the sound without ever silencing it
     prepareCrossOrigin(audio, mapped || this.requestedUrl);
+    playLog('src', `${mapped ? 'mediasource' : 'direct'} ${describeUrl(this.requestedUrl)}${startAt > 0 ? ` from ${startAt.toFixed(1)} s` : ''}${autoplay ? '' : ' (paused)'}`);
     audio.src = mapped || url;
     audio.volume = this.volume * this.fade;
     audio.load();
@@ -678,6 +699,7 @@ export class PlayerService {
     if (this.engine !== 'audio' || !this.requestedUrl || this.lookupSince) return false;
     const audio = this.audio;
     const playing = !audio.paused && this.wantPlay;
+    playLog('recover', `same song again at ${this.positionNow().toFixed(1)} s (source switch)`);
     this.playAudio(this.requestedUrl, { autoplay: playing, startAt: this.positionNow(), fallback: this.audioFallback });
     return true;
   };

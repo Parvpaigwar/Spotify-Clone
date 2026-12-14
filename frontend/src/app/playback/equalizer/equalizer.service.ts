@@ -26,7 +26,8 @@ import { MODE_SWITCH } from '../../core/mode';
 import { audioRoute, corsSafe, routeElement, routeSafe } from '../../core/audio-route';
 import { PlayerService } from '../player.service';
 import { EqGraph } from './eq-graph';
-import { ByteStream, Prefetch, mseTypeFor, songKey } from './byte-stream';
+import { ByteStream, Prefetch, byteFallback, mseTypeFor, songKey } from './byte-stream';
+import { playLog } from '../playback-log';
 import { Capacitor } from '@capacitor/core';
 import { BAND_FREQS, BalanceSettings, BandCount, CustomPreset, EqSettings, PRESETS, defaultSettings, isActive, presetGains, resample, sanitize, sanitizeCustom } from './eq-model';
 import { audioContext } from '../../core/audio-route';
@@ -112,6 +113,7 @@ export class EqualizerService {
         this.stream = null;
       },
       prefetch: (url) => this.prefetch(url),
+      busy: () => !!this.stream?.progressing,
     });
     // first song / every song that starts: route once the source is safe and a context can run
     this.zone.runOutsideAngular(() => {
@@ -366,7 +368,9 @@ export class EqualizerService {
     if (!url || !/^https?:/i.test(url)) return false;
     // catalog audio (googlevideo, or its dev proxy / the Marrow bridge): always, equalizer or not, because a plain
     // <audio> gets a paced whole-file stream and stutters at the start of fresh songs (byte-stream.ts, Claude.md)
-    if (catalogAudio(url) && !!mseTypeFor(url)) return true;
+    // …unless its byte stream already failed in this session (then the direct link, like before v1.3.0; not while
+    // the element is routed through Web Audio: a direct googlevideo link would play as silence there)
+    if (catalogAudio(url) && !!mseTypeFor(url)) return !(byteFallback.skips(url) && !audioRoute.routed);
     const force = this.forceBytes();
     if (!force && !audioRoute.native) return false; // browsers route CORS sources directly
     if (!force && corsSafe(url)) return false;
@@ -399,8 +403,31 @@ export class EqualizerService {
       return null;
     }
     const dur = Number(/[?&]dur=([\d.]+)/.exec(url)?.[1] || 0);
-    this.stream = new ByteStream(el, url, mseTypeFor(url)!, dur);
-    return this.stream.objectUrl;
+    const stream = (this.stream = new ByteStream(el, url, mseTypeFor(url)!, dur));
+    stream.onFail = (why) => this.streamFailed(stream, url, why);
+    return stream.objectUrl;
+  }
+
+  /** Safety net (2026-12-15, phone: a failing stream made the element error → the whole song reloaded, again and
+   *  again): ONE recovery per song, at the same second, without an element error. Not routed → the song's direct
+   *  link (as before v1.3.0; after 2 failures every song this session). Routed (equalizer on) → a fresh stream once.
+   *  false = not handled (the element errors and the player's usual recovery runs). */
+  private readonly restarted = new Set<string>();
+  private streamFailed(stream: ByteStream, url: string, why: string): boolean {
+    if (stream !== this.stream || this.player.currentUrl() !== url) return false;
+    const key = songKey(url);
+    if (audioRoute.routed) {
+      if (this.restarted.has(key)) return false;
+      this.restarted.add(key);
+      playLog('recover', `stream failed (${why}): fresh stream at the same second (equalizer on)`, true);
+    } else {
+      if (byteFallback.songs.has(key)) return false;
+      byteFallback.mark(key, why);
+    }
+    queueMicrotask(() => {
+      if (!this.player.restartSource()) playLog('recover', 'could not restart the song', true);
+    });
+    return true;
   }
 
   // ---------- auto-apply on output changes ----------

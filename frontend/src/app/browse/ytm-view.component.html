@@ -271,6 +271,7 @@
             <div app-data-saver-setting></div>
             <div app-download-settings></div>
             <div app-notification-settings></div>
+            @if (account$.user()?.isAdmin) {<div app-playback-log></div>}
           </section>
 
           <section class="App__section ytm-shelf ytm-settings pf-card" id="profileMore">

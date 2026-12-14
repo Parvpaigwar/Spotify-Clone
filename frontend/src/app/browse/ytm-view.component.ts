@@ -48,6 +48,7 @@ import { LocalMusicPageComponent } from './local-music/local-music-page.componen
 import { DownloadAllComponent } from '../playback/downloads/download-all.component';
 import { DownloadSettingsComponent } from '../playback/downloads/download-settings.component';
 import { DataSaverSettingComponent } from './data-saver-setting.component';
+import { PlaybackLogComponent } from './playback-log.component';
 
 interface PageData {
   header?: YtHeader;
@@ -66,7 +67,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, DataSaverSettingComponent, PhoneLibraryComponent, LocalMusicPageComponent, NotificationSettingsComponent],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, DataSaverSettingComponent, PlaybackLogComponent, PhoneLibraryComponent, LocalMusicPageComponent, NotificationSettingsComponent],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
