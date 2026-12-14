@@ -37,6 +37,7 @@ import { JamService } from '../jam/jam.service';
 import { ShareService } from './share/share.service';
 import { GoogleButtonComponent } from '../ui/google-button.component';
 import { ReportsService } from './reports/reports.service';
+import { PhoneLibraryComponent } from '../shell/bottom-nav/phone-library.component';
 import { ReportPageComponent } from './reports/report-page.component';
 import { AdminApiService } from './admin/admin-api.service';
 import { FeaturesStripComponent } from './features/features-strip.component';
@@ -62,7 +63,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, PhoneLibraryComponent],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {

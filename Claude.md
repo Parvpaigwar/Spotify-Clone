@@ -364,7 +364,7 @@ keys style, playback, playlistOrders, home, whatsNewSeenAt, nowPlayingSize, resu
 - Sidebar = ONLY the listener's own things (user decision): Liked Songs (pinned), their playlists, saved artists /
   albums / playlists, and Your Episodes once an episode is saved. The made-for-you mixes are on Home's quick links
   only; Import playlists / Listening stats are on the Profile page (the Research panel was removed).
-- Phones (≤768px): the Your Library sidebar is a DRAWER: the → button next to the logo slides it in from the left
+- (Superseded 2026-12-14 by the phone bottom tab bar, see "Phone bottom tab bar".) Phones (≤768px): the Your Library sidebar is a DRAWER: the → button next to the logo slides it in from the left
   (`ui.libraryDrawerOpen`, `.App__nav-bar.is-drawer-open`, `src/mobile.css`); the page beside it is dimmed; a tap
   there, ✕, Escape, or opening anything from it closes it. (A Home · Search · Your Library tab row was tried first
   and removed at the user's request.)
@@ -832,6 +832,38 @@ tile list, `features-hub.service.ts` = open / close / run, `features-hub.compone
 - Test: `test/features-hub.mjs` (USER_TOKEN = verified listener, ADMIN_TOKEN = is_staff, made with manage.py shell on
   a DB copy; 40 checks phone 390 / 360 + desktop 1440; screenshots `test/out/features-hub/`). profile / home /
   ytmusic / accounts-import / share-blend tests now reach Stats / Import / What's new / Friends / Blend via the hub.
+
+## Phone bottom tab bar (2026-12-14, branch f1214-nav, reference = Spotify's Android app)
+Phones only (≤768px; desktop unchanged, the bar is `display:none` there). Files: `shell/bottom-nav/`
+(`bottom-nav.service.ts` = what each tab does + which one is lit, `bottom-nav.component.ts` = the bar + the Friends /
+Create sheets, mounted in `app.html` right after the player bar, `phone-library.component.ts` = the Your Library tab
+page), styles `src/bottom-nav.css` (imported last in `angular-shell.css`). Same in Web and App mode.
+- Tabs `.m-tab[data-tab]`: **Home** (skull, `views.home()`; also closes search / the Now Playing page) · **Search**
+  (`SearchService.openPage(false)`, no keyboard until the box is tapped) · **Your Library** (view `library`; on phones
+  ytm-view's `library` case shows `section[app-phone-library]` `#phoneLibrary` and hides the desktop grid) ·
+  **Friends** (headphones icon → sheet `#friendsSheet`: Friends page, Jam, Bone Blend) · **+ Create** (sheet
+  `#createSheet`: Playlist, Equalizer, Sleep timer, Listening stats, Set vibe, App icon, What's new; the + turns
+  into ✕ / "Close"). Sheet rows `[data-action]` reuse `FEATURE_TILES` handlers (`BottomNavService.feature(id)`).
+  The tab tapped last stays lit on pages no tab owns; friends / jam / blend pages light Friends.
+- Library page: two tiles `#plibDownloads` (DownloadsService.open) and `#plibLocal` "Your songs" (the phone's own
+  music: `BottomNavService.openLocalMusic()`; **TODO(local-music)**: the "On this phone" view registers itself with
+  `registerLocalMusic(() => views.open({kind: 'local-music'}))` or replaces that body; until then a "coming soon"
+  toast), header Search / Import `#plibImport` / New playlist, chips + sort, then Liked Songs + every playlist, blend
+  and saved item (`LibraryItemsService`, Downloads left out: it has its tile).
+- Layout: `.App` gets `padding-bottom: var(--m-tab-h)` (56px + safe area), the player bar (a bit more compact: 46px
+  cover, 40px buttons, 46px play) is the grid's last row right above the fixed bar `.m-tabs-host` (z 16; it owns the
+  safe-area inset now). Search page (z 15) keeps the bar with Search lit; the Now Playing page (z 20) covers it (slides
+  down, visibility hidden); a Create / Friends sheet (z 70) dims everything incl. the player bar while the bar rises
+  above it (`.is-over-sheet` z 71). Toasts, the mini video, the Jam pill (`--m-player-h`) and the search page's
+  bottom padding add `--m-tab-h`. Phone top bar = profile picture top-left + search box (logo hidden: Home is a tab).
+- Removed on phones: the home → drawer chip and the Features chip (hidden by CSS), the swipe-right Library drawer
+  (`drawer-swipe.ts` no longer installed; the drawer component stays for desktop). Report a bug / My reports / Admin
+  were already on the Profile page (`#reportProfileRow`, `#myReportsProfileRow`, `#adminProfileRow`).
+- Back stack: tabs open pages through ViewService (one `view` entry each); the sheets are NavStack overlays
+  `tab-friends` / `tab-create` (Back, Escape, backdrop, drag down close them).
+- Test: `test/bottom-nav.mjs` (USER_TOKEN / ADMIN_TOKEN / API on a DB copy; phone 390 + 360 + admin + desktop 1440:
+  96 checks; screenshots `test/out/bottom-nav/`). `features-hub.mjs`' phone checks for the home Features chip / drawer
+  strip are now expected to fail (those entry points are gone on phones).
 
 ## Smooth animations rule
 Anything that moves continuously (ride lane, lyrics, visualizers) runs in requestAnimationFrame OUTSIDE Angular
