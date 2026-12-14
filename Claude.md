@@ -17,16 +17,9 @@ Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[option
 **Where the stopped agents (2026-12-14) got to:**
 | # | Goal (done = …) | Got to | Next steps |
 |---|---|---|---|
-| 1 stutter | a never-played song starts within ~2 s and doesn't stop in its first 30 s, EQ on or off, on a 4G phone | Branch `f1214-stutter` (pushed) = origin/main + ONE commit: the unfinished, never-run measurement test `frontend/test/start-stutter.mjs` (cases off / eq / balance × 4g / slow net, CPU 4×; logs pause/seek/load calls with stacks; `marrowEqBytesLS=1` forces the EQ MediaSource path in the browser; it expects a `window.__marrowFetchCost` hook that does NOT exist yet). No cause found, no fix. | run the test on main → note stalls per case → find the cause (suspects in item 1) → fix → test shows ≤ 1 stall / ≤ 1.5 s → OTA |
 | 2 downloads | downloads survive app updates / reinstalls and live as real files in `Music/Marrow Music/` (or a folder the user picks) | Branch `f1214-dl-folder`: nothing written (only read the code). | first find WHY downloads vanished (item 2), then plugin `MarrowFiles` + JS + migration + test `downloads-folder.mjs` with a mocked plugin → APK v1.3.0 |
 | 3 on this phone | the phone's own songs play inside Marrow's UI | Branch `f1214-local-music`: nothing written. | plugin `MarrowLocalMusic` + page + file-picker fallback (OTA) + test `local-music.mjs` with a mocked plugin → APK v1.3.0 |
 | 4 resume | Play from earbuds / notification always restarts the song after a pause | not started (reported after the agents were stopped) | reproduce the cases in item 4, fix native + JS → APK v1.3.0 (JS part OTA) |
-1. **Start-of-song stutter (OTA):** songs never played before play ~1 s, stop, play 1 s… for the first 20–30 s
-   (cached / downloaded songs are fine). Measure first (stalls in the first 30 s, throttled network, EQ off / on,
-   balance changed). Suspects: the equalizer/balance MediaSource path (512 KB CapacitorHttp ranges too slow / not
-   read ahead; a saved balance that isn't exactly neutral routing everyone), competing fetches at song start
-   (visualizer analysis of the same song, next-song preload, cover colour), a pause/play/seek loop (start watchdog,
-   network.service reconnect, noisy pause, resume, sleep fade), throttled player-client URLs.
 2. **Downloads lost after an update + store them on the phone (APK):** a user's downloads vanished after updating.
    Find the cause (OTA bundle switch changing origin → other IndexedDB? storage eviction without
    navigator.storage.persist()? reinstall from the website?). Then save downloads as real files in
@@ -1520,6 +1513,48 @@ overlay in `app.ts`). OTA only (no APK).
 - Test: `frontend/test/add-to-playlist.mjs` (App mode; makes one verified throwaway `atp_*` user, so it needs
   `DB=<the SQLite copy the API runs on>`; desktop 32/32, `MOBILE=1` 390 33/33, `WIDTH=360` 33/33; screenshots
   `test/out/add-to-playlist/`). `test/downloads.mjs` now starts its downloads from the rows' ⋮ menu (desktop 56/56).
+## Start-of-song stutter: catalog songs through the MediaSource, always (2026-12-14, branch f1214-stutter, OTA)
+User report (Android app): songs never played before play ~1 s, stop, play 1 s… for the first 20–30 s; songs played
+before are fine. Measured from this Mac (a Jio IP, like the phones) with Node probes on device-resolved links and
+`frontend/test/start-stutter.mjs` (headless Chrome, CDP throttling 4g ≈ 9 Mbps / slow 1.6 Mbps, 150 ms, CPU 4×):
+- **Root cause: googlevideo paces whole-file requests.** A plain `<audio>` can only ask for `Range: bytes=0-`; for
+  many links googlevideo then sends ~2× playback speed in 16 KB lumps with gaps (a 12 MB song: 32 KB/s every time,
+  in-app a long song got 120 / 300 / 501 KB after 5 / 10 / 15 s), and sometimes nothing at all for 15 s at the
+  start of a fresh song (first test run: two songs stuck at 0:00 until the 15 s watchdog). Bounded ranges of the
+  same link come at 1–3 MB/s. That matches "1 s play / 1 s stop until ~30 s in" (the buffer only grows at ~1×
+  once the next-song warmer shares the link) and "played before = fine" (the WebView's HTTP cache has the bytes).
+- Competition at the start: the next-song warmer (`PlayerService.preloadNext`) started 2–8 s into every song and
+  downloaded the whole next song in parallel (up to 3.3 MB in the first 10 s); the visualizer's analysis fetched the
+  same song a second time (1 MB × 3). No pause / seek / reload loop was found (all calls logged with stacks).
+- Also found: ~1 in 8 VISIONOS links stop after the first ~900 KB (403 for any later range, and then for the whole
+  link); IOS_PRODUCER links for the same songs were fine.
+**Fix (all `frontend/src`, OTA):**
+- `playback/equalizer/byte-stream.ts` feeds EVERY catalog song (googlevideo, or the dev `/__yt/gv` proxy / bridge;
+  not iOS) through the same-origin MediaSource, equalizer on or off (`EqualizerService.wantsBytes` → `catalogAudio`).
+  Ranges: 128 KB first (≈ 8 s, starts fast), 256 KB, 512 KB, then 1 MB; 2 in flight while < 20 s is buffered,
+  then 3; the needed range is asked for twice if it hasn't come after 2.5 s while < 4 s is buffered (`hedged`);
+  a seek / skipped intro aborts the old position's ranges and starts small again (also when it comes before the
+  sidx map arrived). A refused range (403) asks PlaySongService for a fresh link (`setRelink`: invalidateAudio
+  blames the client → the next client) and continues from the same byte, the element never notices; if that
+  fails the client is blamed (health) and the usual error recovery runs.
+- `byteCache` (same file): complete songs in memory (6 songs / 48 MB, ≤ 16 MB each), key = itag + clen + lmt
+  (links' `id=` changes per lookup). Replays need no network; `Prefetch` loads the NEXT song into it only after the
+  current song is completely fetched (SourceHook `prefetch`, replaces the warmer for catalog songs); the
+  visualizer's analysis (`audio-analysis-track.ts`) takes the playing song's bytes from it instead of a 2nd download.
+- Equalizer off still = not routed through Web Audio (only the source is a blob: URL now).
+**Numbers (time to first sound / stalls in the first 30 s), before → after (last full run: 12/12 pass):**
+4g off: 14.6 s / never started (2 of 2 songs stuck on the first run; 0.7–1.2 s on a good run) → 0.9–1.1 s, 0 stalls;
+4g eq / balance: 3.9–11.7 s, 1 stall up to 3.5 s → 0.8–1.0 s, 0 stalls; slow off: 1.1–5.6 s → 1.7–2.0 s; slow eq /
+balance: 6.3–7.2 s → 1.6–1.9 s, 0 stalls (incl. a song whose intro SponsorBlock skips at 1.9 s: was 7.7–8.5 s
+stopped); long song (10 MB) off: paced 120 KB in 5 s → 4 MB in 5 s; NATIVE=1 (CapacitorHttp-like cost) 4g 1.7–2.5 s,
+0 stalls; REFUSE=1 (a 403 at 900 KB): no reload, no stall. Earlier runs with a worse network: 4g up to 3.5 s.
+Untested on a phone: CapacitorHttp speed for 1 MB ranges (it can't be cancelled; hedged / dropped ranges still
+download), memory of the cache, screen-off start of the next song.
+Test: `APP=http://localhost:4391/ CDP_PORT=9691 node --experimental-websocket test/start-stutter.mjs`
+(`CASES=off,eq,balance NETS=4g,slow SONGS=2`, `NATIVE=1`, `REFUSE=1`, `QUERIES="title artist|…"` plays search
+results, e.g. a long song); `equalizer.mjs` 56/56, `eq-balance.mjs` 47/47, `autoplay.mjs app` pass (run them one
+after another: they share the guest's preferences).
+
 ## Equalizer: left / right balance + friendlier sheet (2026-12-10, user: "one earbud is quieter, let me set more volume in one ear")
 - **Balance** (`eq-model.ts` `balance: {left, right}` 0…150 %, 100 = as recorded; old saved settings without it = even;
   `panOf` / `withPan` turn the two levels into one −100…+100 balance number and back). In the Web Audio chain
