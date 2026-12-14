@@ -122,6 +122,10 @@ body.is-main-scrolled .App__top-bar::after { opacity: 0; }
   inset: -30px -24px 0 -24px;
   z-index: -1;
   background: radial-gradient(60% 90% at 12% 40%, color-mix(in srgb, var(--ytm-accent, #b07cff) 30%, transparent), transparent 70%);
+  /* the glow reached its box's top edge and cut off in a straight line (user 2026-12-14: "a line in the background");
+     fade it in from the top instead */
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 45%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 45%);
   pointer-events: none;
 }
 .pf-hero .mw-profile-pic { align-items: center; gap: 26px; margin: 0; }
