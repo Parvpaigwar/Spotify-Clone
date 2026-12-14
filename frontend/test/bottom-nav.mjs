@@ -105,6 +105,7 @@ async function phone(width, tag) {
     await s.click("#plibLocal");
     await sleep(400);
     check(`${tag}: Your songs tile answers (hook / coming soon)`, await p.evaluate(`!!document.querySelector('body > .toast') || document.querySelector('.ytm-view')?.dataset.view === 'local-music'`));
+    if ((await s.view()) === "local-music") await s.back(); // the tile now opens "On this phone"
     await s.click('#phoneLibrary [data-lib-key="mix:liked"]');
     check(`${tag}: Liked Songs row opens it`, !!(await s.waitFor(`document.querySelector('.ytm-view')?.dataset.view === 'mix'`, 4000)));
     await s.back(); await s.back();
