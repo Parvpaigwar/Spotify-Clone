@@ -1780,8 +1780,11 @@ desktop Next 207/206/255 → 241/255/205, autoplay 260 → 238; Data saver Next 
 starts from the prefetched head). Covers alone (WebP vs JPEG sample of 40 real covers at 400 px): JPEG 2.3 MB, WebP
 4.7 MB → JPEG.
 
-Tests: `data-usage.mjs` (above), `data-saver.mjs` (switch, account copy, second device, WebP / card sizes, Data saver
-sizes, no warming; desktop + MOBILE=1). Untested on a phone: navigator.connection.type in the Android WebView (if it
+Tests: `data-usage.mjs` (above), `data-saver.mjs` (switch, account copy, second device, card-sized JPEG covers, Data
+saver sizes, no warming; desktop 14/14 + MOBILE=1 14/14). `equalizer.mjs` now expects the read-ahead window instead of
+the whole song when not on Wi-Fi (56/56); start-stutter (off,eq 4g) 4/4 0 stalls, autoplay app, downloads 56/56 pass;
+home.mjs / mobile-home.mjs fail the same checks on preview-1214 without these changes (episodes, Automatic vibe, cover
+flow first row). Untested on a phone: navigator.connection.type in the Android WebView (if it
 is missing, the app behaves as "not Wi-Fi": smaller read-ahead, next song head only), CapacitorHttp byte counting.
 
 ## Equalizer: left / right balance + friendlier sheet (2026-12-10, user: "one earbud is quieter, let me set more volume in one ear")
