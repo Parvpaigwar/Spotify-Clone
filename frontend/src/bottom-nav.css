@@ -431,6 +431,9 @@
 @media (max-width: 768px) {
   .App .App__now-playing-bar {
     background: linear-gradient(180deg, rgba(11, 9, 14, 0) 0, rgba(11, 9, 14, 0.8) 22px, rgba(11, 9, 14, 0.9) 40%, #0b090e 100%);
+    /* a light blur so the page behind the see-through part is soft, not readable text (user 2026-12-14) */
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
   }
   .m-tabs-host { background: #0b090e; } /* = the player bar's bottom colour: one surface, no seam */
 }
