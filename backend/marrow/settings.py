@@ -248,3 +248,7 @@ LOGGING = {
         for name in ("perf", "youtube", "streams", "lyrics", "push")
     },
 }
+
+# Android app hard-update floor (GET config → minAppVersion). Set with `fly secrets set MIN_APP_VERSION=1.3.0` only
+# AFTER that APK release is on GitHub; phones below it get the hard update popup at their next launch / resume.
+MIN_APP_VERSION = os.getenv("MIN_APP_VERSION", "").strip()

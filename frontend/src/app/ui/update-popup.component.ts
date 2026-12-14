@@ -6,7 +6,8 @@ import { App } from '@capacitor/app';
 import { environment } from '../../environments/environment';
 import { MODE_SWITCH, isApp } from '../core/mode';
 import { DeviceMusic } from '../core/device/device-music.service';
-import { CHECK_EVERY_MS, ReleaseInfo, UpdatePopup, apkOf, checkForUpdate, popupState, snoozeUpdate } from '../core/update-check';
+import { CHECK_EVERY_MS, ReleaseInfo, UpdatePopup, apkOf, checkForUpdate, compareVersions, popupState, snoozeUpdate } from '../core/update-check';
+import { YtMusicApi } from '../core/ytmusic';
 import { MarrowUpdater, MarrowUpdaterPlugin, UpdateProgress, canSelfUpdate, updateErrorText } from '../core/updater';
 import { afterStartup } from '../core/idle';
 
@@ -332,6 +333,12 @@ export class UpdatePopupComponent {
   private readonly device = isApp ? inject(DeviceMusic) : null;
   private readonly zone = inject(NgZone);
   private latest: ReleaseInfo | null = null;
+  private readonly api = inject(YtMusicApi);
+  /** Hard-update floor from OUR server (Fly env MIN_APP_VERSION → GET config.minAppVersion, 2026-12-14): checked at
+   *  every launch / return to the app, so a forced update reaches phones at once instead of within the 6 h GitHub
+   *  check. Below it → GitHub is asked right away (force) for the APK. */
+  private serverMin: string | null = null;
+  private lastForced = 0;
   private readonly mock: MarrowUpdaterPlugin | null = MODE_SWITCH ? (window as any).__marrowUpdaterMock || null : null;
   private readonly updater: MarrowUpdaterPlugin = this.mock || MarrowUpdater;
   /** this build can download + install its own update (Android app, or the dev mock) */
@@ -409,15 +416,29 @@ export class UpdatePopupComponent {
   }
 
   private check(): void {
-    App.getInfo()
-      .then((i) => i.version || environment.appVersion, () => environment.appVersion)
-      .then((v) => ((this.version = v), checkForUpdate(v, environment.releasesUrl)))
+    const serverMin = this.api
+      .config()
+      .then((c: any) => (typeof c?.minAppVersion === 'string' && c.minAppVersion.trim()) || null)
+      .catch(() => this.serverMin); // offline / server down: keep the last answer
+    Promise.all([App.getInfo().then((i) => i.version || environment.appVersion, () => environment.appVersion), serverMin])
+      .then(([v, min]) => {
+        this.version = v;
+        this.serverMin = min;
+        const below = !!min && compareVersions(min, v) === 1;
+        // below the floor → ask GitHub now (at most once a minute, GitHub allows 60 calls / hour without a login)
+        const force = below && Date.now() - this.lastForced > 60_000;
+        if (force) this.lastForced = Date.now();
+        return checkForUpdate(v, environment.releasesUrl, undefined, force);
+      })
       .then((r) => ((this.latest = r), this.show()));
   }
 
   private show(): void {
     const m = this.device?.remote.status();
-    this.setState(popupState(this.version, this.latest, m?.minAppVersion ?? null, m?.message ?? null, RELEASES_PAGE));
+    const recipeMin = m?.minAppVersion ?? null;
+    // the higher of the two floors (recipe on GitHub, server env)
+    const min = !recipeMin ? this.serverMin : !this.serverMin ? recipeMin : compareVersions(this.serverMin, recipeMin) === 1 ? this.serverMin : recipeMin;
+    this.setState(popupState(this.version, this.latest, min, m?.message ?? null, RELEASES_PAGE));
   }
 
   /** A different release resets the install progress; the same one (re-check every 6 h) keeps it. */

@@ -33,7 +33,9 @@ def config(request):
     if not settings.YOUTUBE_PIPELINE:
         features["YOUTUBE"] = False  # YouTube lyrics come from the device
     return JsonResponse({"youtubePipeline": settings.YOUTUBE_PIPELINE, "allowGuest": settings.ALLOW_GUEST,
-                         "googleSignIn": bool(settings.GOOGLE_CLIENT_IDS), "features": features})
+                         "googleSignIn": bool(settings.GOOGLE_CLIENT_IDS),
+                         # hard-update floor for the Android app (env MIN_APP_VERSION, e.g. "1.3.0"; empty = none)
+                         "minAppVersion": settings.MIN_APP_VERSION or None, "features": features})
 
 
 @csrf_exempt

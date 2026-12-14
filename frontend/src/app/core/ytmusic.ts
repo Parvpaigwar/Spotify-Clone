@@ -417,7 +417,7 @@ export class YtMusicApi {
   // analytics / account (the backend's trace endpoints are not used by the app's UI)
   playbackEvent = (body: unknown) => this.send('POST', 'events/playback', body);
   analytics = (days: number) => this.get<any>('analytics/summary', { days, tz: new Date().getTimezoneOffset() });
-  config = () => this.get<{ youtubePipeline: boolean; allowGuest: boolean; googleSignIn?: boolean; features?: Record<string, boolean> }>('config');
+  config = () => this.get<{ youtubePipeline: boolean; allowGuest: boolean; googleSignIn?: boolean; minAppVersion?: string | null; features?: Record<string, boolean> }>('config');
   account = () => this.get<{ signedIn: boolean; name: string | null }>('accounts/youtube');
   signIn = (cookie: string) => this.send<{ signedIn: boolean; name: string }>('POST', 'accounts/youtube', { cookie });
   signOut = () => this.send('DELETE', 'accounts/youtube');
