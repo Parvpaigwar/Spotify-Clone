@@ -43,19 +43,11 @@ export class TopBarComponent {
     // translucent fade behind it (body.is-main-scrolled, src/profile.css). Outside Angular: no change detection.
     this.zone.runOutsideAngular(() => {
       let on = false;
-      let lastY = 0;
-      let hidden = false;
       this.document.addEventListener('scroll', (e) => {
         const el = e.target as HTMLElement;
         if (!el?.classList?.contains('App__main-view')) return;
         const next = el.scrollTop > 8;
         if (next !== on) this.document.body.classList.toggle('is-main-scrolled', (on = next));
-        // Phones: the floating header slides away while scrolling DOWN and comes back on any scroll UP (and at the
-        // top), so the page never sits under the → / search / picture (user 2026-12-14). transform only (CSS).
-        const y = el.scrollTop;
-        const hide = y > 80 && y > lastY + 2 ? true : y < lastY - 2 || y <= 80 ? false : hidden;
-        lastY = y;
-        if (hide !== hidden) this.document.body.classList.toggle('is-head-hidden', (hidden = hide));
       }, { capture: true, passive: true });
     });
   }

@@ -452,14 +452,17 @@
   .plib-sort { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 2px 4px; }
 }
 
-/* Phone header hides while scrolling down, back on scroll up (top-bar.component.ts body.is-head-hidden). The bar
-   stays fully transparent as before (user 2026-12-14: no dark backdrop). */
+/* Phone header stays put (user 2026-12-14). At the top of a page it is fully transparent as before; once the page
+   scrolls (body.is-main-scrolled) a soft night-purple shade sits behind it so nothing reads through the → / search /
+   picture; it fades out at the bottom (no hard edge). */
 @media (max-width: 768px) {
-  .App__top-bar { transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease; will-change: transform; }
-  body.is-head-hidden .App__top-bar { transform: translateY(-110%); opacity: 0; pointer-events: none; }
-}
-@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
-  .App__top-bar { transition: none; }
+  .App__top-bar::after { transition: opacity 0.2s ease; }
+  body.is-main-scrolled .App__top-bar::after {
+    display: block;
+    opacity: 1;
+    inset: 0 0 -18px;
+    background: linear-gradient(180deg, rgba(26, 16, 44, 0.97) 0%, rgba(26, 16, 44, 0.9) 70%, rgba(26, 16, 44, 0) 100%);
+  }
 }
 
 /* header: the Marrow skull (= Home) where the → button was */
