@@ -22,6 +22,7 @@ Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[option
 |---|---|---|---|
 | 1 stutter | a never-played song starts within ~2 s and doesn't stop in its first 30 s, EQ on or off, on a 4G phone | Branch `f1214-stutter` (pushed) = origin/main + ONE commit: the unfinished, never-run measurement test `frontend/test/start-stutter.mjs` (cases off / eq / balance × 4g / slow net, CPU 4×; logs pause/seek/load calls with stacks; `marrowEqBytesLS=1` forces the EQ MediaSource path in the browser; it expects a `window.__marrowFetchCost` hook that does NOT exist yet). No cause found, no fix. | run the test on main → note stalls per case → find the cause (suspects in item 1) → fix → test shows ≤ 1 stall / ≤ 1.5 s → OTA |
 | 2 downloads | downloads survive app updates / reinstalls and live as real files in `Music/Marrow Music/` (or a folder the user picks) | Branch `f1214-dl-folder`: nothing written (only read the code). | first find WHY downloads vanished (item 2), then plugin `MarrowFiles` + JS + migration + test `downloads-folder.mjs` with a mocked plugin → APK v1.3.0 |
+| 3 on this phone | the phone's own songs play inside Marrow's UI | Branch `f1214-local-music`: nothing written. | plugin `MarrowLocalMusic` + page + file-picker fallback (OTA) + test `local-music.mjs` with a mocked plugin → APK v1.3.0 |
 | 4 resume | Play from earbuds / notification always restarts the song after a pause | not started (reported after the agents were stopped) | reproduce the cases in item 4, fix native + JS → APK v1.3.0 (JS part OTA) |
 | 3 on this phone | the phone's own songs play inside Marrow's UI | Branch `f1214-local-music`: nothing written. | plugin `MarrowLocalMusic` + page + file-picker fallback (OTA) + test `local-music.mjs` with a mocked plugin → APK v1.3.0 |
 1. **Start-of-song stutter (OTA):** songs never played before play ~1 s, stop, play 1 s… for the first 20–30 s
@@ -36,6 +37,11 @@ Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[option
    `Music/Marrow Music/` by default (MediaStore, "Artist - Title.ext"), "Choose folder…" setting (SAF tree URI),
    rebuild the list from the folder after a reinstall (sidecar index), migrate existing IndexedDB downloads, remove =
    delete the file. New local plugin `MarrowFiles`; old APKs keep IndexedDB (+ persist()).
+3. **"On this phone": play the phone's own audio files in Marrow (APK + OTA fallback):** plugin `MarrowLocalMusic`
+   (READ_MEDIA_AUDIO / READ_EXTERNAL_STORAGE asked on first open, MediaStore query, thumbnails), Library item +
+   Features tile + page (Songs / Albums / Artists / Folders, search, sort, Play / Shuffle), ids `local:<id>`, normal
+   player (lock screen, EQ, autoplay within the local list), no server load. Fallback without the plugin / website:
+   "Pick audio files" (file input → blob: URLs, this session).
 4. **Resume from earbuds / notification sometimes does nothing (APK + JS):** pause from Bluetooth buds, then play
    from the buds or the notification's Play button → sometimes nothing starts and the notification Play button
    seems not clickable. Check MarrowMedia (`android/.../media/`): MediaSession state/actions after a pause
@@ -1510,7 +1516,7 @@ speaker connect (and another for the phone speaker; best effort: `devicechange` 
   numeric id (`toSong` uses the songsLS record), offline from blob: like the rest (PlaySongService's own-file branch +
   warmNext). iTunes 30 s previews (`itunes:<n>`) stay NOT downloadable. A download that comes back empty / short /
   not the advertised size is a failure (410 → fresh link), never stored.
-- **Storage = IndexedDB inside the WebView** (db `marrowDownloads`: `meta` index, `audio` = one Blob per song,
+- **Storage = IndexedDB inside the WebView** (APK 1.3.0+: real files instead, see "Downloads as files on the phone") (db `marrowDownloads`: `meta` index, `audio` = one Blob per song,
   `covers` = small cover Blob; written in ONE transaction). `navigator.storage.persist()` at the first download;
   the page shows `storage.estimate()`. Files belong to the DEVICE (logout keeps them, whoever is logged in sees them).
   Queue in localStorage `marrowDlQueueLS` (resumes after a restart; waits while offline), Wi-Fi only `marrowDlWifiLS`
@@ -1535,6 +1541,54 @@ speaker connect (and another for the phone speaker; best effort: `devicechange` 
   ring, 403 re-resolve, page + sizes, CDP offline playback from blob:, offline autoplay, remove, reload + queue
   resume, Download all, no audio request to Django, Web-mode sheet without requests; screenshots
   `test/out/downloads/`), `node test/downloads-native.mjs` (12, mocked CapacitorHttp).
+
+## Downloads as files on the phone (2026-12-14, APK 1.3.0 + OTA)
+**Why downloads vanished after an update (investigated, evidence in code):** NOT the OTA bundle switch:
+`@capgo/capacitor-updater` switches with `bridge.setServerBasePath()` which reloads the SAME `appUrl`
+(`https://localhost`, `androidScheme: 'https'`, unchanged since the first APK), so IndexedDB (per origin) is the
+same; `resetWhenUpdate` only goes back to the built-in bundle and deletes bundle folders (no WebView storage is
+touched; nothing in the plugin or in Marrow calls deleteDatabase / WebStorage). An APK update through the installer
+(same keystore) keeps app data too. IndexedDB only disappears with the APP DATA: uninstall + install (e.g. the APK
+from the website after an "App not installed" signature clash with an Android Studio build, or the one hand-update
+from 1.0.x done as uninstall), Settings → Clear storage, or the WebView evicting best-effort storage when the phone
+runs low on space (`navigator.storage.persist()` was asked only at the first download, and the Android WebView has
+no grant prompt). Tell-tale for the user's case: if they were also logged out after the update, the app data was
+wiped (reinstall / clear). JS fix shipped OTA: persist() is asked at every start. Real fix: files outside app data.
+- **Plugin `MarrowFiles`** (`android/.../marrow/files/MarrowFilesPlugin.java`, registered in MainActivity; manifest
+  `WRITE_EXTERNAL_STORAGE maxSdkVersion 28` only; compiles with `./gradlew :app:compileDebugJavaWithJavac`). Default
+  folder **Music/Marrow Music** (Android 10+: MediaStore `RELATIVE_PATH`, IS_PENDING, no permission for own files;
+  6-9: public Music dir as files, permission asked at the first download). "Choose folder…" = SAF
+  `ACTION_OPEN_DOCUMENT_TREE` (opens at Music/Marrow Music) + persistable read/write grant; "Use Music/Marrow Music"
+  goes back. Files stay where they were saved when the folder changes.
+- **Transfer:** the phone downloads the URL itself (`fetch`): 1 MB `Range` requests with HttpURLConnection into a
+  private part file (`files/dl-parts/`), resumable; a 401/403/404/410 → JS invalidates the player client, resolves a
+  new link and continues the part if itag + size match (else restart). Nothing big crosses the bridge (no OOM). Same
+  phone network = the IP the googlevideo link is bound to; Cloudinary own songs the same way. `commit` copies the part
+  into the folder as **"Artist - Title.ext"** (cleaned for FAT, ≤ 150 chars, " (2)" when taken; ext from the
+  container: m4a / mp3 / webm…; MediaStore infers the MIME from the extension so it doesn't append its own).
+- **Index = `Marrow Music.m3u`** in each folder: a real playlist other players see, whose `#MARROW:{json}` lines carry
+  the song metadata (a .json can't live in Music/: MediaStore only takes audio / playlist types there). Startup
+  `list()` merges every readable folder (default + every picked folder still granted): songs found are added
+  (reinstall / cleared data), songs whose file was deleted elsewhere are dropped (index line too).
+  After a reinstall on Android 10+ the old files belong to the previous install: "Choose folder…" → the Marrow Music
+  folder brings them back ("Dug back up", toast `dlFound`); the picker note says so.
+- **Playback:** `read({uri, offset, length})` chunks → Blob → blob: URL (seeking works, visualizer / EQ fetches and
+  warmNext unchanged). Not `Capacitor.convertFileSrc`: its local server answers Range requests with the file from
+  byte 0 (seeks break) and has no path for MediaStore / SAF files on Android 10.
+- **Migration:** at start (+2.5 s), IndexedDB downloads (no `file`) are streamed into a part (512 KB base64 chunks) and
+  committed; the IndexedDB audio is deleted only after the file is confirmed (same size). IndexedDB keeps the index
+  entries (`DownloadMeta.file = {uri, name, folder}`) + covers.
+- **Remove** = delete the file + its index line (+ IndexedDB entry). Files of a previous install can't be deleted by
+  MediaStore without a user prompt (not done; pick the folder via SAF first, then they delete normally).
+- **Old APKs (no plugin) + new OTA bundle, website:** unchanged (IndexedDB / "in the app" sheet) + persist().
+- JS: `playback/downloads/download-files.ts` (plugin wrapper, `safeFileName`, `extFor`, `readFile`),
+  `downloads.service.ts` (`onDevice`, `folder`, `chooseFolder`, `useDefaultFolder`, `syncFolder`, `migrate`),
+  `download-location.component.ts` (Downloads page settings + Profile → Settings), toasts `dlFolder` / `dlFound` /
+  `dlFolderFail`, CSS end of `src/downloads.css`. Mock: `window.__marrowFilesMock` (dev builds).
+- Test: `test/downloads-folder.mjs` (mocked plugin with its own "phone storage" DB that survives a simulated
+  reinstall; desktop 31/31, `MOBILE=1` 31/31); `test/downloads.mjs` still passes. Untested without a phone: the real
+  MediaStore / SAF calls (insert MIME rules per Android version, .webm → .weba fallback), Android 6-9 permission flow,
+  reading an old install's index with READ_MEDIA_AUDIO.
 
 ## Pause when headphones / Bluetooth go away (2026-12-10, user report on v1.1.1)
 Like every music app: unplugging wired headphones or a Bluetooth audio device disconnecting PAUSES (it used to keep

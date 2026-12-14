@@ -166,4 +166,7 @@
          listener taps "Allow" on that page. Android 13+ = READ_MEDIA_AUDIO; older = READ_EXTERNAL_STORAGE. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Downloads as files in Music/Marrow Music (files/MarrowFilesPlugin.java): Android 10+ writes its own files
+         through MediaStore without any permission; Android 6-9 needs this one (asked at the first download). -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 </manifest>

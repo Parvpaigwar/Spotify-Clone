@@ -7,6 +7,7 @@ import { LibraryActionsService } from '../../browse/library-actions.service';
 import { totalTime } from '../../browse/playlist-page/playlist-page.component';
 import { DL_SORTS, DlSort, DownloadsService, formatBytes } from './downloads.service';
 import { APK_URL } from './download-sheet.component';
+import { DownloadLocationComponent } from './download-location.component';
 
 const time = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
 
@@ -16,6 +17,7 @@ const time = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s %
 // stored cover blobs. On the website it explains that downloads live in the app.
 @Component({
   selector: 'section[app-downloads-page]',
+  imports: [DownloadLocationComponent],
   host: { class: 'pl-page dl-page' },
   template: `
     <header class="ytm-hero pl-hero pl-hero--art" style="--hero: url('/theme/pins/vinyl-skull.webp')">
@@ -141,7 +143,12 @@ const time = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s %
           <span class="pf-row-main"><i class="fa-solid fa-wifi" aria-hidden="true"></i><span><b>Download on Wi-Fi only</b><small>{{ wifiNote() }}</small></span></span>
           <span class="App__switch" aria-hidden="true"><i></i></span>
         </button>
-        @if (dl.storageInfo(); as s) {
+        <div app-download-location></div>
+        @if (dl.onDevice) {
+          <div class="dl-storage" aria-label="Storage">
+            <small>{{ bytes(dl.totalBytes()) }} in downloads · saved as music files on this phone</small>
+          </div>
+        } @else if (dl.storageInfo(); as s) {
           <div class="dl-storage" aria-label="Storage">
             <span class="dl-storage-bar" aria-hidden="true"><i [style.width.%]="usedPct()"></i></span>
             <small>{{ bytes(dl.totalBytes()) }} in downloads · {{ bytes(max0(s.quota - s.usage)) }} free for Marrow on this device@if (s.persisted === false) { · may be cleared if the phone runs low on space}</small>
