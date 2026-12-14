@@ -65,6 +65,8 @@
 
       @case ('library') {
         <!-- ================= Your Library (everything, as a grid) ================= -->
+        <!-- phones: the Your Library tab's own page (shell/bottom-nav/phone-library.component.ts; the grid below is hidden there) -->
+        <section app-phone-library></section>
         <h1 class="App__greeting">Your Library</h1>
         <p class="App__tagline">Everything you've dug up, kept in one crypt <i class="fa-solid fa-bone" aria-hidden="true"></i></p>
         <div app-features-strip place="page" id="libraryTools"></div>

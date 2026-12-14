@@ -1,8 +1,5 @@
 import { DownloadsService } from '../playback/downloads/downloads.service';
-import { Component, DestroyRef, ElementRef, NgZone, effect, inject, signal, untracked } from '@angular/core';
-import { installDrawerSwipe } from './drawer-swipe';
-import { SearchService } from '../browse/search.service';
-import { AccountService } from '../core/account.service';
+import { Component, ElementRef, effect, inject, signal, untracked } from '@angular/core';
 import { UiStateService } from '../core/ui-state.service';
 import { ViewKind, ViewService } from '../browse/view.service';
 import { LibraryActionsService } from '../browse/library-actions.service';
@@ -54,20 +51,8 @@ export class LibraryComponent {
       },
       true,
     );
-    // Phones: swipe right on Home opens the drawer, swipe left closes it (drawer-swipe.ts; outside Angular's zone)
-    const zone = inject(NgZone);
-    const search = inject(SearchService);
-    const account = inject(AccountService);
-    const phone = window.matchMedia('(max-width: 768px)');
-    const stop = zone.runOutsideAngular(() =>
-      installDrawerSwipe({
-        drawer: this.host.nativeElement,
-        canOpen: () => phone.matches && !this.views.current() && !search.isOpen() && !this.ui.panelExpanded() && !account.locked(),
-        isOpen: () => this.ui.libraryDrawerOpen(),
-        setOpen: (open) => zone.run(() => this.ui.libraryDrawerOpen.set(open)),
-      }),
-    );
-    inject(DestroyRef).onDestroy(stop);
+    // (Phones: the swipe-right drawer (drawer-swipe.ts) was retired 2026-12-14: Your Library is the bottom tab bar's
+    // middle tab now, shell/bottom-nav/.)
   }
 
   protected readonly chips: { id: Exclude<LibraryFilter, null>; label: string }[] = [

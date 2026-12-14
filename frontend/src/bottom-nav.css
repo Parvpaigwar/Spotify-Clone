@@ -1,0 +1,317 @@
+/* ===== Phone bottom tab bar + Your Library tab page + Create / Friends sheets (shell/bottom-nav/*, 2026-12-14) =====
+   Phones only (≤768px); desktop never shows the bar (display:none). Reference: Spotify's Android app.
+   Layout: the .App grid keeps a --m-tab-h strip free at the bottom (padding), the player bar is the grid's last row
+   right above it, the bar itself is position:fixed in that strip (it owns the safe-area inset now).
+   Stacking: search page 15 < tab bar 16 < Now Playing page 20 / player bar 21 < sheets & menus. So the search page
+   keeps the bar (Search lit, like Spotify) and the Now Playing page covers it (it also slides away, transform only). */
+
+.m-tabs-host, .m-tabs-nav { display: none; }
+
+@media (max-width: 768px) {
+  :root {
+    --m-tab-h: calc(56px + env(safe-area-inset-bottom, 0px));
+    /* Jam pill (jam/jam-banner.component.ts) sits above player bar + tabs */
+    --m-player-h: calc(var(--player-bar-height, 120px) + 56px);
+  }
+  .App { padding-bottom: var(--m-tab-h); }
+  /* the player bar no longer touches the screen's bottom edge: the tab bar takes the safe area */
+  .App .App__now-playing-bar { padding-bottom: 0; }
+  /* pages without a player bar (Profile, Edit profile, admin): the main view ends above the tabs */
+  .App.is-bar-hidden main.App__main-view.is-phone { padding-bottom: 24px; }
+
+  .m-tabs-nav { display: contents; }
+  .m-tabs-host {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 16;
+    height: var(--m-tab-h);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: #0b090e;
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0s;
+  }
+  /* a Create / Friends sheet open: the bar stays above its backdrop (the + shows ✕, a tab switches), like Spotify */
+  .m-tabs-host.is-over-sheet { z-index: 71; }
+  /* the Now Playing page covers everything: the tabs slide down under it */
+  body:has(.App__now-panel.is-expanded:not([hidden])) .m-tabs-host,
+  .m-tabs-host.is-hidden {
+    transform: translate3d(0, 100%, 0);
+    visibility: hidden;
+    transition: transform 0.28s cubic-bezier(0.4, 0, 0.6, 1), visibility 0s linear 0.28s;
+  }
+
+  .m-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: 56px;
+  }
+  .m-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 4px 2px 6px;
+    border: 0;
+    background: none;
+    color: #9a8fae;
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 0.18s ease;
+  }
+  .m-tab-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 28px;
+    border-radius: 14px;
+    font-size: 19px;
+    transition: background-color 0.18s ease, transform 0.18s ease;
+  }
+  .m-tab:active .m-tab-icon { transform: scale(0.92); }
+  .m-tab-icon--logo img {
+    width: 26px;
+    height: 26px;
+    filter: grayscale(1) brightness(1.15);
+    opacity: 0.75;
+    transition: filter 0.18s ease, opacity 0.18s ease;
+  }
+  .m-tab-label {
+    max-width: 100%;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-tab.is-active { color: #fff; }
+  .m-tab.is-active .m-tab-icon { background: color-mix(in srgb, var(--mood-accent, #8b5cf6) 30%, transparent); color: #e9dcff; }
+  .m-tab.is-active .m-tab-icon--logo img { filter: none; opacity: 1; }
+  .m-tab--create .m-tab-icon i { transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .m-tab--create.is-active .m-tab-icon i { transform: rotate(45deg); }
+  .m-tab-dot {
+    position: absolute;
+    top: 1px;
+    right: 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #b98bff;
+    box-shadow: 0 0 0 2px #0b090e;
+  }
+
+  /* ---------- the Create / Friends sheets ---------- */
+  .m-tsheet-root {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    align-items: flex-end;
+  }
+  .m-tsheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 3, 8, 0.62);
+    animation: m-tfade 0.22s ease both;
+    touch-action: none;
+  }
+  .m-tsheet {
+    position: relative;
+    width: 100%;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 12px calc(var(--m-tab-h) + 8px);
+    border-radius: 22px 22px 0 0;
+    background: linear-gradient(180deg, #221833 0%, #15101d 60%);
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+    animation: m-trise 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    will-change: transform;
+  }
+  .m-tsheet-grip {
+    display: block;
+    position: relative;
+    width: 40px;
+    height: 4px;
+    margin: 2px auto 6px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.25);
+  }
+  .m-tsheet-grip::before { content: ''; position: absolute; inset: -12px -40px; }
+  .m-tsheet-grip, .m-tsheet-head { touch-action: none; }
+  .m-tsheet-head h2 { margin: 2px 8px 8px; font-size: 19px; font-weight: 800; color: #fff; }
+  .m-tsheet-list { list-style: none; margin: 0; padding: 0; }
+  .m-tsheet-list li { animation: m-tin 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 25ms); }
+  .m-tsheet-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 64px;
+    padding: 8px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .m-tsheet-row:active { background: rgba(255, 255, 255, 0.06); }
+  .m-tsheet-icon {
+    position: relative;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--mood-accent, #8b5cf6) 22%, #2b2238);
+    color: #e9dcff;
+    font-size: 19px;
+  }
+  .m-tsheet-icon .m-tab-dot { top: 2px; right: 2px; }
+  .m-tsheet-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .m-tsheet-text b { font-size: 16px; font-weight: 700; }
+  .m-tsheet-text small { font-size: 13px; color: #b3a7c6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  @keyframes m-trise { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
+  @keyframes m-tfade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes m-tin { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .m-tabs-host, .m-tsheet, .m-tsheet-backdrop, .m-tsheet-list li { transition: none; animation: none; }
+  }
+
+  /* ---------- things that sat on the player bar's top edge: up by the tab bar's height ---------- */
+  body > .toast { bottom: calc(var(--player-bar-height, 121px) + var(--m-tab-h) + 10px); }
+  .App__now-panel:not(.is-expanded) { bottom: calc(var(--player-bar-height, 141px) + var(--m-tab-h) + 8px); }
+  .sp-body { padding-bottom: calc(var(--player-bar-height, 141px) + var(--m-tab-h) + 24px); }
+
+  /* ---------- the player bar: a little more compact (same parts) ---------- */
+  .App__now-playing-bar .function { gap: 6px; padding: 10px 14px 6px; }
+  .App__now-playing-bar .function .music { gap: 10px; }
+  .App__now-playing-bar .function .music img { width: 46px; height: 46px; }
+  .App__now-playing-bar .function .music .name { font-size: 15.5px; }
+  .App__now-playing-bar .function .music .artist { font-size: 13px; }
+  .App__now-playing-bar .function .music .likeButton,
+  .App__now-playing-bar .function .music .App__bar-add { width: 40px; height: 40px; font-size: 20px; }
+  .App__now-playing-bar .upper button { width: 40px; height: 40px; font-size: 19px; }
+  .App__now-playing-bar .upper .backwardButton,
+  .App__now-playing-bar .upper .forwardButton { font-size: 22px; }
+  .App__now-playing-bar .upper .pauseButton { width: 46px; height: 46px; font-size: 19px; }
+  .App__now-playing-bar #song-info { gap: 8px; }
+  .App__now-playing-bar #progress-container { height: 14px; }
+  .App__now-playing-bar #progress-container::before,
+  .App__now-playing-bar #progress-bar { top: 5px; }
+
+  /* ---------- top bar: the picture (Profile / Settings) top-left; Home is a tab now ---------- */
+  .App__top-bar { grid-template-columns: auto minmax(0, 1fr); }
+  .App__top-bar .App__top-left { display: none; }
+  .App__top-bar .App__top-right { order: -1; }
+
+  /* ---------- home: the → drawer chip and the Features chip are tabs now ---------- */
+  .App__main-chips .m-lib-chip,
+  .App__main-chips #featuresChip { display: none; }
+
+  /* ---------- Your Library tab page (phone-library.component.ts) ---------- */
+  .ytm-view[data-view="library"] > :not(.plib) { display: none; }
+  .plib { display: block; padding: 4px 0 8px; }
+  .plib-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 12px; }
+  .plib-head h1 { margin: 0; font-size: 24px; font-weight: 800; color: #fff; }
+  .plib-actions { display: flex; gap: 2px; }
+  .plib-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: #e6def2;
+    font-size: 18px;
+    cursor: pointer;
+  }
+  .plib-icon.is-on, .plib-icon:active { background: rgba(255, 255, 255, 0.08); }
+  .plib-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    margin: 0 0 12px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #b3a7c6;
+  }
+  .plib-search input { flex: 1; min-width: 0; border: 0; background: none; color: #fff; font: inherit; font-size: 16px; outline: none; }
+  .plib-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
+  .plib-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    border: 0;
+    border-radius: 12px;
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    background: linear-gradient(145deg, #3b2a5c 0%, #1d1529 100%);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.15s ease;
+  }
+  .plib-tile--local { background: linear-gradient(145deg, #2c3f5c 0%, #15192a 100%); }
+  .plib-tile:active { transform: scale(0.97); }
+  .plib-tile-art {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    font-size: 24px;
+    color: #e9dcff;
+  }
+  .plib-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; }
+  .plib-tile-text b { font-size: 15px; font-weight: 800; }
+  .plib-tile-text small { font-size: 12px; color: #c9bdd9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plib-tools { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+  .plib-chips { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0; }
+  .plib-chips::-webkit-scrollbar { display: none; }
+  .plib-chips .chip { flex: 0 0 auto; }
+  .plib-sort { flex: 0 0 auto; border: 0; background: none; color: #d9d2e6; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 6px 2px; }
+  .plib-list { list-style: none; margin: 0; padding: 0; }
+  .plib-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 64px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .plib-item:active { opacity: 0.75; }
+  .plib-cover { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 6px; overflow: hidden; background: #241b31; }
+  .plib-cover.is-round { border-radius: 50%; }
+  .plib-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .plib-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .plib-text b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plib-text small { font-size: 13px; color: #a99cbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plib-text small i { color: #b98bff; font-size: 11px; }
+  .plib-empty { padding: 24px 4px; color: #a99cbd; }
+}
