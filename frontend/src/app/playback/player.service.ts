@@ -8,6 +8,7 @@
 // Controls (play/pause, progress, seek, volume, "ended") go through here, so they work for both. The <audio>
 // element is rendered by the player bar (inside #player) and looked up lazily by id; #ytPlayer by the Now Playing
 // panel. Panel state (hidden / data-mode / is-expanded) is written to UiStateService instead of the element.
+import { dataSaverOn } from '../core/data-use';
 import { DOCUMENT, Injectable, Injector, afterNextRender, inject, NgZone } from '@angular/core';
 import { UiStateService } from '../core/ui-state.service';
 import { ToastService } from '../ui/toast.service';
@@ -368,6 +369,7 @@ export class PlayerService {
     // fed through a MediaSource: warming the direct URL is wasted; the hook fetches it once the current song is in
     if (this.sourceHook?.takes(href)) return void this.sourceHook.prefetch?.(href);
     prepareCrossOrigin(this.warmer, href); // same CORS mode as #audioPlayer, so the warmed bytes are reused
+    this.warmer.preload = dataSaverOn() ? 'metadata' : 'auto'; // Data saver: only the file's first bytes
     this.warmer.src = href;
     this.warmer.load();
   };

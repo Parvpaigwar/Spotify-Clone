@@ -9,6 +9,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { environment } from '../../environments/environment';
 import { SongData } from './models';
 import { FALLBACK_COVER } from './image-fallback';
+import { bigCover, coverAt, imageUrl } from './media';
 import { netStatus } from './network.service';
 import { isApp } from './mode';
 import { DeviceMusic } from './device/device-music.service';
@@ -170,8 +171,16 @@ export class ApiError extends Error {
 }
 
 // ---------- helpers ----------
-const BIG = (url: string, size = 544) => (url || '').replace(/=w\d+-h\d+/, `=w${size}-h${size}`);
-export const bestThumb = (thumbs: string[] = [], size = 544) => BIG(thumbs[thumbs.length - 1] || '', size);
+/** The largest thumbnail at the size a slot needs (core/media.ts: WebP, screen-sized, smaller with Data saver):
+ *  'card' = every small / medium slot (one URL per cover, so it is fetched once), 'large' or 544 = page heroes /
+ *  Now Playing, a number = that many device pixels on a 2–3× phone (coverAt). */
+const BIG = (url: string, size: number | 'card' | 'large' = 'card') => {
+  if (!url || !/^https?:/i.test(url)) return url || '';
+  if (size === 'large' || size === 544) return bigCover(url);
+  if (size === 'card') return imageUrl(url);
+  return coverAt(url, size);
+};
+export const bestThumb = (thumbs: string[] = [], size: number | 'card' | 'large' = 'card') => BIG(thumbs[thumbs.length - 1] || '', size);
 export const artistNames = (t: { artists?: YtArtist[] }) => (t.artists || []).map((a) => a.name).filter(Boolean).join(', ');
 export const ytId = (videoId: string) => `yt:${videoId}`;
 export const videoIdOf = (id: unknown): string | null => {

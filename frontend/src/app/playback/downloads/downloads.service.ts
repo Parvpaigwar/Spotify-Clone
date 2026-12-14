@@ -20,6 +20,8 @@
 //    (the IndexedDB copy is deleted only once the file is confirmed). Without the plugin: IndexedDB as before.
 //  - WEBSITE (Web mode): full songs play in a cross-origin video player that can't be saved, so every Download
 //    button opens the "Downloads live in the Marrow app" sheet (sheetOpen) instead. Nothing is fetched.
+import { DataSaverService } from '../../core/data-saver';
+import { onDataSaverChange } from '../../core/data-use';
 import { Injectable, NgZone, computed, inject, signal } from '@angular/core';
 import { SongData, SongId, StoredSong } from '../../core/models';
 import { MODE_SWITCH, isApp } from '../../core/mode';
@@ -169,6 +171,9 @@ export class DownloadsService {
   readonly queue = signal<DlSong[]>(readJson<DlSong[]>(QUEUE_KEY, []));
   readonly online = signal(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
   readonly wifiOnly = signal(readJson<boolean>(WIFI_KEY, false));
+  private readonly dataSaver = inject(DataSaverService);
+  /** Downloads wait for Wi-Fi: the setting, or Data saver (core/data-saver.ts). */
+  readonly wifiOnlyNow = computed(() => this.wifiOnly() || this.dataSaver.on());
   /** On mobile data right now (navigator.connection.type, where the WebView tells; null = unknown). */
   readonly cellular = signal<boolean | null>(null);
   readonly sort = signal<DlSort>(readJson<DlSort>(SORT_KEY, 'recent'));
@@ -190,7 +195,7 @@ export class DownloadsService {
   readonly count = computed(() => this.items().length);
   readonly totalBytes = computed(() => this.items().reduce((n, m) => n + m.size + (m.coverSize || 0), 0));
   /** Waiting for Wi-Fi (switch on, phone on mobile data). */
-  readonly waitingWifi = computed(() => this.wifiOnly() && this.cellular() === true && this.queue().length > 0);
+  readonly waitingWifi = computed(() => this.wifiOnlyNow() && this.cellular() === true && this.queue().length > 0);
   /** Offline with something downloaded: autoplay sticks to downloads. */
   readonly offlineMode = computed(() => !this.online() && this.count() > 0);
   readonly sorted = computed(() => {
@@ -222,6 +227,7 @@ export class DownloadsService {
         this.pump();
       }));
     });
+    onDataSaverChange(() => this.zone.run(() => this.pump())); // Data saver off: waiting downloads may go
     if (MODE_SWITCH) (window as any).__marrowDownloads = this; // dev builds / tests (test/downloads.mjs)
     if (!this.available) {
       this.ready.set(true);
@@ -647,11 +653,11 @@ export class DownloadsService {
   }
 
   private waitingNote(): boolean {
-    return !this.online() || (this.wifiOnly() && this.cellular() === true);
+    return !this.online() || (this.wifiOnlyNow() && this.cellular() === true);
   }
 
   private canRun(): boolean {
-    return this.ready() && this.online() && !(this.wifiOnly() && this.cellular() === true);
+    return this.ready() && this.online() && !(this.wifiOnlyNow() && this.cellular() === true);
   }
 
   private pump(): void {

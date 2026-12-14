@@ -374,22 +374,23 @@ export class EqualizerService {
     return !!mseTypeFor(url);
   }
 
-  /** The next song: fetched into memory once the current song is completely loaded (never competing with its
-   *  start; the old preload warmer downloaded the next song in parallel from the first seconds on). */
+  /** The next song: fetched into memory once the current song is completely loaded or its read-ahead is full
+   *  (never competing with its start; the old preload warmer downloaded the next song in parallel from the first
+   *  seconds on). Not on Wi-Fi only its first seconds (byte-stream.ts Prefetch). */
   private prefetch(url: string): void {
     if (this.nextUp?.url === url && this.nextUp.started) return;
     this.nextUp?.stop();
     const job = (this.nextUp = new Prefetch(url));
     const start = () => this.nextUp === job && songKey(url) !== songKey(this.player.currentUrl()) && job.run();
     const current = this.stream;
-    if (current) current.done.then((ok) => ok && start());
+    if (current) current.settledAhead.then((ok) => ok && start());
     else start();
   }
   private nextUp: Prefetch | null = null;
 
   private mapSource(url: string, el: HTMLAudioElement): string | null {
     if (this.nextUp && songKey(this.nextUp.url) === songKey(url)) {
-      this.nextUp.stop(); // the prefetched song is playing now (what it got so far isn't used; it streams anew)
+      this.nextUp.stop(); // the prefetched song is playing now: ByteStream starts from what came (byteCache)
       this.nextUp = null;
     }
     if (!this.wantsBytes(url)) {

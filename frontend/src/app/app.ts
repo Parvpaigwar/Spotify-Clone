@@ -1,3 +1,5 @@
+import { DataSaverService } from './core/data-saver';
+import { afterStartup } from './core/idle';
 import { ApplicationRef, Component, Injector, NgZone, afterNextRender, computed, inject, effect, untracked } from '@angular/core';
 import { AppIconService } from './core/app-icons';
 import { IonApp } from '@ionic/angular/standalone';
@@ -160,6 +162,13 @@ export class App {
     inject(AppIconService); // chosen tab icon (website) / launcher icon state (Android app), core/app-icons.ts
     inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + toast
     inject(PushService); // push notifications: register / deep links / primer (Android app 1.3.0+; no-op elsewhere)
+    // Data saver (core/data-saver.ts): counts data from the start; when the phone itself asks apps to save data,
+    // suggest the switch once (never turned on by itself)
+    const saver = inject(DataSaverService);
+    afterStartup(() => {
+      if (saver.shouldSuggest())
+        this.toast.showToast('push', '', { title: 'Saving mobile data?', text: 'Data saver keeps the music the same and uses less data for the rest.', action: 'Turn on', onClick: () => zone.run(() => saver.set(true)) });
+    }, 12000);
 
     // After the first render, so #audioPlayer exists
     afterNextRender(() => {

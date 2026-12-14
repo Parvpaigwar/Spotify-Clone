@@ -9,6 +9,8 @@
 //    for work nobody waits for (update / recipe / live-update checks, what's new).
 // A home section that is prepared in the background goes through `stage()`: one at a time, in page order.
 
+import { dataSaverOn, onWifi } from './data-use';
+
 const QUIET_MS = 220;
 let lastInput = -1e9;
 let touching = false;
@@ -125,8 +127,18 @@ export function warmImages(delay = 2500): void {
 }
 
 function runWarm(): void {
+  // Data saver: covers load only when the listener scrolls near them (the browser's own lazy loading, which starts
+  // ~1–2 screens ahead). Not on Wi-Fi: only the covers within ~2 screens of what's visible are warmed, not the whole
+  // home (2026-12-14 data usage: warming fetched every cover of a long home, scrolled to or not).
+  if (dataSaverOn()) return;
   warming = true;
-  const pending = [...document.querySelectorAll<HTMLImageElement>('main img[loading="lazy"]')].filter((img) => !img.complete);
+  const wifi = onWifi();
+  const near = (img: HTMLImageElement): boolean => {
+    if (wifi) return true;
+    const r = img.getBoundingClientRect();
+    return r.top < innerHeight * 2.5 && r.bottom > -innerHeight && r.left < innerWidth * 2;
+  };
+  const pending = [...document.querySelectorAll<HTMLImageElement>('main img[loading="lazy"]')].filter((img) => !img.complete && near(img));
   let active = 0;
   let i = 0;
   const pump = (): void => {

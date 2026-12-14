@@ -1,3 +1,4 @@
+import { bigCover } from '../../core/media';
 import { Component, ElementRef, NgZone, OnDestroy, ViewEncapsulation, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { UiStateService } from '../../core/ui-state.service';
 import { PlayQueueService } from '../../core/play-queue.service';
@@ -346,7 +347,7 @@ export class VisualizerComponent implements OnDestroy {
 
   private setCover(src: string): void {
     if (!this.cover) return;
-    if (src) this.cover.src = src;
+    if (src) this.cover.src = bigCover(src); // same URL as the Now Playing cover: from the cache
     else this.cover.src = '/theme/pins/vinyl-skull.webp';
     this.cover.classList.toggle('is-skull', !src);
   }
