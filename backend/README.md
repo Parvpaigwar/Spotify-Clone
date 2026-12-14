@@ -427,6 +427,26 @@ video id in the video player). Same-mode members sync tightly; mixed modes play 
 music video's intro, so the frontend recommends being in the same mode. Stale Jams (no member seen for a day) are
 deleted when a new Jam starts. Tests: `ytmusic/tests/test_jam.py`.
 
+### Push notifications (`api/views/push.py`, `services/push_service.py`, `services/push_triggers.py`)
+
+Firebase Cloud Messaging HTTP v1 to the Android app (setup: `docs/PUSH_SETUP.md`). Env `FIREBASE_SERVICE_ACCOUNT`
+(service-account JSON, raw or base64; unset = every push is a logged no-op), `PUSH_CRON_TOKEN` (hourly cron secret;
+unset = `internal/push/run` answers 404).
+
+| Method | Path | |
+|---|---|---|
+| POST / DELETE | `me/devices` | `{token, platform, appVersion, replaces?}` register this phone (bound to the login; logout deletes it) / `{token?}` forget |
+| GET / PATCH | `me/notifications` | `{enabled, categories: {releases, friends, recap, recommendations, news}, quietHours: {enabled, start, end}, tz, tzOffset}` (+ `devices` on GET) |
+| POST | `me/releases-seen` | `{releases: [{id, title, artist, artistId, kind, year, thumbnail}]}` what the phone's What's new saw → `{known, new, announced}` |
+| GET | `admin/push` | staff: configured, devices, listeners, sent / queued / failed in 24 h, by kind, latest 20 |
+| POST | `admin/push/test` | staff: a test push to your own phones → `{status, devices, configured}` |
+| POST | `admin/push/broadcast` | staff: `{title ≤ 80, body ≤ 240, link: {type, id?}, dryRun (default true)}` → `{count}`; goes to App news listeners |
+| POST | `internal/push/run` | header `X-Push-Token`; `{job: all \| recap \| miss \| queued \| app_release, version?}` |
+
+`notify(user, kind, …)` decides: active devices → settings (master + category) → dedupe key → caps (3 per 24 h and 1
+per kind; friend events 10; test / news uncapped) → quiet hours (held as `queued`) → FCM. Statuses in
+`NotificationLog`: sent, queued, failed, dropped, unconfigured. Tests: `ytmusic/tests/test_push.py`.
+
 ### Playlist import
 
 `POST import/spotify/parse`: multipart with one or more files (any field name), or JSON `{files: [{name, text}]}`,

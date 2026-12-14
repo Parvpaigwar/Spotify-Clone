@@ -44,6 +44,8 @@
 @import "./downloads.css";
 /* Share sheet: WhatsApp / Telegram / … / Copy link buttons (ui/share-sheet.component.ts) */
 @import "./share-sheet.css";
+/* Push notifications: primer card, Settings → Notifications, Admin → Push (core/push.service.ts) */
+@import "./push.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
 app-root,

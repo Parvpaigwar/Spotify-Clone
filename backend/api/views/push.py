@@ -1,6 +1,6 @@
 """Push notifications (services/push_service.py + push_triggers.py, docs/PUSH_SETUP.md).
 
-- me/devices        POST {token, platform, appVersion} register this phone (bound to this login) · DELETE {token?}
+- me/devices        POST {token, platform, appVersion, replaces?} register this phone (bound to this login) · DELETE {token?}
 - me/notifications  GET / PATCH {enabled, categories{releases, friends, recap, recommendations, news},
                     quietHours{enabled, start "22:00", end "08:00"}, tz, tzOffset}
 - me/releases-seen  POST {releases: [{id, title, artist, artistId, kind, year, thumbnail}]} what the phone saw
@@ -47,6 +47,9 @@ def devices(request):
         auth = AuthToken.objects.filter(key_hash=hash_token(raw)).first() if raw else None
         d = push_service.register_device(user, auth, token, str(body.get("platform") or "android"),
                                          str(body.get("appVersion") or ""))
+        replaces = body.get("replaces")
+        if isinstance(replaces, str) and replaces and replaces != token:  # FCM rotated the token: drop the old one
+            push_service.unregister_device(user, replaces)
         return JsonResponse({"device": {"id": d.id, "platform": d.platform, "appVersion": d.app_version},
                              "configured": push_service.configured()}, status=201)
     if request.method == "DELETE":

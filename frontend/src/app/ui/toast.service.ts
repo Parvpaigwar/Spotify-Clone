@@ -342,10 +342,18 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
             ["The crypt didn't answer", "Check your connection and try again."],
         ],
     },
+    // push notifications that arrive while Marrow is open (core/push.service.ts): title + text come with them
+    push: {
+        art: [pin("red-headphones"), pin("vinyl-hands"), pin("dancing-earbuds")],
+        lines: [["Something new", "Tap to see it."]],
+    },
 };
 
 export interface ToastOptions {
   time?: string;
+  /** a message of its own instead of the kind's random lines (push notifications shown in the app) */
+  title?: string;
+  text?: string;
   /** makes the message actionable: a small text button inside the pill (the toast stays up longer) */
   onClick?: () => void;
   /** the action button's label (default "Open") */
@@ -387,11 +395,11 @@ export class ToastService {
     if (this.current) this.leave(this.current);
   }
 
-  private show(operation: string, name: string, { time = '', onClick, action }: ToastOptions): void {
+  private show(operation: string, name: string, { time = '', onClick, action, title: ownTitle, text: ownText }: ToastOptions): void {
     const document = this.document;
     const kind = KINDS[operation] ? operation : 'repeat';
     const { art, lines } = KINDS[kind];
-    const [title, text] = this.pick(kind, lines, 'line');
+    const [title, text] = ownTitle ? [ownTitle, ownText || ''] : this.pick(kind, lines, 'line');
     const fill = (s: string) => s.replace('{name}', name || 'This song').replace('{time}', time);
 
     const toast = document.createElement('div');

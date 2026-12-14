@@ -34,6 +34,8 @@ import { FeaturesHubComponent } from './browse/features/features-hub.component';
 import { EqualizerSheetComponent } from './playback/equalizer/equalizer-sheet.component';
 import { EqualizerService } from './playback/equalizer/equalizer.service';
 import { DownloadSheetComponent } from './playback/downloads/download-sheet.component';
+import { PushPrimerComponent } from './ui/push-primer.component';
+import { PushService } from './core/push.service';
 
 // App shell: old index.html structure + the startup part of main.js.
 // (Button wiring lives in the components that own the buttons; onEnded / onPlayStateChange / media session
@@ -49,7 +51,7 @@ import { ViewService } from './browse/view.service';
 import { ToastService } from './ui/toast.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, SleepPickerComponent, FeaturesHubComponent, EqualizerSheetComponent, DownloadSheetComponent, ShareSheetComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, SleepPickerComponent, FeaturesHubComponent, EqualizerSheetComponent, DownloadSheetComponent, ShareSheetComponent, PushPrimerComponent],
   templateUrl: './app.html',
 })
 export class App {
@@ -155,6 +157,7 @@ export class App {
     startLiveUpdates(() => liveUi.isPlaying() || liveUi.isLoading());
     inject(AppIconService); // chosen tab icon (website) / launcher icon state (Android app), core/app-icons.ts
     inject(VerifyEmailService).start(); // the email link (/?verify=<token>) → verify + toast
+    inject(PushService); // push notifications: register / deep links / primer (Android app 1.3.0+; no-op elsewhere)
 
     // After the first render, so #audioPlayer exists
     afterNextRender(() => {

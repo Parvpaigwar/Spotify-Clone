@@ -8,13 +8,14 @@ export type Period = 'today' | '7d' | '30d' | 'all';
 export const PERIODS: { id: Period; label: string }[] = [
   { id: 'today', label: 'Today' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }, { id: 'all', label: 'All time' },
 ];
-export type AdminTab = 'overview' | 'listeners' | 'activity' | 'songs' | 'reports';
+export type AdminTab = 'overview' | 'listeners' | 'activity' | 'songs' | 'reports' | 'push';
 export const TABS: { id: AdminTab; label: string; icon: string }[] = [
   { id: 'overview', label: 'Overview', icon: 'fa-solid fa-chart-simple' },
   { id: 'listeners', label: 'Listeners', icon: 'fa-solid fa-user-group' },
   { id: 'activity', label: 'Activity', icon: 'fa-solid fa-bolt' },
   { id: 'songs', label: 'Songs', icon: 'fa-solid fa-music' },
   { id: 'reports', label: 'Reports', icon: 'fa-solid fa-bug' },
+  { id: 'push', label: 'Push', icon: 'fa-solid fa-bell' }, // push notifications (admin-push.component.ts)
 ];
 
 export interface Page<T> { results: T[]; page: number; size: number; total: number; pages: number; [k: string]: any }
