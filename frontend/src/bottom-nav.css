@@ -231,8 +231,8 @@
   .App__top-bar .App__top-left { display: none; }
 
   /* ---------- home: the → drawer chip and the Features chip are tabs now ---------- */
-  .App__main-chips .m-lib-chip,
   .App__main-chips #featuresChip { display: none; }
+  /* the → chip left of "All" opens the feature drawer (main-view openLibrary) */
 
   /* ---------- Your Library tab page (phone-library.component.ts) ---------- */
   .ytm-view[data-view="library"] > :not(.plib) { display: none; }
@@ -450,4 +450,22 @@
     mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent);
   }
   .plib-sort { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 2px 4px; }
+}
+
+/* Phone header while the page is scrolled: content used to slide visibly under the → button / search box / picture
+   (the bar was fully transparent, 2026-11-30). Now a soft night-purple fade sits behind it once the page scrolls; no
+   box, no hard edge (user 2026-12-14). At the top of a page it stays fully transparent as before. */
+@media (max-width: 768px) {
+  body.is-main-scrolled .App__top-bar::after {
+    display: block;
+    opacity: 1;
+    inset: 0 0 -18px;
+    background: linear-gradient(180deg, rgba(26, 16, 44, 0.97) 0%, rgba(26, 16, 44, 0.9) 70%, rgba(26, 16, 44, 0) 100%);
+  }
+}
+
+/* header: the Marrow skull (= Home) where the → button was */
+@media (max-width: 768px) {
+  .App__top-bar .App__drawer-btn.App__m-logo { border: 0; background: none; width: 40px; height: 40px; padding: 0; }
+  .App__top-bar .App__m-logo img { width: 38px; height: 38px; object-fit: contain; display: block; }
 }

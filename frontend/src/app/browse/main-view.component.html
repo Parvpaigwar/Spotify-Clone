@@ -9,7 +9,7 @@
      Phones: the → chip that opens the Your Library drawer comes first, mood chips after (one swipe row). -->
 <div class="App__chips App__main-chips" [class.m-chips]="phone()" role="tablist" aria-label="Show">
   @if (phone()) {
-    <button class="chip m-lib-open m-lib-chip" aria-label="Open Your Library" title="Your Library" (click)="openLibrary()"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+    <button class="chip m-lib-open m-lib-chip" id="featureDrawerChip" aria-label="All of Marrow" title="All of Marrow" (click)="openLibrary()"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
     <!-- the features hub (browse/features/*; desktop: the top bar's grid button) -->
     <button class="chip fh-chip" id="featuresChip" aria-haspopup="dialog" aria-label="All features" title="All features" (click)="features.open()"><i class="fa-solid fa-grip" aria-hidden="true"></i> Features@if (features.hasNews()) {<span class="fh-dot" aria-hidden="true"></span>}</button>
   }

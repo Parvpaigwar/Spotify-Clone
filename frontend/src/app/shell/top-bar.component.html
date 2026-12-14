@@ -12,8 +12,8 @@
   </div>
 </div>
 
-<!-- Phones (src/bottom-nav.css): → opens the drawer with every feature (shell/bottom-nav/feature-drawer.component.ts) -->
-<button type="button" class="App__drawer-btn" id="featureDrawerButton" aria-label="All of Marrow" [attr.aria-expanded]="bnav.drawerOpen()" (click)="bnav.drawerOpen.set(true)"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+<!-- Phones (src/bottom-nav.css): the Marrow skull = Home (the → for the feature drawer is the first home chip) -->
+<button type="button" class="App__drawer-btn App__m-logo" id="mLogoHome" aria-label="Marrow Music, go home" title="Home" (click)="home()"><img src="/icons/nocturne-logo.png" alt="" aria-hidden="true" /></button>
 
 <div class="App__top-center">
   <button class="navbuttons App__home-button" id="homebutton" aria-label="Home" title="Home" (click)="home()">

@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { GreetingService } from '../core/greeting';
 import { NgTemplateOutlet } from '@angular/common';
 import { UiStateService } from '../core/ui-state.service';
+import { BottomNavService } from '../shell/bottom-nav/bottom-nav.service';
 import { LikedSongsService } from './liked-songs.service';
 import { HomeSongsService } from './home-songs.service';
 import { SearchService } from './search.service';
@@ -76,6 +77,7 @@ const LIKED_TILE: QuickLink = { key: 'liked', kind: 'liked', name: 'Liked Songs'
 })
 export class MainViewComponent {
   private readonly ui = inject(UiStateService);
+  private readonly bnav = inject(BottomNavService);
   private readonly likedSongs = inject(LikedSongsService);
   private readonly mixes = inject(MixesService);
   protected readonly actions = inject(LibraryActionsService);
@@ -154,7 +156,10 @@ export class MainViewComponent {
   // ---------- phone: mood chips + the Your Library chip ----------
   readonly moodChips = MOOD_CHIPS;
 
+  /** The → chip left of "All": phones = the drawer with every feature (shell/bottom-nav/feature-drawer), else the
+   *  old Your Library drawer. */
   openLibrary(): void {
+    if (matchMedia('(max-width: 768px)').matches) return this.bnav.drawerOpen.set(true);
     this.ui.libraryDrawerOpen.set(true);
   }
 
