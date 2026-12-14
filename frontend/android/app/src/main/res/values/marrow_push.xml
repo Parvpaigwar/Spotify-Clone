@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Push notifications (Claude.md "Push notifications"): accent colour of the small icon / app name in the shade. -->
+<resources>
+    <color name="marrow_push_accent">#9B6BFF</color>
+</resources>

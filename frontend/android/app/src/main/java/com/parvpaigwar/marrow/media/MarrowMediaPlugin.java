@@ -155,9 +155,12 @@ public class MarrowMediaPlugin extends Plugin {
         return value != null ? value : Double.NaN;
     }
 
-    /** Android 13+: ask once for notifications, the first time a song plays (media controls work without it too). */
+    /** Android 13+: ask once for notifications, the first time a song plays (media controls work without it too).
+     *  Not when the app has push notifications (APK 1.3.0+): then the app's own "Get told when your artists drop new
+     *  songs" card asks at a better moment (core/push.service.ts), and two system prompts would compete. */
     private void askNotificationPermissionOnce() {
         if (Build.VERSION.SDK_INT < 33) return;
+        if (hasPushPlugin()) return;
         final Context context = getContext();
         final String permission = "android.permission.POST_NOTIFICATIONS";
         if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) return;
@@ -167,6 +170,15 @@ public class MarrowMediaPlugin extends Plugin {
         if (activity == null) return;
         prefs.edit().putBoolean("askedNotifications", true).apply();
         main.post(() -> ActivityCompat.requestPermissions(activity, new String[] { permission }, NOTIFICATION_PERMISSION_REQUEST));
+    }
+
+    private static boolean hasPushPlugin() {
+        try {
+            Class.forName("com.capacitorjs.plugins.pushnotifications.PushNotificationsPlugin");
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
     }
 
     // ---- artwork ----

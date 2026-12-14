@@ -3,6 +3,9 @@
 #    marrow.apk attached. The landing page's Android button downloads the latest release's marrow.apk.
 #  - "Run workflow" (Actions tab) → test build only: the APK is attached to the run as an artifact, no release.
 # Secrets (repo Settings → Secrets → Actions): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS.
+# Optional: GOOGLE_SERVICES_JSON (Firebase's google-services.json, raw or base64) → push notifications work in the
+# APK (without it the APK builds the same, push just stays off); PUSH_CRON_TOKEN → after a release, listeners get
+# "A new Marrow is out" as a push (docs/PUSH_SETUP.md).
 # The keystore lives outside the repo (../marrow-signing); every version MUST be signed with it or updates fail.
 # Phones update themselves from the latest release (in-app download + installer, Claude.md "App updates"):
 #  - every new release is a HARD update (the app can't be used until it is installed);
@@ -84,6 +87,19 @@ jobs:
 
       - run: npx cap sync android
 
+      - name: Firebase config for push notifications (optional; skipped when the secret is not set)
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "GOOGLE_SERVICES_JSON not set: APK without push notifications"; exit 0; fi
+          if printf '%s' "$GOOGLE_SERVICES_JSON" | head -c 1 | grep -q '{'; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          else
+            printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
+          fi
+          node -e "const j=require('./android/app/google-services.json'); if(!j.client?.some(c=>c.client_info?.android_client_info?.package_name==='com.parvpaigwar.marrow')) { console.error('google-services.json has no Android app com.parvpaigwar.marrow'); process.exit(1) }"
+          echo "google-services.json written (push notifications on)"
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+
       - name: Signing key from secrets
         run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/marrow-release.p12"
         env:
@@ -127,3 +143,14 @@ jobs:
 
             Marrow for Android. Download **marrow.apk**, open it, and allow installs from your browser if asked.
             Android 6.0 or newer. Music is fetched on your phone; your account, playlists and likes sync with Marrow's server.
+
+      - name: Tell listeners about the new version by push (optional; real releases only, needs PUSH_CRON_TOKEN)
+        if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+        continue-on-error: true
+        run: |
+          if [ -z "$PUSH_CRON_TOKEN" ]; then echo "PUSH_CRON_TOKEN not set: no release push"; exit 0; fi
+          curl -sS --fail-with-body -m 60 -X POST "https://marrow-bones-api.fly.dev/api/v1/internal/push/run" \
+            -H "Content-Type: application/json" -H "X-Push-Token: $PUSH_CRON_TOKEN" \
+            -d "{\"job\": \"app_release\", \"version\": \"$GITHUB_REF_NAME\"}"
+        env:
+          PUSH_CRON_TOKEN: ${{ secrets.PUSH_CRON_TOKEN }}
