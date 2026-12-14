@@ -29,6 +29,7 @@ export class TopBarComponent {
   protected readonly bnav = inject(BottomNavService);
 
   private readonly input = viewChild.required<ElementRef<HTMLInputElement>>('searchInput');
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
     // Search focus requests (sidebar/browse button, footer "Dig up more songs"): the search page opens
@@ -43,11 +44,23 @@ export class TopBarComponent {
     // translucent fade behind it (body.is-main-scrolled, src/profile.css). Outside Angular: no change detection.
     this.zone.runOutsideAngular(() => {
       let on = false;
+      let overChips = false;
       this.document.addEventListener('scroll', (e) => {
         const el = e.target as HTMLElement;
         if (!el?.classList?.contains('App__main-view')) return;
         const next = el.scrollTop > 8;
         if (next !== on) this.document.body.classList.toggle('is-main-scrolled', (on = next));
+        // Phones: the header gets its shade ONLY while the home chips row (All / Music / Podcasts…) is passing under it;
+        // otherwise it stays fully transparent as at first (user 2026-12-14).
+        const chips = el.querySelector<HTMLElement>('.App__main-chips');
+        const head = this.hostEl.nativeElement;
+        let over = false;
+        if (chips && head && next) {
+          const c = chips.getBoundingClientRect();
+          const h = head.getBoundingClientRect();
+          over = c.bottom > h.top + 4 && c.top < h.bottom;
+        }
+        if (over !== overChips) this.document.body.classList.toggle('is-head-over-chips', (overChips = over));
       }, { capture: true, passive: true });
     });
   }

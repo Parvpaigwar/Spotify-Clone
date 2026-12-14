@@ -457,7 +457,7 @@
    picture; it fades out at the bottom (no hard edge). */
 @media (max-width: 768px) {
   .App__top-bar::after { transition: opacity 0.2s ease; }
-  body.is-main-scrolled .App__top-bar::after {
+  body.is-head-over-chips .App__top-bar::after {
     display: block;
     opacity: 1;
     inset: 0 0 -18px;
