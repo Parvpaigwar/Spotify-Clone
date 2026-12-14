@@ -440,3 +440,19 @@
     backdrop-filter: blur(18px) saturate(140%);
   }
 }
+
+/* Your Library tab: chips get the full width (they scroll, with a soft fade at the edge) and the sort sits on its own
+   line under them, like Spotify (user 2026-12-14: the sort button was cutting into the chips) */
+@media (max-width: 768px) {
+  .plib-tools { flex-direction: column; align-items: stretch; gap: 6px; }
+  .plib-chips {
+    flex: none;
+    width: auto;
+    margin: 0 -16px;
+    padding: 0 16px;
+    scroll-padding: 0 16px;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent);
+  }
+  .plib-sort { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 2px 4px; }
+}

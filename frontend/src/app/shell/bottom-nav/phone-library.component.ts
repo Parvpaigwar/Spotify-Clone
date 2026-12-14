@@ -94,7 +94,8 @@ export class PhoneLibraryComponent {
   ];
 
   /** Downloads has its own tile here. */
-  protected items = () => this.lib.shown().filter((i) => i.key !== 'downloads:all');
+  // Downloads and On this phone are the two big tiles above the list: not repeated in it
+  protected items = () => this.lib.shown().filter((i) => i.key !== 'downloads:all' && i.key !== 'local-music:all');
 
   protected downloadsMeta(): string {
     const d = this.downloads;
