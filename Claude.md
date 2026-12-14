@@ -1746,7 +1746,8 @@ Lounge pins are app files (in the APK / bundle): no internet.
   backend; suggestion toast once when the system says saveData, never switched on by itself).
   `browse/data-saver-setting.component.ts` (Profile → Settings, above Downloads: "Data saver" switch "Music sounds the
   same; covers and extras use less data. Downloads wait for Wi-Fi." + "Data used since you opened Marrow").
-- Covers (`core/media.ts`): catalog covers (googleusercontent / ggpht) as WebP, sized to the slot × screen ratio
+- Covers (`core/media.ts`): catalog covers (googleusercontent / ggpht) as JPEG (WebP turned PNG-stored pictures into
+  lossless WebP, 2.3× bigger), sized to the slot × screen ratio
   (max 2×): `imageUrl` / `bestThumb(…, 'card')` = ONE card size for every small / medium slot (cards, rows, queue,
   player bar, lock screen; same URL → fetched once), `bigCover` / 'large' / 544 = Now Playing cover, song page,
   visualizer disc, page heroes (one URL); `coverAt(px)` for list rows / chart caps. Data saver: 1×, quality 75, big
@@ -1763,7 +1764,22 @@ Lounge pins are app files (in the APK / bundle): no internet.
   answers kept across launches in Cache Storage (per listener scope; home + searches 30 min, pages 1 h, moods 1 day).
 - Recipe: a launch within 1 h of the last fetch skips the launch fetch (6 h timer unchanged). Friends "Listening now"
   polls only while visible. Downloads: Data saver = Wi-Fi only (`wifiOnlyNow`). No cover-colour fetch with Data saver.
-**Numbers:** RESULTS_TABLE
+**Numbers** — production build, cellular (navigator.connection.type faked), MB on the wire, before → after
+(phone = 390 px @2.75×; a/c/e after = the JPEG-cover build, b/d after = the same code with WebP covers, images ≤ 1.2 MB
+there; runs vary ±30 % because every run is a new listener with another home):
+| scenario | phone | phone, Data saver | desktop |
+|---|---|---|---|
+| a cold start + scroll the home | 8.28 → 5.14 | → 1.90 | 2.16 → 2.85 (more covers loaded: 118 vs 69) |
+| b 3 songs × 60 s + Next + autoplay | 21.5 → 12.1 | → 9.3 | 25.6 → 14.3 |
+| c search → artist → album | 3.93 → 4.19 | → 2.00 | 2.96 → 1.14 |
+| d idle 5 min, paused | 0 → 0 | | 0 → 0 |
+| e reopen (a few minutes later) | 6.23 → 0.04 | → 0.08 | 9.17 → 0.01 |
+| total | 40.0 → 21.5 | → 13.3 (no d) | 39.9 → 18.3 |
+Time to first sound on the 4g profile (ms) before → after: phone Next 361/210/205 → 206/206/205, autoplay 202 → 196;
+desktop Next 207/206/255 → 241/255/205, autoplay 260 → 238; Data saver Next 205/205/207, autoplay 231 (the next song
+starts from the prefetched head). Covers alone (WebP vs JPEG sample of 40 real covers at 400 px): JPEG 2.3 MB, WebP
+4.7 MB → JPEG.
+
 Tests: `data-usage.mjs` (above), `data-saver.mjs` (switch, account copy, second device, WebP / card sizes, Data saver
 sizes, no warming; desktop + MOBILE=1). Untested on a phone: navigator.connection.type in the Android WebView (if it
 is missing, the app behaves as "not Wi-Fi": smaller read-ahead, next song head only), CapacitorHttp byte counting.

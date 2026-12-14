@@ -22,19 +22,21 @@ const cloudinaryUrl = (path: string, resourceType: string, transformation = ''):
 export const songUrl = (path: string): string => cloudinaryUrl(path, 'video');
 
 // Covers: auto format (WebP/AVIF), auto quality and resized to 400px wide, so they load faster. Catalog covers
-// (googleusercontent / ggpht with a size suffix) get the card size as WebP (fitCover; 2026-12-14 data usage).
+// (googleusercontent / ggpht with a size suffix) get the card size (fitCover; 2026-12-14 data usage).
 export const imageUrl = (path: string): string => {
   const url = cloudinaryUrl(path, 'image', 'f_auto,q_auto,w_400/');
   return isSizedCover(url) ? fitCover(url, cardPx()) : url;
 };
 
 // ---------- catalog cover sizes (2026-12-14, "the app eats too much internet") ----------
-// Every parser asked for 544 px JPEG at quality 90 for every slot (≈ 215 KB for one artist photo; a cold home
-// = ~12 MB of covers). The image server makes any size and WebP on request (same picture: 544 px JPEG 215 KB →
-// WebP 133 KB; 400 px WebP 70 KB; 226 px WebP 25 KB). Rules:
+// Every parser asked for 544 px at quality 90 for every slot (≈ 215 KB for one artist photo; a cold home = ~8–12 MB
+// of covers). The image server makes any size on request (544 px JPEG 215 KB → 400 px 112 KB → 226 px 40 KB).
+// Always JPEG (-rj): WebP (-rw) is 38 % smaller for photos stored as JPEG, but pictures stored as PNG come back as
+// LOSSLESS WebP (one 226 px artist photo: WebP 105 KB vs JPEG 46 KB), and the URL doesn't tell which is which.
+// Rules:
 //  - one size for every small / medium slot (cards, rows, queue, player bar, lock screen: `cardPx`), so the same cover
 //    is fetched once and comes from the cache everywhere else; big slots (Now Playing cover, page heroes): `largePx`;
-//  - sizes follow the screen's pixel ratio (capped at 2×), WebP, quality 90 (Data saver: 1×, quality 75);
+//  - sizes follow the screen's pixel ratio (capped at 2×), JPEG quality 90 (Data saver: 1×, quality 75);
 //  - never bigger than before (544).
 const GOOGLE_COVER = /^https:\/\/[^/]*(googleusercontent\.com|ggpht\.com)\//i;
 const SIZE_SUFFIX = /=(?:w\d+-h\d+|s\d+)((?:-[a-z0-9]+)*)$/i;
@@ -49,13 +51,13 @@ export const cardPx = (): number => pxFor(180);
 /** Now Playing cover, page heroes. */
 export const largePx = (): number => (dataSaverOn() ? 320 : 544);
 
-/** A catalog cover at `px` device pixels, WebP (other URLs unchanged). */
+/** A catalog cover at `px` device pixels, JPEG (other URLs unchanged). */
 export function fitCover(url: string, px: number): string {
   if (!isSizedCover(url)) return url;
   const m = SIZE_SUFFIX.exec(url)!;
   const flags = (m[1] || '').split('-').filter((f) => f && !/^(l\d+|r[a-z])$/i.test(f)); // keep crop flags (-p, -c…)
   const n = Math.min(544, Math.round(px));
-  return url.slice(0, m.index) + `=w${n}-h${n}` + flags.map((f) => '-' + f).join('') + `-l${dataSaverOn() ? 75 : 90}-rw`;
+  return url.slice(0, m.index) + `=w${n}-h${n}` + flags.map((f) => '-' + f).join('') + `-l${dataSaverOn() ? 75 : 90}-rj`;
 }
 
 /** The big cover of a song (Now Playing, song page, visualizer disc). */
