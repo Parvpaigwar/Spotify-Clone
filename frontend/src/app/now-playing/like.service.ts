@@ -27,6 +27,12 @@ export class LikeService {
       this.toast.showToast('noSongPlaying');
       return;
     }
+    // A song from this phone's own files ("On this phone", ids local:<n>) means nothing on another device or to the
+    // server, so it can't go into Liked Songs (2026-12-14).
+    if (String(song.id).startsWith('local:')) {
+      this.toast.showToast('error', '', { title: 'Only on this phone', text: "Songs from your phone's files can't be liked. Add them to a queue instead." });
+      return;
+    }
     this.actions.toggleLike(song);
   }
 
