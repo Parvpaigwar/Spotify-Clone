@@ -235,8 +235,10 @@ const noOverflow = (page) => page.evaluate(`(() => { const s = document.querySel
     const l = await levelSoon(page);
     const adv = await advancing(page);
     check("MediaSource: routed, not silent, time advances", !!routed && !!l && adv.ok, `routed ${!!routed} rms ${l} ${JSON.stringify(adv.a)} → ${JSON.stringify(adv.b)}`);
-    const done = await page.waitFor(`window.__marrowEq.stream()?.state === 'complete'`, 30000);
-    check("MediaSource: the whole song is downloaded ahead", !!done, JSON.stringify(await page.eq("E.stream()"))?.slice(0, 160));
+    // Wi-Fi / screen off: the whole song; otherwise (this headless browser has no connection type = "not Wi-Fi",
+    // since 2026-12-14 data use) the read-ahead window: 90 s ahead of the playhead or up to the end
+    const done = await page.waitFor(`window.__marrowEq.stream()?.state === 'complete' || (() => { const a = document.getElementById('audioPlayer'); const b = a.buffered; return b.length > 0 && b.end(b.length - 1) - a.currentTime >= Math.min(85, a.duration - a.currentTime - 1); })()`, 30000);
+    check("MediaSource: the song is downloaded ahead (whole on Wi-Fi, 90 s window otherwise)", !!done, JSON.stringify(await page.eq("E.stream()"))?.slice(0, 160));
     const d = (await page.audio()).d;
     await page.evaluate(`document.getElementById('audioPlayer').currentTime = ${d} * 0.7`);
     const seeked = await page.waitFor(`(() => { const a = document.getElementById('audioPlayer'); return a.currentTime > ${d} * 0.7 + 1 && !a.paused && a.currentTime; })()`, 15000);
