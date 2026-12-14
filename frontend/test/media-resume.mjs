@@ -11,7 +11,7 @@
 // the /__yt proxy + a Django for the login gate in local dev)
 import { launch, openPage, sleep } from "./cdp.mjs";
 const APP = process.env.APP || "http://localhost:4297/";
-const browser = await launch(9397);
+const browser = await launch(Number(process.env.CDP_PORT || 9397));
 // Test switches set from the outside: __deadPlay = play() on #audioPlayer does nothing (Chrome never starts it)
 const init = `(() => { const P = HTMLMediaElement.prototype; const play = P.play;
   P.play = function () { if (this.id === 'audioPlayer' && window.__deadPlay && this.getAttribute('src') === window.__deadPlay) { console.warn('DEAD-PLAY'); return new Promise(() => {}); }

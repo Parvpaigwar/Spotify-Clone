@@ -340,6 +340,9 @@ export class PlayerService {
     this.emit('loading', true);
   };
 
+  /** A song that was already playing waits for data (buffering mid-song): Pause must pause it, not cancel it. */
+  rebuffering = (): boolean => this.engine === 'audio' && this.audioStarted && !this.lookupSince && !this.audio.paused;
+
   /** The current <audio> song never got going: no source, a load error, nothing loaded, or a link lookup that hangs. */
   private audioStuck(): boolean {
     const audio = this.audio;

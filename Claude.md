@@ -23,6 +23,7 @@ Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[option
 | 1 stutter | a never-played song starts within ~2 s and doesn't stop in its first 30 s, EQ on or off, on a 4G phone | Branch `f1214-stutter` (pushed) = origin/main + ONE commit: the unfinished, never-run measurement test `frontend/test/start-stutter.mjs` (cases off / eq / balance × 4g / slow net, CPU 4×; logs pause/seek/load calls with stacks; `marrowEqBytesLS=1` forces the EQ MediaSource path in the browser; it expects a `window.__marrowFetchCost` hook that does NOT exist yet). No cause found, no fix. | run the test on main → note stalls per case → find the cause (suspects in item 1) → fix → test shows ≤ 1 stall / ≤ 1.5 s → OTA |
 | 2 downloads | downloads survive app updates / reinstalls and live as real files in `Music/Marrow Music/` (or a folder the user picks) | Branch `f1214-dl-folder`: nothing written (only read the code). | first find WHY downloads vanished (item 2), then plugin `MarrowFiles` + JS + migration + test `downloads-folder.mjs` with a mocked plugin → APK v1.3.0 |
 | 4 resume | Play from earbuds / notification always restarts the song after a pause | not started (reported after the agents were stopped) | reproduce the cases in item 4, fix native + JS → APK v1.3.0 (JS part OTA) |
+| 3 on this phone | the phone's own songs play inside Marrow's UI | Branch `f1214-local-music`: nothing written. | plugin `MarrowLocalMusic` + page + file-picker fallback (OTA) + test `local-music.mjs` with a mocked plugin → APK v1.3.0 |
 1. **Start-of-song stutter (OTA):** songs never played before play ~1 s, stop, play 1 s… for the first 20–30 s
    (cached / downloaded songs are fine). Measure first (stalls in the first 30 s, throttled network, EQ off / on,
    balance changed). Suspects: the equalizer/balance MediaSource path (512 KB CapacitorHttp ranges too slow / not
@@ -43,6 +44,11 @@ Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[option
    after pause, the WebView being frozen when paused (JS listener never runs → needs a native resume path or
    keeping the renderer alive), and JS `PlayerService` stuck states (expired googlevideo URL after a long pause →
    must reload instead of play(); `reloadCurrent`).
+3. **"On this phone": play the phone's own audio files in Marrow (APK + OTA fallback):** plugin `MarrowLocalMusic`
+   (READ_MEDIA_AUDIO / READ_EXTERNAL_STORAGE asked on first open, MediaStore query, thumbnails), Library item +
+   Features tile + page (Songs / Albums / Artists / Folders, search, sort, Play / Shuffle), ids `local:<id>`, normal
+   player (lock screen, EQ, autoplay within the local list), no server load. Fallback without the plugin / website:
+   "Pick audio files" (file input → blob: URLs, this session).
 5. **~2026-12-17: OTA switch** — set `bundleJsonFor` in `frontend/ota-apks.json` to "1.2.0" (see "OTA for older APKs").
 
 ## "On this phone": the phone's own audio files (2026-12-14, branch f1214-local-music)
@@ -980,7 +986,7 @@ FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK (Android 14), POST_NOTIFIC
 `androidx.media:media` 1.7.0 (`variables.gradle` androidxMediaVersion). JS: `playback/media-session.service.ts` uses
 the plugin when `Capacitor.isPluginAvailable('MarrowMedia')` (Android app only), else the web API exactly as before
 (website, iOS). Shown from the first real play (not for the paused startup song), position every 5 s / after seeks,
-hidden after 10 min paused, on logout (`account.locked()`) and when the app closes. Buttons → the player bar's
+hidden after 60 min paused (10 min before 2026-12-14), on logout (`account.locked()`) and when the app closes. Buttons → the player bar's
 actions (toggle, `nextFromUser`, `backwardButton`, `seekTo`). No service names in the notification (title, artist,
 "Marrow"). Why not `@jofr/capacitor-media-session` (Capacitor 6 only) / `@capgo/capacitor-media-session` 7.3.0: no
 FOREGROUND_SERVICE_MEDIA_PLAYBACK (startForeground throws on Android 14 with targetSdk 35), the MediaSession is never
@@ -1543,6 +1549,40 @@ screen and resume stay right); the same unplug from two sources counts once (3 s
 empty) and the Android WebView lists no audio outputs, so on the phone with APK 1.1.1 there is NO reliable JS signal:
 only the new APK fixes it. Dev hook `window.__marrowBecomingNoisy()`. Test: `test/noisy.mjs` (desktop 10/10,
 `MOBILE=1` 10/10). Untested on a phone (Java compiled only by CI).
+## Play from earbuds / notification after a pause (2026-12-14, user report on APK 1.1.1 / 1.2.0)
+Report: pause from Bluetooth buds, then Play on the buds or the notification → sometimes nothing starts ("not
+clickable"). Causes found and fixed (branch `f1214-resume`):
+- **Native (APK ≥ 1.3.0)**, `media/`: (1) the JS hid the player after 10 min paused → session inactive, foreground
+  service gone, process cached / frozen, and no media-button receiver → the buds' Play went nowhere (or to another
+  app). Now `PAUSED_KEEP_MS` = 60 min (JS, OTA) and a non-exported receiver `MediaButtonEvents.java` is the session's
+  `setMediaButtonReceiver` (mutable PendingIntent, explicit): a key while no session is active reaches `NowPlaying`;
+  a Play-type key then shows the paused player again (`restoreForCommand`: state PAUSED, session active, service back;
+  hidden again after 30 s if the web app never answers). (2) The buds' PLAY_PAUSE / HEADSETHOOK key was decided by
+  MediaSessionCompat from OUR PlaybackState; out of step with the page it became a "pause" that did nothing. Now
+  `onMediaButtonEvent` sends `playpause` (HEADSETHOOK: double press = next) and JS decides from the real element.
+  (3) Notification button = explicit PLAY or PAUSE (what it shows; old PLAY_PAUSE intent still handled), started with
+  `getForegroundService` on Android 8+ (a plain getService start from the background is refused). (4) Plugin events
+  carry `at` (press time); play / playpause / next / previous are kept with `retainUntilConsumed` while the page has
+  no listener (reload after a live update) and JS ignores presses older than 30 s.
+- **JS (OTA)**: `media-session.service.ts handleNativeAction` decides from `player.getPlaybackTime().playing` (not a
+  remembered flag); Play while already playing re-reports "playing" (fixes the notification); Play while a song is
+  loading → `player.toggle()` (restarts a stale lookup, never cancels it); the website's navigator.mediaSession
+  handlers use the same code. `NavigationService.pauseButton`: Pause while a song that already played re-buffers
+  mid-song (ring spinning) used to take the "cancel the lookup" path → the song was forgotten → the next Play did a
+  whole new lookup (~7 s, from the resume point; on a phone "nothing happens"). Now `PlayerService.rebuffering()`
+  (new, 1 line) makes it a normal pause. Expired / refused links after a pause were already handled (`resumeAudio`,
+  RESUME_TIMEOUT, `recoverAt`).
+- Dev hooks: `window.__marrowMediaMock` (stands in for the plugin, set before the app starts),
+  `window.__marrowMediaLog` (last 50 presses: action, playing, loading, what was done), `__marrowMediaAction(a, t, at)`.
+- Test: `test/resume-remote.mjs` (A = mocked plugin, B = navigator.mediaSession; pause/play, buds key, Play while
+  playing, Pause while re-buffering, page frozen via CDP, old link 403 via CDP Fetch, clock + 7 h, 60 s old press,
+  Play during Next's lookup): desktop 43/43, `MOBILE=1` 43/43. Also green: `noisy.mjs` 10/10 + 10/10,
+  `autoplay.mjs app` desktop + phone, `media-resume.mjs` 14/14 (its CDP port is now `CDP_PORT`).
+- Untested without a phone (Java compiled only by CI): real buds / AVRCP keys, the receiver after a long pause, FGS
+  restart from the background on Android 12+ (media-button / notification exemptions), the WebView renderer while
+  paused for long, retained events across a live-update reload. Not handled: a process Android killed while paused
+  (no WebView, nothing to resume; would need a MediaBrowserService for media resumption), audio focus.
+
 ## Offline never logs out; everything recovers when the network is back (2026-12-10)
 User report (Android): offline → Profile "Not logged in", plain initial avatar, skeleton covers; still logged out
 after the network came back until the app was restarted. Cause: at startup `auth/me` failed offline, so

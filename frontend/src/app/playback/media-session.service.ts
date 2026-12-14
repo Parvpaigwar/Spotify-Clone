@@ -13,12 +13,13 @@ import { AccountService } from '../core/account.service';
 import { MODE_SWITCH } from '../core/mode';
 import { PlayerService } from './player.service';
 
-type NativeAction = 'play' | 'pause' | 'stop' | 'nexttrack' | 'previoustrack' | 'seekto';
+// playpause = the earbuds / headset play-pause key (APKs after 1.2.0): decided here from what really plays
+type NativeAction = 'play' | 'pause' | 'playpause' | 'stop' | 'nexttrack' | 'previoustrack' | 'seekto';
 interface MarrowMediaPlugin {
   setMetadata(options: { title: string; artist: string; album: string; artwork?: string }): Promise<void>;
   setPlaybackState(options: { state: 'playing' | 'paused' | 'none'; position?: number; duration?: number }): Promise<void>;
   setPositionState(options: { position: number; duration: number; playbackRate?: number }): Promise<void>;
-  addListener(event: 'action', cb: (e: { action: NativeAction; seekTime?: number }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'action', cb: (e: { action: NativeAction; seekTime?: number; at?: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'becomingNoisy', cb: () => void): Promise<PluginListenerHandle>;
 }
 interface MediaActions {
@@ -26,11 +27,18 @@ interface MediaActions {
   previous: () => void;
   playPause: () => void;
 }
-// Only a proxy; nothing is called on the website (isPluginAvailable is false there)
-const MarrowMedia = registerPlugin<MarrowMediaPlugin>('MarrowMedia');
+// Only a proxy; nothing is called on the website (isPluginAvailable is false there). Dev builds: a test can stand in
+// for the Android plugin with window.__marrowMediaMock (set before the app starts; test/resume-remote.mjs).
+const MOCK: MarrowMediaPlugin | null = MODE_SWITCH ? (window as any).__marrowMediaMock || null : null;
+const MarrowMedia: MarrowMediaPlugin = MOCK ?? registerPlugin<MarrowMediaPlugin>('MarrowMedia');
 
 const LOGO_PATH = '/icons/marrow-artwork-512.png';
-const PAUSED_KEEP_MS = 10 * 60_000; // paused this long → the notification / lock-screen player goes away
+// Paused this long → the notification / lock-screen player goes away. While it shows, Android routes the earbuds' Play to
+// Marrow and the foreground service keeps the app (and its WebView) awake enough to resume; after 10 min (the old
+// value) a Play from the earbuds often went nowhere. The paused notification can be swiped away any time.
+const PAUSED_KEEP_MS = 60 * 60_000;
+// A system-control press older than this (kept by the plugin while the page reloaded) is not acted on any more
+const STALE_ACTION_MS = 30_000;
 const POSITION_EVERY_MS = 5_000; // the system moves the progress bar by itself in between
 const NOISY_DEDUPE_MS = 3_000; // the native event and a device change for the same unplug count once
 
@@ -45,12 +53,14 @@ export class MediaSessionService {
   private readonly player = inject(PlayerService);
   private readonly account = inject(AccountService);
 
-  private readonly native = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('MarrowMedia');
+  private readonly native = !!MOCK || (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('MarrowMedia'));
   private readonly supported = this.native || 'mediaSession' in navigator;
   private readonly LOGO = { src: new URL(LOGO_PATH, location.href).href, sizes: '512x512', type: 'image/png' };
   private playing = false;
   private loading = false; // a song is being found / buffered (the player bar's ring spins)
   private lastNoisy = 0;
+  /** Dev builds: the last system-control presses and what was done with them (window.__marrowMediaLog, tests). */
+  private readonly log: { t: number; action: string; playing: boolean; loading: boolean; did: string }[] = [];
 
   // Native only
   private reportState: (isPlaying: boolean) => void = () => {};
@@ -96,7 +106,8 @@ export class MediaSessionService {
     this.player.onLoading((loading) => (this.loading = loading));
     // Dev builds: the same handler the Android plugin's "action" event calls (test/media-resume.mjs)
     if (MODE_SWITCH) {
-      (window as any).__marrowMediaAction = (action: NativeAction, seekTime?: number) => this.handleNativeAction(action, seekTime, actions);
+      (window as any).__marrowMediaAction = (action: NativeAction, seekTime?: number, at?: number) => this.handleNativeAction(action, seekTime, actions, at);
+      (window as any).__marrowMediaLog = this.log;
       // ...and the one its "becomingNoisy" event calls (test/noisy.mjs)
       (window as any).__marrowBecomingNoisy = () => this.becomingNoisy('native', actions);
       if (!this.native) this.player.onPlayStateChange((isPlaying) => (this.playing = isPlaying));
@@ -104,7 +115,7 @@ export class MediaSessionService {
     this.watchOutputs(actions);
     if (!this.supported) return;
     if (this.native) return this.setupNative(actions);
-    const { onPlayStateChange, onTimeUpdate, seek, toggle } = this.player;
+    const { onPlayStateChange, onTimeUpdate, seek } = this.player;
     const session = navigator.mediaSession;
     const handle = (action: MediaSessionAction, fn: MediaSessionActionHandler) => {
       try {
@@ -114,9 +125,10 @@ export class MediaSessionService {
       }
     };
 
-    handle('play', () => !this.playing && toggle());
-    handle('pause', () => this.playing && toggle());
-    handle('stop', () => this.playing && toggle());
+    // Same decisions as the Android plugin's buttons (what really plays, not a remembered flag)
+    handle('play', () => this.handleNativeAction('play', undefined, actions));
+    handle('pause', () => this.handleNativeAction('pause', undefined, actions));
+    handle('stop', () => this.handleNativeAction('stop', undefined, actions));
     handle('nexttrack', next);
     handle('previoustrack', previous);
 
@@ -153,27 +165,55 @@ export class MediaSessionService {
    *  play / pause go through the player bar's own Play button (NavigationService.pauseButton): it also restarts a
    *  song whose lookup was cancelled and cancels a lookup that is still running (a plain toggle did neither), and
    *  PlayerService.toggle continues a song whose link died during a long pause at the same second. */
-  private handleNativeAction(action: NativeAction, seekTime: number | undefined, a: MediaActions) {
-    console.info(`[media] ${action} from the system controls (playing ${this.playing}, loading ${this.loading})`);
+  private handleNativeAction(action: NativeAction, seekTime: number | undefined, a: MediaActions, at?: number) {
+    // Decide from what the player really does: the remembered `playing` flag follows the element's play / pause
+    // events and could say "playing" for a play() that never started, which made a Play press do nothing.
+    const playing = this.player.getPlaybackTime().playing;
+    const loading = this.loading;
+    const age = at ? Date.now() - at : 0;
+    let did = '';
+    if (age > STALE_ACTION_MS) did = 'stale';
+    else if (action === 'playpause') action = playing || loading ? 'pause' : 'play';
+    console.info(`[media] ${action} from the system controls (playing ${playing}, loading ${loading}${age > 1000 ? `, ${Math.round(age / 1000)} s old` : ''})`);
+    if (!did) did = this.runAction(action, seekTime, a, playing, loading);
+    this.log.push({ t: Date.now(), action, playing, loading, did });
+    if (this.log.length > 50) this.log.shift();
+  }
+
+  private runAction(action: NativeAction, seekTime: number | undefined, a: MediaActions, playing: boolean, loading: boolean): string {
     switch (action) {
       case 'play':
-        if (!this.playing && !this.loading) a.playPause();
-        break;
+        if (playing) {
+          this.reportState(true); // already playing: the notification / lock screen must say so (it showed Play)
+          return 'already playing';
+        }
+        if (loading) {
+          // A song is being started (its link is looked up / it buffers before playing). The player bar's button
+          // would cancel it; toggle() starts a lookup that hangs again and otherwise leaves a starting song alone.
+          this.player.toggle();
+          return 'loading: toggle';
+        }
+        a.playPause();
+        return 'play';
       case 'pause':
       case 'stop':
-        if (this.playing || this.loading) a.playPause();
-        else this.reportState(false); // already paused: make sure the notification says so
-        break;
+        if (playing || loading) {
+          a.playPause();
+          return 'pause';
+        }
+        this.reportState(false); // already paused: make sure the notification says so
+        return 'already paused';
       case 'nexttrack':
         a.next();
-        break;
+        return 'next';
       case 'previoustrack':
         a.previous();
-        break;
+        return 'previous';
       case 'seekto':
         if (typeof seekTime === 'number' && Number.isFinite(seekTime)) this.player.seekTo(seekTime);
-        break;
+        return 'seek';
     }
+    return '';
   }
 
   // ---- headphones / Bluetooth going away: pause, like every music app ----
@@ -215,7 +255,7 @@ export class MediaSessionService {
 
     // Headphones unplugged / Bluetooth audio gone (Android's ACTION_AUDIO_BECOMING_NOISY; APKs after 1.1.1)
     void MarrowMedia.addListener('becomingNoisy', () => this.becomingNoisy('native', a)).catch(() => {});
-    void MarrowMedia.addListener('action', ({ action, seekTime }) => this.handleNativeAction(action, seekTime, a)).catch((e) =>
+    void MarrowMedia.addListener('action', ({ action, seekTime, at }) => this.handleNativeAction(action, seekTime, a, at)).catch((e) =>
       console.warn('[media] could not listen to the system controls:', e),
     );
     this.reportState = (isPlaying: boolean) => {

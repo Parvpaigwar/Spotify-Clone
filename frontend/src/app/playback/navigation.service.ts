@@ -91,8 +91,10 @@ export class NavigationService {
   // After such a cancel the player doesn't hold the current song (in web mode it may still hold the previous video):
   // Play starts the current song from scratch. Songs that hung or failed to load are restarted by
   // PlayerService.toggle (audioStuck → reloadCurrent), which the lock-screen / headset buttons use too.
+  // A song that already played and only buffers (the ring spins mid-song) is paused like any playing song: cancelling
+  // it forgot the song, so the next Play (earbuds, lock screen) started it again from 0:00 or did nothing.
   pauseButton = () => {
-    if (this.ui.isLoading()) {
+    if (this.ui.isLoading() && !this.player.rebuffering()) {
       this.songs.cancelPending();
       this.player.stop();
       this.player.markLoading(false);

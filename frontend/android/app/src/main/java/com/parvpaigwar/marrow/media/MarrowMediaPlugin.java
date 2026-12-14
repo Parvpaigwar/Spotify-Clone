@@ -34,7 +34,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   setMetadata({title, artist, album, artwork})        artwork = https URL or data: URL
  *   setPlaybackState({state: playing|paused|none, position?, duration?})   seconds; none = hide everything
  *   setPositionState({position, duration, playbackRate?})
- *   event "action" {action: play|pause|stop|nexttrack|previoustrack|seekto, seekTime?}
+ *   event "action" {action: play|pause|playpause|stop|nexttrack|previoustrack|seekto, seekTime?, at}
+ *        at = System.currentTimeMillis() of the press. play / playpause / nexttrack / previoustrack are kept until the
+ *        web app listens (a reload / a WebView that was busy) and then delivered; the web app ignores stale ones.
  *   event "becomingNoisy" {}   headphones unplugged / Bluetooth audio disconnected (ACTION_AUDIO_BECOMING_NOISY)
  */
 @CapacitorPlugin(name = "MarrowMedia")
@@ -64,9 +66,14 @@ public class MarrowMediaPlugin extends Plugin {
                 }
                 JSObject data = new JSObject();
                 data.put("action", action);
+                data.put("at", System.currentTimeMillis());
                 if (!Double.isNaN(seekTime)) data.put("seekTime", seekTime);
-                if (!hasListeners("action")) Log.w(TAG, "the web app has no action listener (reloading?); " + action + " dropped");
-                notifyListeners("action", data);
+                // A press while the web app isn't listening (page reloading after a live update): keep the ones that
+                // start music until it listens again, instead of a button that did nothing
+                boolean keep = "play".equals(action) || NowPlaying.ACTION_PLAY_PAUSE.equals(action) ||
+                    "nexttrack".equals(action) || "previoustrack".equals(action);
+                if (!hasListeners("action")) Log.w(TAG, "the web app has no action listener (reloading?); " + action + (keep ? " kept" : " dropped"));
+                notifyListeners("action", data, keep);
             });
             // Keep the WebView's renderer process important while the app is not visible (screen off)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && getBridge() != null) {

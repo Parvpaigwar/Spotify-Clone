@@ -10,7 +10,11 @@ import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.ViewConfiguration;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -35,8 +39,15 @@ final class NowPlaying {
     /** Sent to the listener (not a media-session action) when headphones / a Bluetooth speaker go away. */
     static final String ACTION_BECOMING_NOISY = "becomingnoisy";
 
+    /**
+     * Sent for the headset / earbuds play-pause key (KEYCODE_MEDIA_PLAY_PAUSE, HEADSETHOOK): the web app decides from
+     * what its {@code <audio>} really does. Deciding here from our PlaybackState (MediaSessionCompat's default) turned
+     * a press into a "pause" whenever that state was out of step with the page (the press did nothing).
+     */
+    static final String ACTION_PLAY_PAUSE = "playpause";
+
     interface Listener {
-        /** action = play | pause | stop | nexttrack | previoustrack | seekto | becomingnoisy; seekTime in seconds (seekto only). */
+        /** action = play | pause | playpause | stop | nexttrack | previoustrack | seekto | becomingnoisy; seekTime in seconds (seekto only). */
         void onAction(String action, double seekTime);
     }
 
@@ -63,7 +74,21 @@ final class NowPlaying {
 
     private final Context app;
     private final MediaSessionCompat session;
+    private final Handler main = new Handler(Looper.getMainLooper());
     private Listener listener;
+    // A Play that brought a hidden player back (restoreForCommand): if the web app never reports a state for it
+    // (it couldn't play), hide it again instead of keeping a foreground service for nothing.
+    private static final long RESTORE_CONFIRM_MS = 30_000;
+    private long lastWebUpdate = 0; // SystemClock.elapsedRealtime of the web app's last state / position report
+    private final Runnable restoreCheck = () -> {
+        if (SystemClock.elapsedRealtime() - lastWebUpdate >= RESTORE_CONFIRM_MS && !isPlaying()) {
+            android.util.Log.w("MarrowMedia", "restored player got no answer from the web app: hiding it again");
+            clear();
+            MediaPlaybackService.sync(app);
+        }
+    };
+    // Wired headset single button: one press = play / pause, two quick presses = next (like every player)
+    private Runnable pendingHook;
 
     private String title = "";
     private String artist = "";
@@ -122,11 +147,73 @@ final class NowPlaying {
                 public void onSeekTo(long pos) {
                     dispatch("seekto", pos / 1000.0);
                 }
+
+                @Override
+                @SuppressWarnings("deprecation")
+                public boolean onMediaButtonEvent(Intent mediaButtonEvent) {
+                    KeyEvent key = mediaButtonEvent != null ? mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) : null;
+                    if (handleMediaKey(key)) return true;
+                    return super.onMediaButtonEvent(mediaButtonEvent);
+                }
             }
         );
         PendingIntent open = openAppIntent();
         if (open != null) session.setSessionActivity(open); // tapping the lock-screen player opens Marrow
+        // Media buttons while no Marrow session is active (the player was hidden after a long pause): Android sends
+        // them to this receiver instead of another app, so earbuds Play still reaches Marrow (MediaButtonEvents.java).
+        PendingIntent buttons = mediaButtonIntent();
+        if (buttons != null) session.setMediaButtonReceiver(buttons);
         applyState();
+    }
+
+    /**
+     * Earbuds / headset / car keys (from the active session or, while none is active, from MediaButtonEvents).
+     * true = handled (also the key-up of the keys handled here); other keys go to MediaSessionCompat's default.
+     */
+    boolean handleMediaKey(KeyEvent key) {
+        if (key == null || key.getAction() != KeyEvent.ACTION_DOWN) return key != null && isOurKey(key.getKeyCode());
+        if (key.getRepeatCount() > 0) return isOurKey(key.getKeyCode());
+        switch (key.getKeyCode()) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+                dispatch("play", Double.NaN);
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                dispatch("pause", Double.NaN);
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                dispatch(ACTION_PLAY_PAUSE, Double.NaN);
+                return true;
+            case KeyEvent.KEYCODE_HEADSETHOOK:
+                if (pendingHook != null) {
+                    main.removeCallbacks(pendingHook);
+                    pendingHook = null;
+                    dispatch("nexttrack", Double.NaN);
+                } else {
+                    pendingHook = () -> {
+                        pendingHook = null;
+                        dispatch(ACTION_PLAY_PAUSE, Double.NaN);
+                    };
+                    main.postDelayed(pendingHook, ViewConfiguration.getDoubleTapTimeout());
+                }
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+                dispatch("nexttrack", Double.NaN);
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                dispatch("previoustrack", Double.NaN);
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+                dispatch("stop", Double.NaN);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static boolean isOurKey(int code) {
+        return code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE ||
+            code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_HEADSETHOOK ||
+            code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_PREVIOUS || code == KeyEvent.KEYCODE_MEDIA_STOP;
     }
 
     void setListener(Listener listener) {
@@ -138,16 +225,33 @@ final class NowPlaying {
     }
 
     void dispatch(String action, double seekTime) {
+        boolean wantsSound = !"pause".equals(action) && !"stop".equals(action);
+        // A Play while the player is hidden (paused for a long time): show the paused song again first, so the
+        // foreground service comes back (and stays) and Android doesn't freeze the WebView before the song starts.
+        if (wantsSound && !isActive()) restoreForCommand();
         // Play / next / previous / seek start network work in the WebView (a fresh link, buffering). After a pause
         // the playback wake lock is gone (60 s grace), so with the screen off (headset, lock screen going dark) the CPU
         // could sleep before the song starts: keep it awake for a while first, and bring the service back if it went.
-        if (!"pause".equals(action) && !"stop".equals(action)) MediaPlaybackService.wakeForCommand(app);
+        if (wantsSound) MediaPlaybackService.wakeForCommand(app);
         if (listener == null) {
             android.util.Log.w("MarrowMedia", "no web app listening; dropped " + action);
             return;
         }
         android.util.Log.i("MarrowMedia", "action " + action + " (state " + state + ")");
         listener.onAction(action, seekTime);
+    }
+
+    /** The hidden player comes back as "paused" with the last song (the web app then reports what really plays). */
+    private void restoreForCommand() {
+        if (listener == null || title.isEmpty()) return; // no web app / nothing ever shown: nothing to bring back
+        android.util.Log.i("MarrowMedia", "media button while hidden: showing the paused player again");
+        state = PlaybackStateCompat.STATE_PAUSED;
+        positionAt = SystemClock.elapsedRealtime();
+        if (!session.isActive()) session.setActive(true);
+        applyState();
+        main.removeCallbacks(restoreCheck);
+        lastWebUpdate = 0;
+        main.postDelayed(restoreCheck, RESTORE_CONFIRM_MS);
     }
 
     MediaSessionCompat.Token token() {
@@ -187,6 +291,7 @@ final class NowPlaying {
             return;
         }
         boolean durationChanged = setTimes(position, duration);
+        lastWebUpdate = SystemClock.elapsedRealtime();
         state = next;
         if (!session.isActive()) session.setActive(true);
         applyState();
@@ -194,6 +299,8 @@ final class NowPlaying {
     }
 
     void setPosition(double position, double duration, double rate) {
+        if (!isActive()) return; // hidden: a late position report must not show a player without its state
+        lastWebUpdate = SystemClock.elapsedRealtime();
         boolean durationChanged = setTimes(position, duration);
         if (!Double.isNaN(rate) && rate > 0) speed = (float) rate;
         applyState();
@@ -202,6 +309,7 @@ final class NowPlaying {
 
     /** Nothing playing any more (long pause, logout, app closed): hide the player everywhere. */
     void clear() {
+        main.removeCallbacks(restoreCheck);
         state = PlaybackStateCompat.STATE_NONE;
         positionMs = 0;
         positionAt = SystemClock.elapsedRealtime();
@@ -296,10 +404,13 @@ final class NowPlaying {
             .setShowWhen(false)
             .setOngoing(playing)
             .addAction(R.drawable.marrow_media_previous, "Previous", serviceIntent(MediaPlaybackService.ACTION_PREVIOUS, 1))
+            // The button sends what it shows (Play or Pause), decided when it was drawn, not when it is pressed
             .addAction(
                 playing ? R.drawable.marrow_media_pause : R.drawable.marrow_media_play,
                 playing ? "Pause" : "Play",
-                serviceIntent(MediaPlaybackService.ACTION_PLAY_PAUSE, 2)
+                playing
+                    ? serviceIntent(MediaPlaybackService.ACTION_PAUSE, 5)
+                    : serviceIntent(MediaPlaybackService.ACTION_PLAY, 2)
             )
             .addAction(R.drawable.marrow_media_next, "Next", serviceIntent(MediaPlaybackService.ACTION_NEXT, 3))
             .setStyle(
@@ -324,7 +435,23 @@ final class NowPlaying {
 
     private PendingIntent serviceIntent(String action, int requestCode) {
         Intent intent = new Intent(app, MediaPlaybackService.class).setAction(action);
-        return PendingIntent.getService(app, requestCode, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        // A foreground-service start: works even when the service was stopped meanwhile (onStartCommand always calls
+        // startForeground first). A plain getService start from the background is refused on Android 8+.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) return PendingIntent.getForegroundService(app, requestCode, intent, flags);
+        return PendingIntent.getService(app, requestCode, intent, flags);
+    }
+
+    private PendingIntent mediaButtonIntent() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_MEDIA_BUTTON).setClass(app, MediaButtonEvents.class);
+            // MUTABLE: the system adds the KeyEvent to this intent when it sends it (explicit component, so safe)
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0;
+            return PendingIntent.getBroadcast(app, 6, intent, flags | PendingIntent.FLAG_UPDATE_CURRENT);
+        } catch (RuntimeException e) {
+            android.util.Log.w("MarrowMedia", "media button receiver not set", e);
+            return null;
+        }
     }
 
     private PendingIntent openAppIntent() {
