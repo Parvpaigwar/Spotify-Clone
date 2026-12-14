@@ -10,6 +10,7 @@ import { ViewKind, ViewService } from '../../browse/view.service';
 import { SearchService } from '../../browse/search.service';
 import { UiStateService } from '../../core/ui-state.service';
 import { PlayerService } from '../../playback/player.service';
+import { LocalMusicService } from '../../browse/local-music/local-music.service';
 import { DownloadsService } from '../../playback/downloads/downloads.service';
 import { ToastService } from '../../ui/toast.service';
 import { FEATURE_TILES } from '../../browse/features/features';
@@ -102,15 +103,10 @@ export class BottomNavService {
     this.injector.get(DownloadsService).open();
   }
 
-  /**
-   * "Your songs" = the music files already on the phone.
-   * TODO(local-music): the "On this phone" work (plugin MarrowLocalMusic, view kind 'local-music') registers its
-   * opener with `registerLocalMusic(() => views.open({ kind: 'local-music' }))` (or replace this body with that
-   * open once the kind exists in ViewKind). Until then the tile says it's coming.
-   */
+  /** "Your songs" = the music files already on the phone ("On this phone", browse/local-music/). */
   openLocalMusic(): void {
     if (this.localMusic) return this.localMusic();
-    this.injector.get(ToastService).showToast('comingSoon');
+    this.injector.get(LocalMusicService).open();
   }
 
   registerLocalMusic(open: () => void): void {
