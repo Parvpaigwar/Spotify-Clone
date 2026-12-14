@@ -31,7 +31,7 @@
     left: 16px;
     right: 16px;
     width: auto;
-    bottom: calc(var(--player-bar-height, 141px) + 10px);
+    bottom: calc(var(--player-bar-height, 141px) + var(--m-tab-h, 0px) + 10px);
   }
 }
 @media (prefers-reduced-motion: reduce) { .ntf-primer { animation: none; } }
