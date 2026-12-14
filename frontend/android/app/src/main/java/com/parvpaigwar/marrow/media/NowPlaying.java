@@ -80,13 +80,16 @@ final class NowPlaying {
     // (it couldn't play), hide it again instead of keeping a foreground service for nothing.
     private static final long RESTORE_CONFIRM_MS = 30_000;
     private long lastWebUpdate = 0; // SystemClock.elapsedRealtime of the web app's last state / position report
-    private final Runnable restoreCheck = () -> {
+    // a method reference (a lambda in a field initializer may not read the blank final `app`)
+    private final Runnable restoreCheck = this::checkRestore;
+
+    private void checkRestore() {
         if (SystemClock.elapsedRealtime() - lastWebUpdate >= RESTORE_CONFIRM_MS && !isPlaying()) {
             android.util.Log.w("MarrowMedia", "restored player got no answer from the web app: hiding it again");
             clear();
             MediaPlaybackService.sync(app);
         }
-    };
+    }
     // Wired headset single button: one press = play / pause, two quick presses = next (like every player)
     private Runnable pendingHook;
 
