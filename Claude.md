@@ -12,6 +12,9 @@ This repo must ALWAYS use the **Parvpaigwar** GitHub account (`parvpaigwar@gmail
 - Do not pass `--author` or set `GIT_AUTHOR_*` / `GIT_COMMITTER_*` env vars to any other identity.
 
 ---
+**Agents:** every agent a session starts must first read `docs/AGENT_BRIEF.md` (worktree setup, ports, DB copy,
+commit rules, OTA vs APK, test + report format). Leads: link it in each agent prompt; keep it up to date.
+
 # PENDING WORK (developer, 2026-12-14) — do these next, one agent each; remove an item once it ships
 Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[optional]` in the tag notes).
 **Where the stopped agents (2026-12-14) got to:**
