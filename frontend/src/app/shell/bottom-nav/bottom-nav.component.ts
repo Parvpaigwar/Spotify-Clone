@@ -91,7 +91,7 @@ export class BottomNavComponent {
 
   protected readonly friendRows: SheetRow[] = [
     { id: 'friends', icon: 'fa-solid fa-user-group', title: 'Friends', sub: 'See what your friends are playing', run: () => this.views.open({ kind: 'friends' }) },
-    { id: 'jam', icon: 'fa-solid fa-headphones', title: 'Jam', sub: 'Listen together, in real time', run: () => this.nav.feature('jam') },
+    // (Jam has its own tab since 2026-12-14, so it isn't repeated here)
     { id: 'blend', icon: 'fa-solid fa-bone', title: 'Bone Blend', sub: "One playlist from your taste and your friends'", run: () => this.nav.feature('blend') },
   ];
 

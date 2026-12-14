@@ -120,12 +120,12 @@ async function phone(width, tag) {
     // ---------- Friends sheet ----------
     await s.tab("friends");
     const fr = await p.evaluate(`[...document.querySelectorAll('#friendsSheet .m-tsheet-row')].map((r) => r.dataset.action).join(',')`);
-    check(`${tag}: Friends tab opens a sheet with Friends · Jam · Bone Blend`, fr === "friends,jam,blend", fr);
+    check(`${tag}: Friends tab opens a sheet with Friends · Bone Blend`, fr === "friends,blend", fr);
     check(`${tag}: Friends sheet on the back stack`, (await s.kinds()).includes("tab-friends"));
     await s.shot(`${tag}-friends-sheet`);
     await s.back();
     check(`${tag}: Back closes the Friends sheet`, !(await p.evaluate(`!!document.querySelector('#friendsSheet')`)));
-    for (const [id, page] of [["friends", "friends"], ["jam", "jam"], ["blend", "blend"]]) {
+    for (const [id, page] of [["friends", "friends"], ["blend", "blend"]]) {
       await s.tab("friends");
       await s.click(`#friendsSheet [data-action="${id}"]`);
       const ok = await s.waitFor(`document.querySelector('.ytm-view')?.dataset.view === ${JSON.stringify(page)}`, 10000);
