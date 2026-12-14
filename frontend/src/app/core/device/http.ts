@@ -3,6 +3,7 @@
 // - browser (local development): same-origin /__yt/... paths that the Angular dev server proxies (proxy.conf.mjs);
 // - node (tests): plain fetch to the real URL.
 // The transport is picked automatically (selectTransport) and can be replaced with setTransport().
+import { countBytes } from '../data-use';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 
 export interface DeviceRequest {
@@ -164,6 +165,8 @@ export const nativeTransport: Transport = {
     }
     const raw = res.data;
     const text = typeof raw === 'string' ? raw : raw == null ? '' : JSON.stringify(raw);
+    // data used (Settings): the network sends these JSON answers gzipped, ~10 % of the text (measured 2026-12-14)
+    countBytes('catalog', Math.round(text.length * 0.1) + 600);
     return {
       status: res.status,
       headers: lowerKeys(res.headers),

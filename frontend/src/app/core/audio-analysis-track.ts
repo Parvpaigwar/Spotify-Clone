@@ -10,6 +10,7 @@
 //  - ~0.5 MB per 4-minute song; the service keeps a few (LRU).
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { byteCache } from '../playback/equalizer/byte-stream';
+import { carefulWithData } from './data-use';
 
 export const BANDS = 56;
 export const FPS = 30;
@@ -259,6 +260,9 @@ async function fetchBytes(url: string, signal: AbortSignal): Promise<ArrayBuffer
   const mine = await byteCache.whenComplete(href);
   if (signal.aborted) throw aborted();
   if (mine) return mine.slice().buffer;
+  // Never a second download of a catalog song (its bytes come only from the stream above), and nothing extra while
+  // Data saver is on or off Wi-Fi (2026-12-14 data use): the visualizer stays on its synthetic reaction then.
+  if (/googlevideo\.com|\/__yt\/gv\//.test(href) || carefulWithData()) throw new Error('analysis: not downloading the song a second time');
   const first = await getRange(href, 0, CHUNK - 1, signal);
   if (first.status === 200 || (first.total && first.total <= first.bytes.byteLength)) return first.bytes; // whole file
   if (!first.total) {

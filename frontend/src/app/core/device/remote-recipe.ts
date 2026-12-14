@@ -8,6 +8,8 @@ import { deviceStore, logEvent, now } from './health';
 import { getTransport, nativeTransport } from './http';
 
 export const REFRESH_MS = 6 * 3600 * 1000;
+/** A launch within this long of the last fetch skips the launch fetch (data use, 2026-12-14). */
+const FRESH_MS = 3600 * 1000;
 const CACHE_KEY = 'marrowRecipeLS';
 
 /** What marrow-recipe.json may hold (schema 1). Everything except "schema" is optional. */
@@ -181,7 +183,8 @@ export class RemoteRecipe {
     }
     this.emit();
     if (!this.url) return this.status();
-    await this.refresh();
+    // fetched less than an hour ago (an app reopened soon): the cached copy is fresh enough, the timer checks later
+    if (!(cached && Date.now() - (cached.fetchedAt || 0) < FRESH_MS && Date.now() >= (cached.fetchedAt || 0))) await this.refresh();
     this.timer ??= setInterval(() => this.refresh(), REFRESH_MS);
     return this.status();
   }

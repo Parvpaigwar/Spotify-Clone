@@ -26,6 +26,8 @@ import { JamService } from '../jam/jam.service';
 import { PlaybackModeService } from '../playback/playback-mode.service';
 import { SeekBarComponent } from './seek-bar.component';
 import { coverColor } from '../core/cover-color';
+import { bigCover } from '../core/media';
+import { dataSaverOn } from '../core/data-use';
 import { NavStackService } from '../core/nav-stack.service';
 import { installSongSwipe } from './song-swipe';
 import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
@@ -102,7 +104,7 @@ import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
     <div class="App__now-panel-video"><div id="ytPlayer"></div></div>
     <div class="App__now-art">
       <div class="App__now-vinyl" aria-hidden="true"><img src="/theme/pins/vinyl-skull.webp" alt="" /></div>
-      <img id="nowCover" class="App__now-cover" src="" alt="" />
+      <img id="nowCover" class="App__now-cover" src="" alt="" loading="lazy" />
       <!-- Song page: the visualizer as the full-bleed hero instead of the cover (src/visualizer.css) -->
       <button type="button" class="App__viz-toggle" (click)="ui.vizHero.set(true)" aria-label="Show the visualizer" title="Visualizer"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i></button>
     </div>
@@ -433,7 +435,7 @@ export class NowPanelComponent {
     effect(() => {
       const src = this.ui.nowSong()?.songImage;
       const pageOpen = this.ui.panelExpanded() && !this.ui.panelHidden() && window.matchMedia('(max-width: 768px)').matches;
-      if (!pageOpen) return;
+      if (!pageOpen || dataSaverOn()) return; // Data saver: no extra cover request for a background tint
       untracked(() =>
         coverColor(src).then((color) => {
           if (this.ui.nowSong()?.songImage !== src) return; // another song meanwhile
@@ -453,10 +455,11 @@ export class NowPanelComponent {
       const song = this.ui.nowSong();
       if (!song) return;
       const cover = this.q<HTMLImageElement>('#nowCover');
-      cover.src = song.songImage;
+      const big = bigCover(song.songImage); // the big size of the cover (core/media.ts), one URL for all three
+      cover.src = big;
       cover.alt = song.songName;
-      this.q('.App__now-stage').style.setProperty('--now-cover', `url(${JSON.stringify(song.songImage)})`);
-      this.host.style.setProperty('--now-cover', `url(${JSON.stringify(song.songImage)})`); // full view backdrop
+      this.q('.App__now-stage').style.setProperty('--now-cover', `url(${JSON.stringify(big)})`);
+      this.host.style.setProperty('--now-cover', `url(${JSON.stringify(big)})`); // full view backdrop
       this.q('#nowPanelName').textContent = song.songName;
       this.q('#nowPanelSinger').textContent = song.songSinger;
     });

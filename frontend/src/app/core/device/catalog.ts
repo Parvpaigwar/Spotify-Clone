@@ -2,6 +2,7 @@
 // Answers have EXACTLY the JSON shapes of Marrow's /api/v1 (domain/models.py *_json), so the app can swap
 // backend <-> device without other changes. Short in-memory TTL cache like the backend's Django cache.
 import { DeviceError } from './http';
+import { readPersisted, writePersisted } from './persist';
 import { InnerTube } from './innertube';
 import * as parsers from './parsers';
 import { Collection, Header, Shelf, Track } from './parsers';
@@ -23,6 +24,10 @@ const PAGE_TTL = 3600;
 const HOME_MIN_SHELVES = 8;
 const HOME_MAX_PAGES = 4;
 const CACHE_MAX = 300;
+/** Kept across launches (persist.ts), seconds: a reopened app shows the same home without asking again. */
+const KEEP_HOME = 1800;
+const KEEP_PAGE = 3600;
+const KEEP_MOODS = 86400;
 const copy = <T>(v: T): T => (v === null || typeof v !== 'object' ? v : structuredClone(v));
 
 export interface SearchJson { tracks: Track[]; collections: Collection[]; shelves: Shelf[]; continuation: string | null }
@@ -47,11 +52,15 @@ export class Catalog {
 
   constructor(readonly it: InnerTube) {}
 
-  /** Cached by key for ttl seconds; concurrent calls share one request; failures are not cached. */
-  private cached<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
+  /** Cached by key for ttl seconds; concurrent calls share one request; failures are not cached. keep > 0: the
+   *  answer is also kept across launches for `keep` seconds (per listener scope: the visitor id differs). */
+  private cached<T>(key: string, ttl: number, load: () => Promise<T>, keep = 0): Promise<T> {
     const hit = this.cache.get(key);
     if (hit && hit.until > Date.now()) return hit.value.then(copy);
-    const value = load();
+    const stored = `${this.it.visitorScope || '-'}|${key}`;
+    const value = keep
+      ? readPersisted<T>(stored, keep).then((v) => v ?? load().then((fresh) => (writePersisted(stored, fresh), fresh)))
+      : load();
     this.cache.set(key, { until: Date.now() + ttl * 1000, value });
     value.catch(() => this.cache.get(key)?.value === value && this.cache.delete(key));
     while (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value);
@@ -72,7 +81,7 @@ export class Catalog {
       const res = parsers.parseSearch(data);
       return { tracks: res.tracks, collections: res.collections, shelves: !filter && !cont ? res.shelves : [], continuation: res.continuation };
     };
-    return abortable(this.cached(`search:${filter}:${cont || query.trim().toLowerCase()}`, SEARCH_TTL, load), signal);
+    return abortable(this.cached(`search:${filter}:${cont || query.trim().toLowerCase()}`, SEARCH_TTL, load, cont ? 0 : KEEP_HOME), signal);
   }
 
   suggestions(text: string, signal?: AbortSignal): Promise<string[]> {
@@ -95,14 +104,14 @@ export class Catalog {
         pages++;
       }
       return { sections: shelves, continuation: token };
-    });
+    }, cont ? 0 : KEEP_HOME);
   }
 
   browse(browseId: string, params?: string | null): Promise<SectionsJson> {
     return this.cached(`browse:${browseId}:${params || null}`, HOME_TTL, async () => {
       const res = parsers.parseBrowseSections(await this.it.browse(browseId, params));
       return { sections: res.shelves, continuation: res.continuation };
-    });
+    }, KEEP_HOME);
   }
 
   /** The Moods & genres page: groups ("Moods & moments", "Genres") of navigation tiles. The tile pages
@@ -127,7 +136,7 @@ export class Catalog {
             })),
         }))
         .filter((g: MoodGroup) => g.tiles.length);
-    });
+    }, KEEP_MOODS);
   }
 
   private async collection(browseId: string, cont?: string | null): Promise<CollectionJson> {
@@ -138,7 +147,7 @@ export class Catalog {
   album(browseId: string): Promise<CollectionJson> {
     // albums (MPRE…) and podcast shows (MPSP…, same page layout)
     if (!browseId.startsWith('MPRE') && !browseId.startsWith('MPSP')) return Promise.reject(new DeviceError('NOT_FOUND', 'Album ids start with MPRE (or MPSP for a podcast)', 404));
-    return this.cached(`album:${browseId}`, PAGE_TTL, () => this.collection(browseId));
+    return this.cached(`album:${browseId}`, PAGE_TTL, () => this.collection(browseId), KEEP_PAGE);
   }
 
   playlist(playlistId: string, cont?: string | null): Promise<CollectionJson> {
@@ -151,7 +160,7 @@ export class Catalog {
     return this.cached(`artist:${browseId}`, PAGE_TTL, async () => {
       const res = parsers.parseArtistPage(await this.it.browse(browseId));
       return { header: res.header, sections: res.shelves, radioPlaylistId: res.radioPlaylistId, shufflePlaylistId: res.shufflePlaylistId };
-    });
+    }, KEEP_PAGE);
   }
 
   /** `next` -> up-next / radio. Song radio = RDAMVM<videoId>. Not cached: continuation tokens are per session. */

@@ -118,7 +118,8 @@ export class FriendsPageComponent {
       const user = this.account.user();
       untracked(() => (user ? this.refresh() : (this.activity.set([]), this.following.set([]))));
     });
-    this.timer = setInterval(() => this.account.user() && this.loadActivity(), POLL);
+    // "Listening now" while the page is on screen; nothing while the app is in the background (data use)
+    this.timer = setInterval(() => this.account.user() && document.visibilityState === 'visible' && this.loadActivity(), POLL);
     inject(DestroyRef).onDestroy(() => (clearInterval(this.timer), clearTimeout(this.typing)));
   }
 

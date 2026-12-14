@@ -1719,6 +1719,71 @@ Test: `APP=http://localhost:4391/ CDP_PORT=9691 node --experimental-websocket te
 results, e.g. a long song); `equalizer.mjs` 56/56, `eq-balance.mjs` 47/47, `autoplay.mjs app` pass (run them one
 after another: they share the guest's preferences).
 
+## Data use + Data saver (2026-12-14, branch f1214-data, all OTA)
+User (Android app): "the app eats too much internet; use as little as possible, add a Data saver; audio quality must
+NOT get worse". Lead rules: playback must stay as smooth as before (Next / autoplay start at once, start-stutter 0
+stalls); OTA live-update download behaviour is NOT touched (core/live-update.ts, web-bundle workflow unchanged).
+**Measure:** `frontend/test/data-usage.mjs` (CDP Network bytes per request, grouped: audio, images, catalog (gzip size,
+like CapacitorHttp gets it; the dev proxy fetches uncompressed), api, lyrics, cdn, github, other; "app files" apart =
+inside the APK / OTA bundle, no internet on a phone). Scenarios a) cold start + scroll the home, b) 3 songs × 60 s +
+Next, then autoplay (time to first sound after each tap / Next / autoplay on the 4g profile), c) search → artist →
+album, d) idle 5 min paused, e) reopen. Env: MOBILE=1, SAVER=1, NETTYPE=cellular|wifi|unknown (fakes
+navigator.connection.type), SCEN, PLAY_S, IDLE_S, JSON. Needs a throwaway verified account: API + DB (SQLite copy).
+Run on the production build: `node test/serve-dist.mjs <port>` (DIST=<dir>).
+**Findings (before):** covers were the biggest waste: every slot asked for 544 px JPEG q90 (one artist photo 215 KB),
+and `warmImages()` switched EVERY lazy cover of the home to eager (a long home ≈ 8–12 MB of covers, scrolled to or
+not); the startup (paused) resume song was fetched whole at every launch (~3.7 MB); each song was fetched whole even
+when skipped after seconds, plus the whole next song; the catalog home + genre searches were asked again at every
+launch (in-memory cache only). Idle 5 min paused = 0 bytes (no polling loop fires while idle on the home). Fonts / icon
+CSS come from the CDN with a 1-year cache (self-hosting would add them to every OTA zip: kept on the CDN). The Bone
+Lounge pins are app files (in the APK / bundle): no internet.
+**Changes:**
+- `core/data-use.ts` (no imports: Data saver flag `marrowDataSaverLS`, `onWifi()` = connection.type wifi/ethernet and no
+  saveData, `carefulWithData()` = saver or not Wi-Fi (unknown = careful), session counter: Resource Timing +
+  `countBytes()` for CapacitorHttp audio / catalog (gzip ≈ 10 % of the JSON text), `window.__marrowDataUsed()`).
+  `core/data-saver.ts` DataSaverService (switch; synced in the account as preference `home: {dataSaver}`: an existing
+  key, because the server refuses unknown keys and an unsent unknown key would block every later save on an older
+  backend; suggestion toast once when the system says saveData, never switched on by itself).
+  `browse/data-saver-setting.component.ts` (Profile → Settings, above Downloads: "Data saver" switch "Music sounds the
+  same; covers and extras use less data. Downloads wait for Wi-Fi." + "Data used since you opened Marrow").
+- Covers (`core/media.ts`): catalog covers (googleusercontent / ggpht) as JPEG (WebP turned PNG-stored pictures into
+  lossless WebP, 2.3× bigger), sized to the slot × screen ratio
+  (max 2×): `imageUrl` / `bestThumb(…, 'card')` = ONE card size for every small / medium slot (cards, rows, queue,
+  player bar, lock screen; same URL → fetched once), `bigCover` / 'large' / 544 = Now Playing cover, song page,
+  visualizer disc, page heroes (one URL); `coverAt(px)` for list rows / chart caps. Data saver: 1×, quality 75, big
+  covers 320. Never bigger than before (544). `#nowCover` is `loading="lazy"` (no download while the panel is hidden).
+- `core/idle.ts warmImages`: Data saver = no warming; not on Wi-Fi = only covers within ~2 screens of the view.
+- Audio (`playback/equalizer/byte-stream.ts`, same links, same bytes = same sound): on screen + not on Wi-Fi the
+  playing song is fetched 90 s ahead (Data saver 45 s; steady ranges 512 KB, 2 in flight), the rest while it plays;
+  hidden app (screen off) or Wi-Fi = whole song as before; paused on screen (the launch song) = 20 s only. The next
+  song (Prefetch) starts when the current one's read-ahead is full (`settledAhead`), not on Wi-Fi only its first
+  512 KB (Data saver 256 KB) into `byteCache.heads`; ByteStream starts from a head at once (Next stays instant), a
+  song that starts mid-prefetch uses what came. Visualizer analysis never downloads a catalog song a second time
+  (byteCache only) and nothing extra off Wi-Fi. The non-catalog warmer uses preload=metadata with Data saver.
+- Catalog (`core/device/persist.ts` + `catalog.ts`): home feed, searches (first page), browse / moods, album, artist
+  answers kept across launches in Cache Storage (per listener scope; home + searches 30 min, pages 1 h, moods 1 day).
+- Recipe: a launch within 1 h of the last fetch skips the launch fetch (6 h timer unchanged). Friends "Listening now"
+  polls only while visible. Downloads: Data saver = Wi-Fi only (`wifiOnlyNow`). No cover-colour fetch with Data saver.
+**Numbers** — production build, cellular (navigator.connection.type faked), MB on the wire, before → after
+(phone = 390 px @2.75×; a/c/e after = the JPEG-cover build, b/d after = the same code with WebP covers, images ≤ 1.2 MB
+there; runs vary ±30 % because every run is a new listener with another home):
+| scenario | phone | phone, Data saver | desktop |
+|---|---|---|---|
+| a cold start + scroll the home | 8.28 → 5.14 | → 1.90 | 2.16 → 2.85 (more covers loaded: 118 vs 69) |
+| b 3 songs × 60 s + Next + autoplay | 21.5 → 12.1 | → 9.3 | 25.6 → 14.3 |
+| c search → artist → album | 3.93 → 4.19 | → 2.00 | 2.96 → 1.14 |
+| d idle 5 min, paused | 0 → 0 | | 0 → 0 |
+| e reopen (a few minutes later) | 6.23 → 0.04 | → 0.08 | 9.17 → 0.01 |
+| total | 40.0 → 21.5 | → 13.3 (no d) | 39.9 → 18.3 |
+Time to first sound on the 4g profile (ms) before → after: phone Next 361/210/205 → 206/206/205, autoplay 202 → 196;
+desktop Next 207/206/255 → 241/255/205, autoplay 260 → 238; Data saver Next 205/205/207, autoplay 231 (the next song
+starts from the prefetched head). Covers alone (WebP vs JPEG sample of 40 real covers at 400 px): JPEG 2.3 MB, WebP
+4.7 MB → JPEG.
+
+Tests: `data-usage.mjs` (above), `data-saver.mjs` (switch, account copy, second device, WebP / card sizes, Data saver
+sizes, no warming; desktop + MOBILE=1). Untested on a phone: navigator.connection.type in the Android WebView (if it
+is missing, the app behaves as "not Wi-Fi": smaller read-ahead, next song head only), CapacitorHttp byte counting.
+
 ## Equalizer: left / right balance + friendlier sheet (2026-12-10, user: "one earbud is quieter, let me set more volume in one ear")
 - **Balance** (`eq-model.ts` `balance: {left, right}` 0…150 %, 100 = as recorded; old saved settings without it = even;
   `panOf` / `withPan` turn the two levels into one −100…+100 balance number and back). In the Web Audio chain
