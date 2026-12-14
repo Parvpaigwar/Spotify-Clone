@@ -43,6 +43,11 @@
   </form>
 </div>
 
+<!-- Phones only (src/bottom-nav.css): Jam = listen together in real time. Search is a tab there. -->
+<button type="button" class="App__top-jam" id="topJamButton" aria-label="Jam: listen together in real time" (click)="bnav.feature('jam')">
+  <i class="fa-solid fa-headphones" aria-hidden="true"></i><span>Listen together</span>
+</button>
+
 <div class="App__top-right">
   <!-- Features hub (browse/features/*): every extra feature as a grid. Desktop only; phones have the home chip. -->
   <button id="featuresButton" class="App__icon-button fh-entry" [class.is-on]="features.isOpen()" [attr.aria-expanded]="features.isOpen()" aria-haspopup="dialog" aria-label="All features" title="All features" (click)="features.toggle()"><i class="fa-solid fa-grip"></i>@if (features.hasNews()) {<span class="mw-dot" aria-hidden="true"></span>}</button>

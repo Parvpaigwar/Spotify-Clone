@@ -213,9 +213,29 @@
   .App__now-playing-bar #progress-bar { top: 5px; }
 
   /* ---------- top bar: the picture (Profile / Settings) top-left; Home is a tab now ---------- */
-  .App__top-bar { grid-template-columns: auto minmax(0, 1fr); }
-  .App__top-bar .App__top-left { display: none; }
-  .App__top-bar .App__top-right { order: -1; }
+  /* (2026-12-14, user: profile on the RIGHT, no search box — Search is a tab — Jam "Listen together" instead) */
+  .App__top-bar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .App__top-bar .App__top-left,
+  .App__top-bar .App__top-center { display: none; }
+  .App__top-bar .App__top-jam {
+    display: inline-flex;
+    justify-self: start;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 16px 0 12px;
+    border: 1px solid rgba(196, 163, 255, 0.35);
+    border-radius: 999px;
+    background: rgba(20, 14, 32, 0.55);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: #efe8fb;
+    font: 700 14px/1 inherit;
+    cursor: pointer;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+  }
+  .App__top-bar .App__top-jam i { color: #c4a3ff; font-size: 15px; }
+  .App__top-bar .App__top-jam:active { transform: scale(0.96); }
 
   /* ---------- home: the → drawer chip and the Features chip are tabs now ---------- */
   .App__main-chips .m-lib-chip,
@@ -315,3 +335,6 @@
   .plib-text small i { color: #b98bff; font-size: 11px; }
   .plib-empty { padding: 24px 4px; color: #a99cbd; }
 }
+
+/* the Jam pill exists only on phones */
+.App__top-jam { display: none; }
