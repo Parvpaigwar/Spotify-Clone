@@ -237,6 +237,11 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
         art: [pin("headache-headphones")],
         lines: [["The crypt is full", "No space left on this phone. Remove some downloads first."]],
     },
+    // "On this phone" (browse/local-music/): a file picked in an earlier visit (website) or gone from the phone
+    localGone: {
+        art: [pin("headache-headphones")],
+        lines: [["That file wandered off", "{name} isn't on this device any more. Open On this phone and pick it again."]],
+    },
     sharedSaved: {
         art: [pin("red-headphones"), pin("vinyl-skull")],
         lines: [["Saved to your library", "{name} is one of your playlists now."]],

@@ -17,7 +17,9 @@ export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-play
   // Edit profile (browse/edit-profile.component.ts): picture, name, email, password, Google, Log out
   | 'edit-profile'
   // offline downloads (playback/downloads/): the songs stored on this device
-  | 'downloads';
+  | 'downloads'
+  // On this phone (browse/local-music/): the phone's own audio files
+  | 'local-music';
 
 /** Pages that hide the bottom player bar (it slides down; playback goes on), whatever their id: the Profile page,
  *  Edit profile and the admin panel with every drill-down (developer 2026-12-02). Add a kind here to hide it on more

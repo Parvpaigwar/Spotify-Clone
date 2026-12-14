@@ -152,4 +152,8 @@
     <!-- "Your picture" home-screen shortcut on Android 7.1 and older launchers (legacy INSTALL_SHORTCUT broadcast;
          Android 8+ uses requestPinShortcut and needs no permission). Normal permission, no prompt. -->
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
+    <!-- "On this phone" (localmusic/MarrowLocalMusicPlugin.java): read the phone's own audio files. Asked only when the
+         listener taps "Allow" on that page. Android 13+ = READ_MEDIA_AUDIO; older = READ_EXTERNAL_STORAGE. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 </manifest>

@@ -241,6 +241,7 @@ export class TasteService {
   recordTaste(song: any, event: TasteEvent | string): void {
     const scope = this.scope() || 'guest';
     if (!song || !POINTS[event]) return;
+    if (String(song.id ?? '').startsWith('local:')) return; // On this phone: the phone's own files teach nothing to the account
     const delta: Scores = { artists: {}, genres: {} };
     const artist = this.firstArtist(song.songSinger);
     if (artist) delta.artists[artist] = POINTS[event];

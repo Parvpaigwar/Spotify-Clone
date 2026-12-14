@@ -116,7 +116,7 @@ export class PlaybackExtrasService {
   }
 
   private send(c: Listen | null, keepalive: boolean) {
-    if (!c || c.listened < MIN_SECONDS) return;
+    if (!c || c.listened < MIN_SECONDS || String(c.song.id).startsWith('local:')) return; // the phone's own files stay on the phone
     const body = {
       track: songToTrack(c.song), startedAt: c.startedAt, endedAt: new Date().toISOString(),
       listenedS: Math.round(c.listened), mediaDurationS: c.media ? Math.round(c.media) : undefined,

@@ -43,6 +43,7 @@ import { AdminApiService } from './admin/admin-api.service';
 import { FeaturesStripComponent } from './features/features-strip.component';
 import { FeaturesHubService } from './features/features-hub.service';
 import { DownloadsPageComponent } from '../playback/downloads/downloads-page.component';
+import { LocalMusicPageComponent } from './local-music/local-music-page.component';
 import { DownloadAllComponent } from '../playback/downloads/download-all.component';
 import { DownloadSettingsComponent } from '../playback/downloads/download-settings.component';
 
@@ -63,7 +64,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, PhoneLibraryComponent],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, PhoneLibraryComponent, LocalMusicPageComponent],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -196,6 +197,7 @@ export class YtmViewComponent {
         case 'reports':
         case 'edit-profile':
         case 'downloads':
+        case 'local-music':
           this.data.set({});
           break;
       }

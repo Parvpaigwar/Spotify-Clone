@@ -309,6 +309,11 @@
         <section app-downloads-page></section>
       }
 
+      @case ('local-music') {
+        <!-- ================= On this phone: the phone's own audio files (browse/local-music/) ================= -->
+        <section app-local-music-page></section>
+      }
+
       @case ('edit-profile') {
         <!-- ================= Edit profile (browse/edit-profile.component.ts) ================= -->
         <div app-edit-profile></div>
