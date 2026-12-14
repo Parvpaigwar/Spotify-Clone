@@ -35,6 +35,7 @@ import { EqualizerSheetComponent } from './playback/equalizer/equalizer-sheet.co
 import { EqualizerService } from './playback/equalizer/equalizer.service';
 import { DownloadSheetComponent } from './playback/downloads/download-sheet.component';
 import { BottomNavComponent } from './shell/bottom-nav/bottom-nav.component';
+import { FeatureDrawerComponent } from './shell/bottom-nav/feature-drawer.component';
 
 // App shell: old index.html structure + the startup part of main.js.
 // (Button wiring lives in the components that own the buttons; onEnded / onPlayStateChange / media session
@@ -50,7 +51,7 @@ import { ViewService } from './browse/view.service';
 import { ToastService } from './ui/toast.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, SleepPickerComponent, FeaturesHubComponent, EqualizerSheetComponent, DownloadSheetComponent, ShareSheetComponent, BottomNavComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, SleepPickerComponent, FeaturesHubComponent, EqualizerSheetComponent, DownloadSheetComponent, ShareSheetComponent, BottomNavComponent, FeatureDrawerComponent],
   templateUrl: './app.html',
 })
 export class App {

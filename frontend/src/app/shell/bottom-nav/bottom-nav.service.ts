@@ -30,6 +30,8 @@ export class BottomNavService {
 
   /** The Friends / + sheet that is open (one at a time). */
   readonly sheet = signal<BottomSheet>(null);
+  /** Phones: the → drawer with every feature (feature-drawer.component.ts). */
+  readonly drawerOpen = signal(false);
   /** The tab tapped last: stays lit on pages a tab doesn't own (an album opened from Home keeps Home lit). */
   private readonly lastTab = signal<BottomTab>('home');
 

@@ -214,7 +214,20 @@
 
   /* ---------- top bar: the picture (Profile / Settings) top-left; Home is a tab now ---------- */
   /* (2026-12-14, user) header = the search box + the profile picture on the RIGHT; Home / Jam are tabs */
-  .App__top-bar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .App__top-bar { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .App__top-bar .App__drawer-btn {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid rgba(196, 163, 255, 0.28);
+    border-radius: 50%;
+    background: rgba(20, 14, 32, 0.55);
+    color: #e6dcf7;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .App__top-bar .App__drawer-btn:active { transform: scale(0.94); }
   .App__top-bar .App__top-left { display: none; }
 
   /* ---------- home: the → drawer chip and the Features chip are tabs now ---------- */
@@ -314,4 +327,101 @@
   .plib-text small { font-size: 13px; color: #a99cbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .plib-text small i { color: #b98bff; font-size: 11px; }
   .plib-empty { padding: 24px 4px; color: #a99cbd; }
+}
+
+/* the → button + drawer exist only on phones */
+.App__drawer-btn { display: none; }
+.fdr-host { display: none; }
+
+/* ---------- feature drawer (shell/bottom-nav/feature-drawer.component.ts) ---------- */
+@media (max-width: 768px) {
+  .fdr-host { display: block; position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+  .fdr-host.is-open { pointer-events: auto; }
+  .fdr-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(6, 3, 12, 0.62);
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+  .fdr-host.is-open .fdr-backdrop { opacity: 1; }
+  .fdr {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(86vw, 360px);
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(120% 40% at 0% 0%, rgba(124, 77, 255, 0.28), transparent 60%),
+      linear-gradient(180deg, #1a1029 0%, #0e0a15 55%, #0b0810 100%);
+    border-right: 1px solid rgba(196, 163, 255, 0.14);
+    box-shadow: 24px 0 48px rgba(0, 0, 0, 0.5);
+    transform: translateX(-104%);
+    transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .fdr-host.is-open .fdr { transform: none; }
+  .fdr-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px 14px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+  .fdr-me { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 4px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+  .fdr-me .fdr-avatar { width: 48px; height: 48px; flex: 0 0 48px; font-size: 20px; }
+  .fdr-me-text { display: flex; flex-direction: column; min-width: 0; }
+  .fdr-me-text b { color: #fff; font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fdr-me-text small { color: #b9a9d6; font-size: 13px; margin-top: 2px; }
+  .fdr-x { width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.06); color: #e6dcf7; font-size: 17px; cursor: pointer; }
+  .fdr-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 6px 10px calc(24px + env(safe-area-inset-bottom)); }
+  .fdr-group { margin: 18px 8px 6px; color: #a991d4; font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
+  .fdr-list { list-style: none; margin: 0; padding: 0; }
+  .fdr-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 8px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .fdr-row:active, .fdr-row:hover { background: rgba(196, 163, 255, 0.08); }
+  .fdr-row:disabled { opacity: 0.5; }
+  .fdr-icon {
+    position: relative;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: linear-gradient(145deg, rgba(150, 105, 255, 0.32), rgba(90, 50, 170, 0.18));
+    border: 1px solid rgba(196, 163, 255, 0.2);
+    color: #e3d4ff;
+    font-size: 17px;
+  }
+  .fdr-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 12px;
+    height: 12px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: #b388ff;
+    color: #160d24;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 12px;
+    text-align: center;
+  }
+  .fdr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .fdr-text b { color: #f4efff; font-size: 15px; font-weight: 700; }
+  .fdr-text small { color: #9d90b3; font-size: 12.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fdr-go { color: #6f6286; font-size: 12px; }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .fdr, .fdr-backdrop { transition: none; }
 }

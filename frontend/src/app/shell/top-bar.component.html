@@ -12,6 +12,9 @@
   </div>
 </div>
 
+<!-- Phones (src/bottom-nav.css): → opens the drawer with every feature (shell/bottom-nav/feature-drawer.component.ts) -->
+<button type="button" class="App__drawer-btn" id="featureDrawerButton" aria-label="All of Marrow" [attr.aria-expanded]="bnav.drawerOpen()" (click)="bnav.drawerOpen.set(true)"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+
 <div class="App__top-center">
   <button class="navbuttons App__home-button" id="homebutton" aria-label="Home" title="Home" (click)="home()">
     <i class="fa-solid fa-house"></i>

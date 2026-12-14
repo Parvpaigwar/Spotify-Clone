@@ -21,6 +21,7 @@
 
     <!-- Phones (≤768px): bottom tab bar Home · Search · Your Library · Friends · + under the player bar (shell/bottom-nav/) -->
     <nav app-bottom-nav></nav>
+    <div app-feature-drawer></div>
   </div>
   <!-- No account, no music: the Log in / Sign up screen covers the app (AccountService.locked) -->
   @if (account.locked()) {<section app-auth-screen></section>}
