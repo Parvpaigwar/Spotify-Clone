@@ -169,4 +169,6 @@ def save_copy(token: str, viewer) -> LocalPlaylist:
     with transaction.atomic():
         p = library_service.create_playlist(viewer, data["title"], image)
         library_service.add_to_playlist(p, data["tracks"])
+    from . import push_triggers  # push to the owner: "<name> saved your playlist"
+    push_triggers.on_playlist_saved(_get(token), viewer)
     return p

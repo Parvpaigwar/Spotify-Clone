@@ -395,3 +395,77 @@ class ReportImage(models.Model):
 
     class Meta:
         ordering = ["position", "id"]
+
+
+# --- Push notifications (services/push_service.py, services/push_triggers.py; Claude.md "Push notifications") ---
+
+
+class PushDevice(models.Model):
+    """One phone that can receive push notifications (Firebase Cloud Messaging registration token). Bound to the
+    login that registered it (`auth_token`): logging out deletes the AuthToken and with it this row, so a phone that
+    logged out never gets the old account's notifications. `disabled_at` = FCM said the token is dead
+    (UNREGISTERED / invalid); a new registration with the same token brings it back."""
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_push_devices")
+    auth_token = models.ForeignKey(AuthToken, null=True, blank=True, on_delete=models.CASCADE, related_name="push_devices")
+    token = models.CharField(max_length=512, unique=True)
+    platform = models.CharField(max_length=16, default="android")
+    app_version = models.CharField(max_length=32, blank=True, default="")
+    created = models.DateTimeField(auto_now_add=True)
+    last_seen = models.DateTimeField(auto_now=True)
+    disabled_at = models.DateTimeField(null=True, blank=True)
+
+
+class NotificationPrefs(models.Model):
+    """What a listener wants to be told (GET/PATCH me/notifications). `categories` = {releases, friends, recap,
+    recommendations, news}: bool (missing = on). Quiet hours in the phone's time zone (`tz` IANA name; `tz_offset`
+    minutes east of UTC as the fallback when the server has no time zone database)."""
+
+    user = models.OneToOneField(USER, on_delete=models.CASCADE, related_name="marrow_notification_prefs")
+    enabled = models.BooleanField(default=True)
+    categories = models.JSONField(default=dict, blank=True)
+    quiet_enabled = models.BooleanField(default=True)
+    quiet_start = models.CharField(max_length=5, default="22:00")
+    quiet_end = models.CharField(max_length=5, default="08:00")
+    tz = models.CharField(max_length=64, blank=True, default="")
+    tz_offset = models.IntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class NotificationLog(models.Model):
+    """Every push Marrow decided to send (or hold): caps per day, dedupe by `key` (e.g. "follow:12",
+    "recap:2026-W50", "release:MPREb_x"), quiet-hours queue (`status` queued + `payload`) and the admin's numbers.
+    status: sent | queued | failed | dropped | unconfigured | no_devices."""
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_notification_logs")
+    kind = models.CharField(max_length=24, db_index=True)
+    key = models.CharField(max_length=160, blank=True, default="", db_index=True)
+    title = models.CharField(max_length=200, blank=True, default="")
+    body = models.CharField(max_length=400, blank=True, default="")
+    payload = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=16, default="sent", db_index=True)
+    sent_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    devices = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-sent_at", "-id"]
+        indexes = [models.Index(fields=["user", "kind", "-sent_at"])]
+
+
+class KnownRelease(models.Model):
+    """A release (album / single) of an artist, as reported by listeners' phones from the catalog (POST
+    me/releases-seen; the server itself never talks to YouTube). The first report of an artist is the silent
+    baseline; a release that appears later for an artist the server already knew is new → push to the artist's
+    listeners (services/push_triggers.release_seen)."""
+
+    key = models.CharField(max_length=96, unique=True)  # the album's browse id
+    artist = models.CharField(max_length=255)
+    artist_key = models.CharField(max_length=255, db_index=True)  # lower-cased name
+    artist_id = models.CharField(max_length=64, blank=True, default="")
+    title = models.CharField(max_length=500)
+    kind = models.CharField(max_length=16, blank=True, default="Album")
+    year = models.IntegerField(null=True, blank=True)
+    thumbnail = models.CharField(max_length=1000, blank=True, default="")
+    first_seen = models.DateTimeField(auto_now_add=True, db_index=True)
+    reports = models.PositiveIntegerField(default=1)
+    announced = models.BooleanField(default=False)

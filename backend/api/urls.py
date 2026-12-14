@@ -119,3 +119,16 @@ urlpatterns += [
     path("reports", reports.reports),
     path("reports/<int:pk>", reports.report_detail),
 ]
+
+# Push notifications (api/views/push.py, services/push_service.py + push_triggers.py, docs/PUSH_SETUP.md)
+from .views import push  # noqa: E402
+
+urlpatterns += [
+    path("me/devices", push.devices),
+    path("me/notifications", push.notifications),
+    path("me/releases-seen", push.releases_seen),
+    path("admin/push", push.admin_stats),
+    path("admin/push/test", push.admin_test),
+    path("admin/push/broadcast", push.admin_broadcast),
+    path("internal/push/run", push.internal_run),
+]

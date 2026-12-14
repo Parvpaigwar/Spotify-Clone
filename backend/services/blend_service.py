@@ -302,4 +302,6 @@ def join(token: str, user) -> Blend:
             blend.title = default_title([*before, user])
         blend.built_on = None
         blend.save(update_fields=["title", "built_on"])
+    from . import push_triggers  # push to the other members: "<name> joined your Bone Blend"
+    push_triggers.on_blend_join(blend, user)
     return blend
