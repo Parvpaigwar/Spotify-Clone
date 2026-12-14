@@ -36,7 +36,7 @@ interface SheetRow {
   <div class="m-tabs-host" [class.is-hidden]="hidden()" [class.is-over-sheet]="!!nav.sheet()">
   <div class="m-tabs" role="tablist" id="bottomTabs">
     <button type="button" class="m-tab" role="tab" data-tab="home" [class.is-active]="nav.active() === 'home'" [attr.aria-selected]="nav.active() === 'home'" (click)="nav.home()">
-      <span class="m-tab-icon m-tab-icon--logo"><img src="/icons/nocturne-64.png" alt="" aria-hidden="true" /></span><span class="m-tab-label">Home</span>
+      <span class="m-tab-icon"><i class="fa-solid fa-house" aria-hidden="true"></i></span><span class="m-tab-label">Home</span>
     </button>
     <button type="button" class="m-tab" role="tab" data-tab="search" [class.is-active]="nav.active() === 'search'" [attr.aria-selected]="nav.active() === 'search'" (click)="nav.openSearch()">
       <span class="m-tab-icon"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span><span class="m-tab-label">Search</span>
