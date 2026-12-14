@@ -13,6 +13,11 @@
 //  - PLAYING: PlaySongService asks localUrl() first: a blob: URL of the stored file goes into <audio>, so
 //    autoplay, queue, resume, Jam, the visualizer and the lock screen work unchanged, offline and screen off.
 //    Offline, NavigationService only picks downloaded songs (playableOffline / nextOffline).
+//  - FILES ON THE PHONE (APK 1.3.0+, 2026-12-14, download-files.ts / plugin MarrowFiles): the audio is a real file
+//    in Music/Marrow Music (or a folder the listener picked); IndexedDB keeps only the index entry + cover. At
+//    startup the folders' "Marrow Music.m3u" indexes are merged in (rebuilds the list after a reinstall / cleared
+//    data, drops songs whose file was deleted elsewhere), then old IndexedDB downloads are moved into the folder
+//    (the IndexedDB copy is deleted only once the file is confirmed). Without the plugin: IndexedDB as before.
 //  - WEBSITE (Web mode): full songs play in a cross-origin video player that can't be saved, so every Download
 //    button opens the "Downloads live in the Marrow app" sheet (sheetOpen) instead. Nothing is fetched.
 import { Injectable, NgZone, computed, inject, signal } from '@angular/core';
@@ -25,6 +30,34 @@ import { ToastService } from '../../ui/toast.service';
 import { ViewService } from '../../browse/view.service';
 import { DownloadMeta, store } from './download-store';
 import { downloadRanges, fetchCoverAny } from './download-fetch';
+import { FileEntry, FolderInfo, MarrowFilesPlugin, blobToBase64, extFor, filesPlugin, readFile, safeFileName } from './download-files';
+
+/** What a download produced: a Blob for IndexedDB, or (blob null) a part file the plugin holds. */
+interface Fetched {
+  blob: Blob | null;
+  size: number;
+  mime: string;
+  itag: number;
+}
+
+/** The metadata written into the folder's index (enough to list + play the song again after a reinstall). */
+const indexMeta = (m: DownloadMeta): Record<string, unknown> => {
+  const { file: _file, coverSize: _cover, ...rest } = m;
+  return JSON.parse(JSON.stringify(rest));
+};
+
+/** Plugin errors → the shapes the queue already understands (status = HTTP, OFFLINE keeps it queued). */
+const fileError = (e: any): never => {
+  const code = String(e?.code || '');
+  const err: any = new Error(e?.message || code || 'Download failed');
+  err.code = code;
+  if (/^HTTP_\d+$/.test(code)) err.status = Number(code.slice(5));
+  if (code === 'NETWORK') err.code = 'OFFLINE';
+  if (code === 'CANCELLED') err.name = 'AbortError';
+  if (code === 'NO_SPACE') err.name = 'QuotaExceededError';
+  if (code === 'SHORT' || code === 'EMPTY') err.status = 410;
+  throw err;
+};
 
 export type DlStatus = 'queued' | 'downloading' | 'done' | 'error';
 export interface DlState {
@@ -141,6 +174,15 @@ export class DownloadsService {
   readonly sort = signal<DlSort>(readJson<DlSort>(SORT_KEY, 'recent'));
   /** Website: the "Downloads live in the Marrow app" sheet. */
   readonly sheetOpen = signal(false);
+  /** MarrowFiles (APK 1.3.0+): downloads are files in a folder on the phone. null = IndexedDB only. */
+  private readonly files: MarrowFilesPlugin | null = isApp ? filesPlugin() : null;
+  readonly onDevice = !!this.files;
+  /** Where new downloads go (null until the plugin answered / without it). */
+  readonly folder = signal<FolderInfo | null>(null);
+  /** "Find earlier downloads" / "Choose folder…" is running. */
+  readonly folderBusy = signal(false);
+  private readonly progressCbs = new Map<string, (received: number, total: number) => void>();
+  private accessGranted = false;
   /** navigator.storage.estimate() (bytes) and whether the storage is persistent. */
   readonly storageInfo = signal<{ usage: number; quota: number; persisted: boolean | null } | null>(null);
 
@@ -185,11 +227,15 @@ export class DownloadsService {
       this.ready.set(true);
       return;
     }
+    this.askPersist(); // old APKs keep everything in IndexedDB: ask the WebView not to evict it
+    this.files?.addListener('progress', (p) => this.progressCbs.get(p.key)?.(p.received, p.total)).catch(() => {});
     store
       .all()
       .then((list) => this.items.set(list.sort((a, b) => b.at - a.at)))
       .catch((e) => console.warn('[downloads] storage unavailable:', e?.message || e))
+      .then(() => this.syncFolder())
       .finally(() => {
+        if (this.files) setTimeout(() => this.migrate(), 2500);
         this.ready.set(true);
         // anything already stored that is still in the queue (app closed after saving): drop it from the queue
         const done = this.doneIds();
@@ -319,7 +365,8 @@ export class DownloadsService {
   async remove(id: SongId): Promise<void> {
     const key = dlKey(id) ?? String(id);
     const meta = this.items().find((m) => m.id === key);
-    await store.remove([key]).catch(() => {});
+    if (meta) await this.deleteStored([meta]);
+    else await store.remove([key]).catch(() => {});
     this.items.update((list) => list.filter((m) => m.id !== key));
     this.dropUrl(key);
     this.refreshStorage();
@@ -328,7 +375,7 @@ export class DownloadsService {
 
   async removeAll(): Promise<void> {
     const ids = this.items().map((m) => m.id);
-    await store.remove(ids).catch(() => {});
+    await this.deleteStored(this.items());
     this.items.set([]);
     ids.forEach((id) => this.dropUrl(id));
     this.refreshStorage();
@@ -362,7 +409,8 @@ export class DownloadsService {
       return hit;
     }
     try {
-      const blob = await store.audio(key);
+      const meta = this.items().find((m) => m.id === key);
+      const blob = meta?.file && this.files ? await readFile(this.files, meta.file.uri, meta.size, meta.mime) : await store.audio(key);
       if (!blob || !blob.size) return null;
       const url = URL.createObjectURL(blob);
       this.urls.set(key, url);
@@ -445,6 +493,149 @@ export class DownloadsService {
     };
   }
 
+  // ---------- files on the phone (MarrowFiles) ----------
+  /** "Choose folder…": the system folder picker; new downloads go there. */
+  async chooseFolder(): Promise<boolean> {
+    if (!this.files || this.folderBusy()) return false;
+    this.folderBusy.set(true);
+    try {
+      const info = await this.files.chooseFolder();
+      this.folder.set(info);
+      const found = await this.syncFolder();
+      this.toast.showToast(found ? 'dlFound' : 'dlFolder', found ? `${found} ${found === 1 ? 'song' : 'songs'}` : info.label);
+      return true;
+    } catch (e: any) {
+      if (e?.code !== 'CANCELLED') this.toast.showToast('dlFolderFail');
+      return false;
+    } finally {
+      this.folderBusy.set(false);
+    }
+  }
+
+  /** Back to Music/Marrow Music. */
+  async useDefaultFolder(): Promise<void> {
+    if (!this.files) return;
+    try {
+      const info = await this.files.useDefaultFolder();
+      this.folder.set(info);
+      this.toast.showToast('dlFolder', info.label);
+    } catch {}
+  }
+
+  /** Merge the folders' indexes into the list: songs found there (reinstall / cleared data / a folder picked
+   *  again) are added, songs whose file was deleted elsewhere are dropped. Returns how many were added. */
+  async syncFolder(): Promise<number> {
+    const files = this.files;
+    if (!files) return 0;
+    try {
+      const res = await files.list();
+      this.folder.set(res.folder);
+      const scanned = new Set(res.scanned || []);
+      const found = new Map<string, FileEntry>();
+      for (const e of res.entries || []) if (e?.key && !found.has(e.key)) found.set(e.key, e);
+      const keep: DownloadMeta[] = [];
+      const changed: DownloadMeta[] = [];
+      const gone: string[] = [];
+      const adopted: string[] = [];
+      for (const m of this.items()) {
+        const e = found.get(m.id);
+        found.delete(m.id);
+        if (e) {
+          const next = { ...m, size: e.size || m.size, file: { uri: e.uri, name: e.name, folder: e.folder } };
+          if (!m.file) adopted.push(m.id); // its file was saved but the index entry here wasn't updated
+          if (!m.file || m.file.uri !== e.uri || m.file.name !== e.name) changed.push(next);
+          keep.push(next);
+        } else if (m.file && scanned.has(m.file.folder)) gone.push(m.id); // deleted outside Marrow
+        else keep.push(m);
+      }
+      let added = 0;
+      for (const e of found.values()) {
+        const meta = this.fromIndex(e);
+        if (!meta) continue;
+        keep.push(meta);
+        changed.push(meta);
+        added++;
+      }
+      await store.putMeta(changed).catch(() => {});
+      for (const id of adopted) await store.removeAudio(id).catch(() => {});
+      if (gone.length) {
+        await store.remove(gone).catch(() => {});
+        gone.forEach((id) => this.dropUrl(id));
+      }
+      if (added || gone.length || changed.length) this.zone.run(() => this.items.set(keep.sort((a, b) => b.at - a.at)));
+      return added;
+    } catch (e: any) {
+      console.warn('[downloads] folder not readable:', e?.message || e);
+      return 0;
+    }
+  }
+
+  /** An index line from the folder → a Downloads entry (null when it isn't one of ours). */
+  private fromIndex(e: FileEntry): DownloadMeta | null {
+    const m = (e.meta || {}) as Partial<DownloadMeta>;
+    if (!e.key || m.id !== e.key || !/^(yt|own):/.test(e.key)) return null;
+    return {
+      id: e.key, videoId: m.videoId || '', songId: m.songId, url: m.url, name: m.name || e.name.replace(/\.[a-z0-9]+$/i, ''),
+      singer: m.singer || '', artists: m.artists, album: m.album ?? null, duration: m.duration, image: m.image || '', size: e.size || m.size || 0,
+      coverSize: 0, mime: m.mime || 'audio/mp4', itag: m.itag || 0, at: m.at || Date.now(),
+      file: { uri: e.uri, name: e.name, folder: e.folder },
+    };
+  }
+
+  /** Old IndexedDB downloads → files in the folder, one at a time; the IndexedDB copy goes only after the file
+   *  is confirmed (same size). Anything that fails stays in IndexedDB and is tried again at the next launch. */
+  private migrating = false;
+  async migrate(): Promise<number> {
+    const files = this.files;
+    if (!files || this.migrating) return 0;
+    this.migrating = true;
+    let moved = 0;
+    try {
+      for (const m of this.items().filter((x) => !x.file)) {
+        if (!this.items().some((x) => x.id === m.id && !x.file)) continue;
+        try {
+          const blob = await store.audio(m.id);
+          if (!blob?.size) continue;
+          await this.ensureAccess();
+          for (let off = 0; off < blob.size; off += 512 * 1024) {
+            await files.appendPart({ key: m.id, data: await blobToBase64(blob.slice(off, off + 512 * 1024)), reset: off === 0 });
+          }
+          const entry = await files.commit({ key: m.id, fileName: safeFileName(m.singer, m.name, extFor(m.mime, m.url)), mime: m.mime, meta: indexMeta(m) });
+          if (entry.size !== blob.size) throw new Error(`moved ${entry.size} of ${blob.size} bytes`);
+          const next: DownloadMeta = { ...m, file: { uri: entry.uri, name: entry.name, folder: entry.folder } };
+          await store.putMeta([next]);
+          await store.removeAudio(m.id);
+          this.zone.run(() => this.items.update((list) => list.map((x) => (x.id === m.id ? next : x))));
+          moved++;
+        } catch (e: any) {
+          files.discardPart({ key: m.id }).catch(() => {});
+          console.warn(`[downloads] ${m.id} stays in the app storage for now:`, e?.message || e);
+          if (e?.code === 'NO_ACCESS') break; // Android 6-9 said no: don't ask again for every song
+        }
+      }
+    } finally {
+      this.migrating = false;
+    }
+    if (moved) this.refreshStorage();
+    return moved;
+  }
+
+  /** Android 6-9: storage permission for the public Music folder (asked once). */
+  private async ensureAccess(): Promise<void> {
+    if (this.accessGranted || !this.files) return;
+    const { granted } = await this.files.ensureAccess();
+    if (!granted) throw Object.assign(new Error('Marrow needs storage access to save songs'), { code: 'NO_ACCESS' });
+    this.accessGranted = true;
+  }
+
+  /** Delete downloads: the files on the phone (and their index lines) + the IndexedDB entries. */
+  private async deleteStored(metas: DownloadMeta[]): Promise<void> {
+    for (const m of metas) {
+      if (m.file && this.files) await this.files.remove({ key: m.id, uri: m.file.uri, folder: m.file.folder }).catch(() => {});
+    }
+    await store.remove(metas.map((m) => m.id)).catch(() => {});
+  }
+
   // ---------- the queue ----------
   private enqueue(items: DlSong[]): void {
     items.forEach((s) => this.dropFailed(s.id));
@@ -480,10 +671,8 @@ export class DownloadsService {
   }
 
   private async run(song: DlSong, ctrl: AbortController): Promise<void> {
-    const { id, videoId } = song;
+    const { id } = song;
     this.setState(id, { status: 'downloading', progress: 0 });
-    const parts: (ArrayBuffer | undefined)[] = [];
-    let stream: { href: string; mimeType: string; itag: number; contentLength: number | null } | null = null;
     let lastPaint = 0;
     const progress = (received: number, total: number) => {
       const now = performance.now();
@@ -492,44 +681,28 @@ export class DownloadsService {
       this.zone.run(() => this.setState(id, { status: 'downloading', progress: total ? received / total : 0, received, total }));
     };
     try {
-      if (!videoId) {
-        // Marrow's own song: its file straight from the CDN (Cloudinary sends CORS; the phone uses CapacitorHttp)
-        const href = new URL(song.url || '', location.href).href;
-        if (!song.url) throw new Error('No file for this song');
-        await downloadRanges(href, parts, 0, ctrl.signal, progress);
-        stream = { href, mimeType: mimeOf(href), itag: 0, contentLength: null };
-      }
-      let fetched = !!stream; // (own songs: done above)
-      for (let attempt = 0; !fetched; attempt++) {
-        const s = await this.api.deviceStream(videoId);
-        if (ctrl.signal.aborted) return;
-        if (stream && (s.itag !== stream.itag || s.contentLength !== stream.contentLength)) parts.length = 0; // other file: start over
-        stream = s;
-        try {
-          await downloadRanges(s.href, parts, s.contentLength || 0, ctrl.signal, progress);
-          fetched = true;
-        } catch (e: any) {
-          // the link expired / was refused: blame its player client (like a failed playback) and resolve again
-          if (e?.name !== 'AbortError' && [401, 403, 404, 410].includes(e?.status) && attempt < 2) {
-            this.api.invalidateAudio(videoId);
-            continue;
-          }
-          throw e;
-        }
-      }
-      if (ctrl.signal.aborted || !stream) return;
-      const mime = (stream.mimeType || 'audio/mp4').split(';')[0].trim() || 'audio/mp4';
-      const audio = new Blob(parts as ArrayBuffer[], { type: mime });
-      if (audio.size < 20_000 || (stream.contentLength && audio.size !== stream.contentLength)) throw new Error(`The file came back incomplete (${audio.size} of ${stream.contentLength ?? '?'} bytes, ${parts.filter(Boolean).length} parts)`);
+      // the audio: a real file on the phone (APK 1.3.0+) or a Blob for IndexedDB (older APKs, dev browser)
+      const got = this.files ? await this.fetchToFile(song, ctrl, progress) : await this.fetchToBlob(song, ctrl, progress);
+      if (!got || ctrl.signal.aborted) return;
       const cover = await fetchCoverAny([smallCover(song.image), song.image], ctrl.signal);
-      if (ctrl.signal.aborted) return;
-      const meta: DownloadMeta = {
-        id, videoId, songId: song.songId, url: song.url, name: song.name, singer: song.singer, artists: song.artists, album: song.album ?? null,
-        duration: song.duration, image: song.image, size: audio.size, coverSize: cover?.size || 0, mime, itag: stream.itag, at: Date.now(),
-      };
-      await store.put(meta, audio, cover);
       if (ctrl.signal.aborted) {
-        await store.remove([id]).catch(() => {}); // cancelled while saving
+        if (this.files) this.files.discardPart({ key: id }).catch(() => {});
+        return;
+      }
+      const meta: DownloadMeta = {
+        id, videoId: song.videoId, songId: song.songId, url: song.url, name: song.name, singer: song.singer, artists: song.artists, album: song.album ?? null,
+        duration: song.duration, image: song.image, size: got.size, coverSize: cover?.size || 0, mime: got.mime, itag: got.itag, at: Date.now(),
+      };
+      if (this.files) {
+        // move the part into the folder as "Artist - Title.ext" (+ its line in the folder's index)
+        await this.ensureAccess();
+        const entry = await this.files.commit({ key: id, fileName: safeFileName(song.singer, song.name, extFor(got.mime, song.url)), mime: got.mime, meta: indexMeta(meta) });
+        meta.file = { uri: entry.uri, name: entry.name, folder: entry.folder };
+        meta.size = entry.size || meta.size;
+      }
+      await store.put(meta, got.blob, cover);
+      if (ctrl.signal.aborted) {
+        await this.deleteStored([meta]); // cancelled while saving
         return;
       }
       this.zone.run(() => {
@@ -545,8 +718,92 @@ export class DownloadsService {
         this.refreshStorage();
       });
     } catch (e: any) {
+      if (this.files) this.files.discardPart({ key: id }).catch(() => {});
       if (e?.name === 'AbortError' || ctrl.signal.aborted) return;
       this.zone.run(() => this.failedRun(song, e));
+    }
+  }
+
+  /** IndexedDB path (no plugin): the whole song in memory, 1 MB ranges, then one Blob. */
+  private async fetchToBlob(song: DlSong, ctrl: AbortController, progress: (r: number, t: number) => void): Promise<Fetched | null> {
+    const { videoId } = song;
+    const parts: (ArrayBuffer | undefined)[] = [];
+    let stream: { href: string; mimeType: string; itag: number; contentLength: number | null } | null = null;
+    if (!videoId) {
+      // Marrow's own song: its file straight from the CDN (Cloudinary sends CORS; the phone uses CapacitorHttp)
+      if (!song.url) throw new Error('No file for this song');
+      const href = new URL(song.url, location.href).href;
+      await downloadRanges(href, parts, 0, ctrl.signal, progress);
+      stream = { href, mimeType: mimeOf(href), itag: 0, contentLength: null };
+    }
+    let fetched = !!stream; // (own songs: done above)
+    for (let attempt = 0; !fetched; attempt++) {
+      const s = await this.api.deviceStream(videoId);
+      if (ctrl.signal.aborted) return null;
+      if (stream && (s.itag !== stream.itag || s.contentLength !== stream.contentLength)) parts.length = 0; // other file: start over
+      stream = s;
+      try {
+        await downloadRanges(s.href, parts, s.contentLength || 0, ctrl.signal, progress);
+        fetched = true;
+      } catch (e: any) {
+        // the link expired / was refused: blame its player client (like a failed playback) and resolve again
+        if (e?.name !== 'AbortError' && [401, 403, 404, 410].includes(e?.status) && attempt < 2) {
+          this.api.invalidateAudio(videoId);
+          continue;
+        }
+        throw e;
+      }
+    }
+    if (ctrl.signal.aborted || !stream) return null;
+    const mime = (stream.mimeType || 'audio/mp4').split(';')[0].trim() || 'audio/mp4';
+    const blob = new Blob(parts as ArrayBuffer[], { type: mime });
+    if (blob.size < 20_000 || (stream.contentLength && blob.size !== stream.contentLength)) throw new Error(`The file came back incomplete (${blob.size} of ${stream.contentLength ?? '?'} bytes, ${parts.filter(Boolean).length} parts)`);
+    return { blob, size: blob.size, mime, itag: stream.itag };
+  }
+
+  /** File path (MarrowFiles): the phone downloads into a private part file itself (nothing big crosses into JS);
+   *  a refused / expired link is resolved again and the part continues when it's the same file. */
+  private async fetchToFile(song: DlSong, ctrl: AbortController, progress: (r: number, t: number) => void): Promise<Fetched | null> {
+    const files = this.files!;
+    const key = song.id;
+    const onAbort = () => files.cancel({ key }).catch(() => {});
+    ctrl.signal.addEventListener('abort', onAbort);
+    this.progressCbs.set(key, progress);
+    try {
+      if (!song.videoId) {
+        if (!song.url) throw new Error('No file for this song');
+        const href = new URL(song.url, location.href).href;
+        const r = await files.fetch({ key, url: href, restart: true }).catch(fileError);
+        if (r.size < 20_000) throw new Error(`The file came back incomplete (${r.size} bytes)`);
+        return { blob: null, size: r.size, mime: mimeOf(href), itag: 0 };
+      }
+      let stream: { itag: number; contentLength: number | null } | null = null;
+      let restart = true;
+      for (let attempt = 0; ; attempt++) {
+        const s = await this.api.deviceStream(song.videoId);
+        if (ctrl.signal.aborted) return null;
+        if (stream && (s.itag !== stream.itag || s.contentLength !== stream.contentLength)) restart = true; // other file
+        stream = s;
+        try {
+          const r = await files.fetch({ key, url: new URL(s.href, location.href).href, total: s.contentLength || 0, restart }).catch(fileError);
+          if (r.size < 20_000 || (s.contentLength && r.size !== s.contentLength)) {
+            await files.discardPart({ key }).catch(() => {});
+            throw new Error(`The file came back incomplete (${r.size} of ${s.contentLength ?? '?'} bytes)`);
+          }
+          const mime = (s.mimeType || 'audio/mp4').split(';')[0].trim() || 'audio/mp4';
+          return { blob: null, size: r.size, mime, itag: s.itag };
+        } catch (e: any) {
+          restart = false;
+          if (e?.name !== 'AbortError' && [401, 403, 404, 410].includes(e?.status) && attempt < 2) {
+            this.api.invalidateAudio(song.videoId);
+            continue;
+          }
+          throw e;
+        }
+      }
+    } finally {
+      ctrl.signal.removeEventListener('abort', onAbort);
+      this.progressCbs.delete(key);
     }
   }
   private batchDone = 0;

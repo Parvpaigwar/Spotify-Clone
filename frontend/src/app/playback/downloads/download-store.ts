@@ -6,7 +6,9 @@
 //  - "covers": a small cover picture as a Blob (so the Downloads page has covers offline too)
 // Blobs in IndexedDB are stored as files by Chrome / the Android WebView, so a 4 MB song costs 4 MB.
 // The browser may clear this storage under pressure unless it is "persistent" (navigator.storage.persist(),
-// asked once at the first download).
+// asked at startup and at the first download).
+// APK 1.3.0+ (download-files.ts): the audio is a real FILE in Music/Marrow Music (or a picked folder) and only the
+// index entry (with `file`) + the cover stay here; the folder's own index rebuilds this after a reinstall.
 
 export interface DownloadMeta {
   id: string; // the download key: "yt:<videoId>" (catalog) or "own:<n>" (Marrow's own files)
@@ -25,6 +27,8 @@ export interface DownloadMeta {
   mime: string;
   itag: number;
   at: number; // downloaded (unix ms)
+  /** APK 1.3.0+ (MarrowFiles): the song is a real file on the phone (no audio blob in IndexedDB). */
+  file?: { uri: string; name: string; folder: string };
 }
 
 const DB = 'marrowDownloads';
@@ -74,10 +78,11 @@ export const store = {
   },
 
   /** Audio + cover + index entry in one transaction: either the song is fully downloaded or not at all. */
-  async put(meta: DownloadMeta, audio: Blob, cover: Blob | null): Promise<void> {
+  async put(meta: DownloadMeta, audio: Blob | null, cover: Blob | null): Promise<void> {
     const db = await openDb();
     const tx = db.transaction(['meta', 'audio', 'covers'], 'readwrite');
-    tx.objectStore('audio').put(audio, meta.id);
+    if (audio) tx.objectStore('audio').put(audio, meta.id);
+    else tx.objectStore('audio').delete(meta.id); // a file on the phone
     if (cover) tx.objectStore('covers').put(cover, meta.id);
     else tx.objectStore('covers').delete(meta.id);
     tx.objectStore('meta').put(meta, meta.id);
@@ -100,6 +105,23 @@ export const store = {
     const tx = db.transaction(['meta', 'covers'], 'readwrite');
     tx.objectStore('covers').put(cover, meta.id);
     tx.objectStore('meta').put(meta, meta.id);
+    await done(tx);
+  },
+
+  /** Only the index entry (a song moved into / found in a folder). */
+  async putMeta(metas: DownloadMeta[]): Promise<void> {
+    if (!metas.length) return;
+    const db = await openDb();
+    const tx = db.transaction('meta', 'readwrite');
+    for (const m of metas) tx.objectStore('meta').put(m, m.id);
+    await done(tx);
+  },
+
+  /** Drop the IndexedDB copy of the audio (after the file on the phone was confirmed). */
+  async removeAudio(id: string): Promise<void> {
+    const db = await openDb();
+    const tx = db.transaction('audio', 'readwrite');
+    tx.objectStore('audio').delete(id);
     await done(tx);
   },
 

@@ -233,6 +233,18 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
         art: [pin("headache-headphones")],
         lines: [["Can't take this one with you", "Only full songs from the catalog can be downloaded."]],
     },
+    dlFolder: {
+        art: [pin("vinyl-skull"), theme("walkman")],
+        lines: [["New downloads go here", "Songs you download are saved in {name}."]],
+    },
+    dlFound: {
+        art: [pin("dancing-earbuds"), pin("sunglasses-headphones")],
+        lines: [["Dug back up", "Found {name} you downloaded before. They play offline again."]],
+    },
+    dlFolderFail: {
+        art: [pin("headache-headphones")],
+        lines: [["That folder won't open", "Marrow couldn't save songs there. Try another folder."]],
+    },
     dlFull: {
         art: [pin("headache-headphones")],
         lines: [["The crypt is full", "No space left on this phone. Remove some downloads first."]],

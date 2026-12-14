@@ -152,4 +152,7 @@
     <!-- "Your picture" home-screen shortcut on Android 7.1 and older launchers (legacy INSTALL_SHORTCUT broadcast;
          Android 8+ uses requestPinShortcut and needs no permission). Normal permission, no prompt. -->
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
+    <!-- Downloads as files in Music/Marrow Music (files/MarrowFilesPlugin.java): Android 10+ writes its own files
+         through MediaStore without any permission; Android 6-9 needs this one (asked at the first download). -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 </manifest>

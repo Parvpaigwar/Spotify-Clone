@@ -1,10 +1,12 @@
 import { Component, inject } from '@angular/core';
 import { DownloadsService, formatBytes } from './downloads.service';
+import { DownloadLocationComponent } from './download-location.component';
 
 // Profile → Settings: "Downloads" (opens the page, shows what's stored) + "Download on Wi-Fi only".
 // The website shows the Downloads row too (ONE UI), its page explains that downloads live in the app.
 @Component({
   selector: 'div[app-download-settings]',
+  imports: [DownloadLocationComponent],
   host: { style: 'display: contents' },
   template: `
     <button class="pf-row" type="button" id="downloadsProfileRow" (click)="dl.open()">
@@ -16,6 +18,7 @@ import { DownloadsService, formatBytes } from './downloads.service';
         <span class="pf-row-main"><i class="fa-solid fa-wifi" aria-hidden="true"></i><span><b>Download on Wi-Fi only</b><small>Saves your mobile data. Downloads wait for Wi-Fi.</small></span></span>
         <span class="App__switch" aria-hidden="true"><i></i></span>
       </button>
+      <div app-download-location></div>
     }
   `,
 })
