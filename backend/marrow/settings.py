@@ -200,6 +200,14 @@ if len(sys.argv) > 1 and sys.argv[1] == "test":  # tests never upload for real (
 # and, harmless extra, the Android client id. Empty -> POST auth/google answers 503 GOOGLE_DISABLED.
 GOOGLE_CLIENT_IDS = env_list("GOOGLE_CLIENT_IDS")
 
+# Push notifications (services/push_service.py, docs/PUSH_SETUP.md). FIREBASE_SERVICE_ACCOUNT = the Firebase
+# service-account key JSON (raw or base64; `fly secrets set`), empty -> every push is a logged no-op.
+# PUSH_CRON_TOKEN = shared secret of the hourly GitHub Actions cron (POST internal/push/run); empty -> that endpoint 404s.
+FIREBASE_SERVICE_ACCOUNT = os.getenv("FIREBASE_SERVICE_ACCOUNT", "")
+PUSH_CRON_TOKEN = os.getenv("PUSH_CRON_TOKEN", "")
+if len(sys.argv) > 1 and sys.argv[1] == "test":  # tests never reach Firebase (they set fake keys + mock HTTP)
+    FIREBASE_SERVICE_ACCOUNT = PUSH_CRON_TOKEN = ""
+
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "marrow"}}
 
 # Feature flags (≈ SimpMusic's Full/FOSS build variants): a disabled provider is skipped in every chain.
@@ -237,6 +245,6 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": "WARNING"},
     "loggers": {
         name: {"handlers": ["console"], "level": "INFO", "propagate": False}
-        for name in ("perf", "youtube", "streams", "lyrics")
+        for name in ("perf", "youtube", "streams", "lyrics", "push")
     },
 }

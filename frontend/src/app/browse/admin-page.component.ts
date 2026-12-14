@@ -11,6 +11,7 @@ import { AdminUserComponent } from './admin/admin-user.component';
 import { AdminSongComponent } from './admin/admin-song.component';
 import { AdminReportComponent } from './admin/admin-report.component';
 import { AdminMetricComponent } from './admin/admin-metric.component';
+import { AdminPushComponent } from './admin/admin-push.component';
 
 // The admin panel (Profile → Admin; only Marrow admins = Django is_staff, the server answers 403 to everyone else).
 // One view kind 'admin'; its id says what is on screen:
@@ -25,7 +26,7 @@ import { AdminMetricComponent } from './admin/admin-metric.component';
   selector: 'section[app-admin-page]',
   host: { class: 'mw-page adm', '[attr.data-admin]': 'route().kind' },
   imports: [AdminOverviewComponent, AdminListenersComponent, AdminActivityComponent, AdminSongsComponent,
-    AdminReportsComponent, AdminUserComponent, AdminSongComponent, AdminReportComponent, AdminMetricComponent],
+    AdminReportsComponent, AdminUserComponent, AdminSongComponent, AdminReportComponent, AdminMetricComponent, AdminPushComponent],
   template: `
     @if (!account.user()?.isAdmin) {
       <header class="mw-page-head">
@@ -58,6 +59,7 @@ import { AdminMetricComponent } from './admin/admin-metric.component';
           @case ('activity') { <div app-adm-activity></div> }
           @case ('songs') { <div app-adm-songs></div> }
           @case ('reports') { <div app-adm-reports></div> }
+          @case ('push') { <div app-adm-push></div> }
           @default { <div app-adm-overview></div> }
         }
       } @else {

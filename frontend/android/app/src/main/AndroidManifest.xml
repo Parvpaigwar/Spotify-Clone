@@ -135,6 +135,17 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
+        <!-- Push notifications (@capacitor/push-notifications + Firebase; core/push.service.ts, docs/PUSH_SETUP.md):
+             what FCM uses for notifications it shows by itself (app in the background / closed) -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_marrow" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/marrow_push_accent" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="marrow_news" />
 
         <!-- In-app updates: downloaded release APKs handed to the system installer (updates/MarrowUpdaterPlugin.java) -->
         <provider

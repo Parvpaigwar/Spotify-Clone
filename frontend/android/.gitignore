@@ -61,8 +61,8 @@ captures/
 .externalNativeBuild
 .cxx/
 
-# Google Services (e.g. APIs or Firebase)
-# google-services.json
+# Google Services (e.g. APIs or Firebase): never committed; CI writes it from the GOOGLE_SERVICES_JSON secret
+google-services.json
 
 # Freeline
 freeline.py

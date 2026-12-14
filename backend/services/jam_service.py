@@ -248,6 +248,8 @@ def join(token: str, user) -> Jam:
         Jam.objects.filter(pk=jam.pk).update(version=F("version") + 1)
         _after_commit_notify()
     jam.refresh_from_db()
+    from . import push_triggers  # push to the host: "<name> joined your Jam" (services/push_triggers.py)
+    push_triggers.on_jam_join(jam, user)
     return jam
 
 

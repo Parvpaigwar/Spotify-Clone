@@ -1,0 +1,39 @@
+# Scheduled push notifications (free: GitHub Actions cron, no Fly cron machine). Every hour it asks the hosted
+# server to do what is due (services/push_triggers.run_scheduled): the Monday-morning weekly recap (each listener's
+# own time zone, so it has to run hourly), "we miss you" after 14 quiet days, pushes held back by quiet hours.
+# Needs the repo secret PUSH_CRON_TOKEN = the same value as the Fly secret PUSH_CRON_TOKEN (docs/PUSH_SETUP.md).
+# Without the secret the job does nothing and stays green. GitHub may start scheduled runs a few minutes late and
+# pauses them after 60 days without commits in the repo (then: Actions → this workflow → Enable).
+name: Push notifications (hourly)
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "all | recap | miss | queued"
+        default: all
+
+permissions: {}
+
+concurrency:
+  group: push-cron
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the server to send what is due
+        env:
+          PUSH_CRON_TOKEN: ${{ secrets.PUSH_CRON_TOKEN }}
+          JOB: ${{ github.event.inputs.job || 'all' }}
+        run: |
+          if [ -z "$PUSH_CRON_TOKEN" ]; then echo "PUSH_CRON_TOKEN not set: nothing to do (docs/PUSH_SETUP.md)"; exit 0; fi
+          curl -sS --fail-with-body -m 120 --retry 2 --retry-delay 20 -X POST \
+            "https://marrow-bones-api.fly.dev/api/v1/internal/push/run" \
+            -H "Content-Type: application/json" -H "X-Push-Token: $PUSH_CRON_TOKEN" \
+            -d "{\"job\": \"$JOB\"}" | tee "$RUNNER_TEMP/out.json"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat "$RUNNER_TEMP/out.json" >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"

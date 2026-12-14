@@ -30,6 +30,7 @@ import { WhatsNewService } from './whats-new.service';
 import { PlaybackHealthComponent } from './playback-health.component';
 import { AppIconPickerComponent } from './app-icon-picker.component';
 import { HomeStyleSettingComponent } from './bubbles/home-style-setting.component';
+import { NotificationSettingsComponent } from './notification-settings.component';
 import { BlendPageComponent } from './blend/blend-page.component';
 import { BlendEntryService } from './blend/blend-entry.service';
 import { JamPageComponent } from '../jam/jam-page.component';
@@ -64,7 +65,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, PhoneLibraryComponent, LocalMusicPageComponent],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, PhoneLibraryComponent, LocalMusicPageComponent, NotificationSettingsComponent],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {

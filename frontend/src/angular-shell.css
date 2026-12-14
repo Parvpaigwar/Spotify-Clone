@@ -46,6 +46,8 @@
 @import "./local-music.css";
 /* Share sheet: WhatsApp / Telegram / … / Copy link buttons (ui/share-sheet.component.ts) */
 @import "./share-sheet.css";
+/* Push notifications: primer card, Settings → Notifications, Admin → Push (core/push.service.ts) */
+@import "./push.css";
 /* Phones: bottom tab bar, Your Library tab page, Create / Friends sheets, compact player bar (shell/bottom-nav/*) */
 @import "./bottom-nav.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:

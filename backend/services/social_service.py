@@ -56,7 +56,10 @@ def follow(user, username: str) -> dict:
         raise _bad("USER_NOT_FOUND", "No Marrow user with that name", 404)
     if target.pk == user.pk:
         raise _bad("BAD_REQUEST", "You can't follow yourself")
-    f, _ = Follow.objects.get_or_create(follower=user, followee=target)
+    f, created = Follow.objects.get_or_create(follower=user, followee=target)
+    if created:
+        from . import push_triggers  # push: "<name> followed you" (once per follower, services/push_triggers.py)
+        push_triggers.on_follow(user, target)
     return {"username": target.username, "since": f.created_at}
 
 
