@@ -13,9 +13,14 @@ This repo must ALWAYS use the **Parvpaigwar** GitHub account (`parvpaigwar@gmail
 
 ---
 # PENDING WORK (developer, 2026-12-14) — do these next, one agent each; remove an item once it ships
-Agents were started on 1–3 and stopped before finishing (branches f1214-stutter / f1214-dl-folder / f1214-local-music
-exist with NO useful commits; start fresh from origin/main). Ship OTA where possible; native parts → APK v1.3.0
-(optional release, `[optional]` in the tag notes).
+Ship OTA where possible; native parts → APK v1.3.0 (optional release, `[optional]` in the tag notes).
+**Where the stopped agents (2026-12-14) got to:**
+| # | Goal (done = …) | Got to | Next steps |
+|---|---|---|---|
+| 1 stutter | a never-played song starts within ~2 s and doesn't stop in its first 30 s, EQ on or off, on a 4G phone | Branch `f1214-stutter` (pushed) = origin/main + ONE commit: the unfinished, never-run measurement test `frontend/test/start-stutter.mjs` (cases off / eq / balance × 4g / slow net, CPU 4×; logs pause/seek/load calls with stacks; `marrowEqBytesLS=1` forces the EQ MediaSource path in the browser; it expects a `window.__marrowFetchCost` hook that does NOT exist yet). No cause found, no fix. | run the test on main → note stalls per case → find the cause (suspects in item 1) → fix → test shows ≤ 1 stall / ≤ 1.5 s → OTA |
+| 2 downloads | downloads survive app updates / reinstalls and live as real files in `Music/Marrow Music/` (or a folder the user picks) | Branch `f1214-dl-folder`: nothing written (only read the code). | first find WHY downloads vanished (item 2), then plugin `MarrowFiles` + JS + migration + test `downloads-folder.mjs` with a mocked plugin → APK v1.3.0 |
+| 3 on this phone | the phone's own songs play inside Marrow's UI | Branch `f1214-local-music`: nothing written. | plugin `MarrowLocalMusic` + page + file-picker fallback (OTA) + test `local-music.mjs` with a mocked plugin → APK v1.3.0 |
+| 4 resume | Play from earbuds / notification always restarts the song after a pause | not started (reported after the agents were stopped) | reproduce the cases in item 4, fix native + JS → APK v1.3.0 (JS part OTA) |
 1. **Start-of-song stutter (OTA):** songs never played before play ~1 s, stop, play 1 s… for the first 20–30 s
    (cached / downloaded songs are fine). Measure first (stalls in the first 30 s, throttled network, EQ off / on,
    balance changed). Suspects: the equalizer/balance MediaSource path (512 KB CapacitorHttp ranges too slow / not
