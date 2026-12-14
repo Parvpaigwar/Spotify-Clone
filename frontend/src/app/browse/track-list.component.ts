@@ -143,11 +143,22 @@ export class TrackListComponent {
     event.stopPropagation();
     if (this.menuAt()?.index === index) return this.menuAt.set(null);
     const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const height = 44 * (3 + (this.reorderable() ? 2 : 0) + (this.removable() ? 1 : 0));
-    const y = r.bottom + 4 + height > window.innerHeight ? Math.max(8, r.top - 4 - height) : r.bottom + 4;
-    this.menuAt.set({ index, x: Math.max(8, Math.min(r.right - 220, window.innerWidth - 228)), y });
-    // keyboard: focus the first item
-    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('.pl-menu button')?.focus());
+    const x = Math.max(8, Math.min(r.right - 220, window.innerWidth - 228));
+    this.menuAt.set({ index, x, y: r.bottom + 4 });
+    // Measure the real menu once drawn and keep it ABOVE the player bar (+ phone tab bar), flipping up if needed
+    // (user 2026-12-14: the menu went under the player bar on phones).
+    setTimeout(() => {
+      const el = this.host.nativeElement.querySelector<HTMLElement>('.pl-menu');
+      if (!el) return;
+      const bar = document.getElementById('playingBar')?.getBoundingClientRect();
+      const limit = (bar && bar.top > 0 ? bar.top : window.innerHeight) - 8;
+      const h = el.offsetHeight;
+      let y = r.bottom + 4;
+      if (y + h > limit) y = r.top - 4 - h >= 8 ? r.top - 4 - h : Math.max(8, limit - h);
+      el.style.maxHeight = `${Math.max(120, limit - 8)}px`;
+      if (y !== r.bottom + 4) this.menuAt.set({ index, x, y });
+      el.querySelector<HTMLElement>('button')?.focus(); // keyboard: the first item
+    });
   }
 
   protected savePicker(event: Event, s: SongData): void {

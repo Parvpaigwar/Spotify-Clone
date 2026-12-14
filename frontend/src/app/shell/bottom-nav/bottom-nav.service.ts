@@ -15,7 +15,7 @@ import { DownloadsService } from '../../playback/downloads/downloads.service';
 import { ToastService } from '../../ui/toast.service';
 import { FEATURE_TILES } from '../../browse/features/features';
 
-export type BottomTab = 'home' | 'search' | 'library' | 'friends' | 'create';
+export type BottomTab = 'home' | 'search' | 'jam' | 'library' | 'friends' | 'create';
 export type BottomSheet = 'friends' | 'create' | null;
 
 /** Pages that light the Friends tab. */
@@ -36,8 +36,9 @@ export class BottomNavService {
   readonly active = computed<BottomTab>(() => {
     const sheet = this.sheet();
     if (sheet) return sheet;
-    if (this.search.visible()) return 'search';
     const kind = this.views.current()?.kind;
+    if (kind === 'jam') return 'jam';
+    if (this.search.visible()) return this.lastTab() === 'create' ? 'home' : this.lastTab(); // search = the header box now
     if (!kind) return 'home';
     if (kind === 'library' || kind === 'downloads') return 'library';
     if (FRIEND_VIEWS.has(kind)) return 'friends';
@@ -92,6 +93,12 @@ export class BottomNavService {
   }
 
   /** Same handlers as the features hub (browse/features/features.ts FEATURE_TILES). */
+  /** Jam tab (2026-12-14, replaced the Search tab; search lives in the header box): listen together in real time. */
+  jam(): void {
+    this.lastTab.set('jam');
+    this.feature('jam');
+  }
+
   feature(id: string): void {
     const tile = FEATURE_TILES.find((t) => t.id === id);
     if (tile && !tile.busy?.(this.injector)) this.run(() => tile.action(this.injector));

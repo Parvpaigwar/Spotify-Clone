@@ -1,4 +1,4 @@
-// Phone bottom tab bar (shell/bottom-nav/*, 2026-12-14): Home · Search · Your Library · Friends · + under the player
+// Phone bottom tab bar (shell/bottom-nav/*, 2026-12-14): Home · Jam · Your Library · Friends · + under the player
 // bar, on phones only (≤768px).
 // - phone (390, and WIDTH=360): tabs in order, player bar directly above the tab bar and fully on screen, each tab
 //   opens its page / sheet, Back closes sheets and returns, the Library page (Downloads + Your songs tiles, Liked
@@ -59,7 +59,7 @@ const geometry = `(() => {
   const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height), vis: getComputedStyle(e).visibility, disp: getComputedStyle(e).display }; };
   return { tabs: r('.m-tabs-host'), bar: r('#playingBar'), h: innerHeight, labels: [...document.querySelectorAll('.m-tab')].map((t) => t.dataset.tab + ':' + t.querySelector('.m-tab-label').textContent.trim()) };
 })()`;
-const tabOnTop = `(() => { const t = document.querySelector('.m-tab[data-tab="search"]').getBoundingClientRect(); const el = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2); return !!el?.closest('.m-tabs-host'); })()`;
+const tabOnTop = `(() => { const t = document.querySelector('.m-tab[data-tab="jam"]').getBoundingClientRect(); const el = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2); return !!el?.closest('.m-tabs-host'); })()`;
 
 async function phone(width, tag) {
   const b = await launch(PORT);
@@ -68,24 +68,30 @@ async function phone(width, tag) {
     const s = await session(p, USER, true);
     // ---------- layout ----------
     const g = await p.evaluate(geometry);
-    check(`${tag}: 5 tabs in order Home · Search · Your Library · Friends · Create`, g.labels.join("|") === "home:Home|search:Search|library:Your Library|friends:Friends|create:Create", g.labels.join("|"));
+    check(`${tag}: 5 tabs in order Home · Jam · Your Library · Friends · Create`, g.labels.join("|") === "home:Home|jam:Jam|library:Your Library|friends:Friends|create:Create", g.labels.join("|"));
     check(`${tag}: tab bar at the bottom edge`, g.tabs && g.tabs.bottom === g.h && g.tabs.h >= 56 && g.tabs.vis === "visible", JSON.stringify(g.tabs));
     check(`${tag}: player bar directly above the tab bar, fully on screen`, g.bar && Math.abs(g.bar.bottom - g.tabs.top) <= 1 && g.bar.top >= 0 && g.bar.vis === "visible", JSON.stringify(g.bar));
     check(`${tag}: player bar compact (≤ 170px)`, g.bar && g.bar.h <= 170, `h=${g.bar?.h}`);
     check(`${tag}: Home lit`, await p.evaluate(`document.querySelector('.m-tab.is-active')?.dataset.tab === 'home'`));
     check(`${tag}: no horizontal scroll (home)`, await s.noHScroll());
-    const top = await p.evaluate(`(() => { const u = document.querySelector('#profileButton').getBoundingClientRect(); const v = (s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; }; return { avatarLeft: u.left < 40, logo: v('#logoHome'), libChip: v('.m-lib-chip'), featChip: v('#featuresChip') }; })()`);
-    check(`${tag}: picture top-left, no logo / drawer chip / Features chip on the phone home`, top.avatarLeft && !top.logo && !top.libChip && !top.featChip, JSON.stringify(top));
+    const top = await p.evaluate(`(() => { const u = document.querySelector('#profileButton').getBoundingClientRect(); const v = (s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; }; return { avatarLeft: u.right > innerWidth - 40, logo: v('#logoHome'), libChip: v('.m-lib-chip'), featChip: v('#featuresChip') }; })()`);
+    check(`${tag}: picture top-right (search box beside it), no logo / drawer chip / Features chip on the phone home`, top.avatarLeft && !top.logo && !top.libChip && !top.featChip, JSON.stringify(top));
     await s.shot(`${tag}-home`);
 
-    // ---------- Search ----------
-    await s.tab("search");
+    // ---------- Search = the header box (no Search tab since 2026-12-14) ----------
+    await p.evaluate(`document.getElementById("searchInput").click()`);
     const sp = await s.waitFor(`!!document.querySelector('.sp-page') && getComputedStyle(document.querySelector('.sp-page')).display !== 'none'`, 4000);
-    check(`${tag}: Search tab opens the search page, Search lit, tab bar still on top`, !!sp && (await p.evaluate(`document.querySelector('.m-tab.is-active')?.dataset.tab`)) === "search" && (await p.evaluate(tabOnTop)));
+    check(`${tag}: header search box opens the search page, tab bar still on top`, !!sp && (await p.evaluate(tabOnTop)));
     check(`${tag}: search page on the back stack`, (await s.kinds()).includes("search"));
     await s.shot(`${tag}-search`);
     await s.back();
     check(`${tag}: Back closes the search page`, !!(await s.waitFor(`!window.__marrowNav.kinds().includes('search')`, 3000)) && (await s.view()) === "home");
+
+    // ---------- Jam tab ----------
+    await s.tab("jam");
+    check(`${tag}: Jam tab opens the Jam page, Jam lit`, !!(await s.waitFor(`document.querySelector('.ytm-view')?.dataset.view === 'jam'`, 4000)) && (await p.evaluate(`document.querySelector('.m-tab.is-active')?.dataset.tab`)) === "jam");
+    await s.shot(`${tag}-jam`);
+    await s.back();
 
     // ---------- Your Library ----------
     await s.tab("library");

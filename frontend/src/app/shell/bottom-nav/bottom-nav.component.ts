@@ -38,14 +38,14 @@ interface SheetRow {
     <button type="button" class="m-tab" role="tab" data-tab="home" [class.is-active]="nav.active() === 'home'" [attr.aria-selected]="nav.active() === 'home'" (click)="nav.home()">
       <span class="m-tab-icon"><i class="fa-solid fa-house" aria-hidden="true"></i></span><span class="m-tab-label">Home</span>
     </button>
-    <button type="button" class="m-tab" role="tab" data-tab="search" [class.is-active]="nav.active() === 'search'" [attr.aria-selected]="nav.active() === 'search'" (click)="nav.openSearch()">
-      <span class="m-tab-icon"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span><span class="m-tab-label">Search</span>
+    <button type="button" class="m-tab" role="tab" data-tab="jam" [class.is-active]="nav.active() === 'jam'" [attr.aria-selected]="nav.active() === 'jam'" aria-label="Jam: listen together in real time" (click)="nav.jam()">
+      <span class="m-tab-icon"><i class="fa-solid fa-headphones" aria-hidden="true"></i>@if (jam.inJam()) {<span class="m-tab-dot" aria-hidden="true"></span>}</span><span class="m-tab-label">Jam</span>
     </button>
     <button type="button" class="m-tab" role="tab" data-tab="library" [class.is-active]="nav.active() === 'library'" [attr.aria-selected]="nav.active() === 'library'" (click)="nav.library()">
       <span class="m-tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1zM15.5 2.134A1 1 0 0 0 14 3v18a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.464a1 1 0 0 0-.5-.866l-6-3.464zM16 20V4.732l4 2.309V20h-4zM9 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1z"/></svg></span><span class="m-tab-label">Your Library</span>
     </button>
     <button type="button" class="m-tab" role="tab" data-tab="friends" [class.is-active]="nav.active() === 'friends'" [attr.aria-selected]="nav.active() === 'friends'" aria-haspopup="dialog" [attr.aria-expanded]="nav.sheet() === 'friends'" (click)="nav.toggleSheet('friends')">
-      <span class="m-tab-icon"><i class="fa-solid fa-headphones" aria-hidden="true"></i>@if (jam.inJam()) {<span class="m-tab-dot" aria-hidden="true"></span>}</span><span class="m-tab-label">Friends</span>
+      <span class="m-tab-icon"><i class="fa-solid fa-user-group" aria-hidden="true"></i></span><span class="m-tab-label">Friends</span>
     </button>
     <button type="button" class="m-tab m-tab--create" role="tab" data-tab="create" [class.is-active]="nav.sheet() === 'create'" [attr.aria-selected]="nav.sheet() === 'create'" aria-haspopup="dialog" [attr.aria-expanded]="nav.sheet() === 'create'" [attr.aria-label]="nav.sheet() === 'create' ? 'Close' : 'Create'" (click)="nav.toggleSheet('create')">
       <span class="m-tab-icon"><i class="fa-solid fa-plus" aria-hidden="true"></i>@if (news.hasNew()) {<span class="m-tab-dot" aria-hidden="true"></span>}</span><span class="m-tab-label">{{ nav.sheet() === 'create' ? 'Close' : 'Create' }}</span>

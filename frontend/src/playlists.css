@@ -552,3 +552,6 @@ button.is-busy:disabled,
     background: color-mix(in srgb, var(--ytm-accent) 12%, transparent);
   }
 }
+
+/* the ⋯ menu sits above the player bar and the phone tab bar; scrolls if it can't fit (2026-12-14) */
+.pl-menu { z-index: 95; overflow-y: auto; overscroll-behavior: contain; }
