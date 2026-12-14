@@ -163,8 +163,8 @@ public class MarrowMediaPlugin extends Plugin {
     }
 
     /** Android 13+: ask once for notifications, the first time a song plays (media controls work without it too).
-     *  Not when the app has push notifications (APK 1.3.0+): then the app's own "Get told when your artists drop new
-     *  songs" card asks at a better moment (core/push.service.ts), and two system prompts would compete. */
+     *  Not when the app has push notifications (APK 1.3.0+): then the app's own "A song a day, picked from your bones"
+     *  card asks at a better moment (core/push.service.ts), and two system prompts would compete. */
     private void askNotificationPermissionOnce() {
         if (Build.VERSION.SDK_INT < 33) return;
         if (hasPushPlugin()) return;

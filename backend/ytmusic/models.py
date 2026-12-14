@@ -11,6 +11,7 @@ request (no user to attach).
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 USER = settings.AUTH_USER_MODEL
 
@@ -444,28 +445,9 @@ class NotificationLog(models.Model):
     body = models.CharField(max_length=400, blank=True, default="")
     payload = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=16, default="sent", db_index=True)
-    sent_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    sent_at = models.DateTimeField(default=timezone.now, db_index=True)  # notify(now=…) stamps its own clock
     devices = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         ordering = ["-sent_at", "-id"]
         indexes = [models.Index(fields=["user", "kind", "-sent_at"])]
-
-
-class KnownRelease(models.Model):
-    """A release (album / single) of an artist, as reported by listeners' phones from the catalog (POST
-    me/releases-seen; the server itself never talks to YouTube). The first report of an artist is the silent
-    baseline; a release that appears later for an artist the server already knew is new → push to the artist's
-    listeners (services/push_triggers.release_seen)."""
-
-    key = models.CharField(max_length=96, unique=True)  # the album's browse id
-    artist = models.CharField(max_length=255)
-    artist_key = models.CharField(max_length=255, db_index=True)  # lower-cased name
-    artist_id = models.CharField(max_length=64, blank=True, default="")
-    title = models.CharField(max_length=500)
-    kind = models.CharField(max_length=16, blank=True, default="Album")
-    year = models.IntegerField(null=True, blank=True)
-    thumbnail = models.CharField(max_length=1000, blank=True, default="")
-    first_seen = models.DateTimeField(auto_now_add=True, db_index=True)
-    reports = models.PositiveIntegerField(default=1)
-    announced = models.BooleanField(default=False)

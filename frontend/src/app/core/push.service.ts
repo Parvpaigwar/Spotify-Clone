@@ -7,14 +7,12 @@
 //    server drops it when the login ends). A new token (FCM rotates them) is sent again with `replaces`. Logout →
 //    unregister (the phone forgets the token; the next login gets a fresh one).
 //  - Asking (Android 13+): never at launch. The primer card (ui/push-primer.component.ts) shows a few seconds after
-//    the first song of a session starts: "Get told when your artists drop new songs" + Allow / Not now; Not now
+//    the first song of a session starts: "A song a day, picked from your bones" + Allow / Not now; Not now
 //    snoozes 14 days, after 3 Not nows it never comes back by itself (Settings → Notifications still asks). The
 //    MarrowMedia plugin no longer asks by itself in APKs that have this plugin, so there is one prompt, not two.
 //  - A push that arrives while Marrow is open = a Marrow toast with "Open"; a tap on a notification (app in the
 //    background or closed) opens what it is about (`open()`), once the Log in screen is out of the way.
 //  - Settings (GET/PATCH me/notifications) are per account on the server, editable on the website too.
-//  - New releases: WhatsNewService reports what the catalog shows on artist pages (`reportReleases`); the server
-//    pushes the new ones to the artist's other listeners (it never asks YouTube itself).
 import { Injectable, NgZone, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
@@ -29,7 +27,7 @@ import { ViewService, ViewKind } from '../browse/view.service';
 import { SearchService } from '../browse/search.service';
 import { PlaySongService } from '../playback/play-song.service';
 
-export type PushCategory = 'releases' | 'friends' | 'recap' | 'recommendations' | 'news';
+export type PushCategory = 'song_of_day' | 'friends' | 'recap' | 'reminders' | 'news';
 export interface NotificationSettings {
   enabled: boolean;
   categories: Record<PushCategory, boolean>;
@@ -44,23 +42,22 @@ export type PushData = Record<string, string | undefined>;
 /** Android notification channels (ids = backend/services/push_service.py CHANNEL). "Now playing" belongs to
  *  MarrowMedia and is left alone. Importance: 4 = high (heads-up), 3 = default. */
 export const CHANNELS = [
-  { id: 'marrow_new_music', name: 'New music', description: 'New songs from artists you follow or play a lot, and music picked for you', importance: 3 },
+  { id: 'marrow_song_of_day', name: 'Song of the day', description: 'One song a day, picked from what you love', importance: 3 },
   { id: 'marrow_friends', name: 'Friends & Jams', description: 'Someone followed you, joined your Jam or your Bone Blend', importance: 4 },
-  { id: 'marrow_recaps', name: 'Your recaps', description: 'Your week in bones, every Monday', importance: 3 },
-  { id: 'marrow_news', name: 'App news', description: 'New Marrow versions and features', importance: 2 },
+  { id: 'marrow_recaps', name: 'Recaps & reminders', description: 'Your week in bones, and a nudge when it has been quiet', importance: 3 },
+  { id: 'marrow_news', name: 'App news', description: 'New Marrow versions and messages from the people who build it', importance: 2 },
 ] as const;
 
 export const CATEGORY_ROWS: { id: PushCategory; label: string; note: string; icon: string }[] = [
-  { id: 'releases', label: 'New releases', note: 'From artists you follow or play a lot', icon: 'fa-solid fa-compact-disc' },
+  { id: 'song_of_day', label: 'Song of the day', note: 'Around 11:00: something you love and haven’t played in a while', icon: 'fa-solid fa-compact-disc' },
   { id: 'friends', label: 'Friends', note: 'Follows, Jam joins, Bone Blend joins, saved playlists', icon: 'fa-solid fa-user-group' },
   { id: 'recap', label: 'Weekly recap', note: 'Monday morning: your week in bones', icon: 'fa-solid fa-calendar-week' },
-  { id: 'recommendations', label: 'Recommendations', note: 'Now and then, when you have been away', icon: 'fa-solid fa-wand-magic-sparkles' },
+  { id: 'reminders', label: 'Come-back nudges', note: 'When your bones have gathered dust for two days', icon: 'fa-solid fa-hourglass-half' },
   { id: 'news', label: 'App news', note: 'New Marrow versions and features', icon: 'fa-solid fa-bullhorn' },
 ];
 
 const TOKEN_LS = 'marrowPushTokenLS';
 const PRIMER_LS = 'marrowPushPrimerLS'; // {at: last "Not now", n: how many}
-const REPORTED_LS = 'marrowReleasesReportedLS'; // release ids already told to the server
 const PRIMER_SNOOZE = 14 * 86400000;
 const PRIMER_MAX = 3;
 const PRIMER_DELAY = 8000;
@@ -333,22 +330,5 @@ export class PushService {
       this.toast.showToast('error');
       throw e;
     }
-  }
-
-  // ---------- releases seen on this phone (WhatsNewService) ----------
-
-  reportReleases(list: { id: string; title: string; artist: string; artistId?: string; kind?: string; year?: number | null; image?: string }[]): void {
-    if (!this.userId() || !list.length) return;
-    const done = new Set(read<string[]>(REPORTED_LS, []));
-    const fresh = list.filter((r) => r.id.startsWith('yt:') && !done.has(r.id)).slice(0, 40);
-    if (!fresh.length) return;
-    const releases = fresh.map((r) => ({
-      id: r.id, title: r.title, artist: r.artist, artistId: r.artistId || '', kind: r.kind || 'Album', year: r.year ?? null,
-      thumbnail: r.image && r.image.startsWith('https://') ? r.image : '',
-    }));
-    this.api.send('POST', 'me/releases-seen', { releases }).then(
-      () => write(REPORTED_LS, [...done, ...fresh.map((r) => r.id)].slice(-600)),
-      () => {},
-    );
   }
 }

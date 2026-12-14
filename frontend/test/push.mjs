@@ -7,8 +7,9 @@
 //  3. A push while the app is open = a Marrow toast with Open → opens Friends.
 //  4. A tap on a notification opens what it is about: friends, what's new, stats, jam, admin, artist, album, playlist,
 //     shared playlist, blend, home, a song (plays it); a tap that started the app (cold start) waits for the app.
-//  5. Settings switches (category, quiet hours, master) are saved on the server.
-//  6. Admin → Push: tiles, "Send test to me" (server without Firebase: says so), broadcast count.
+//  5. Settings: the five kinds (song of the day … app news); switches (kind, quiet hours, master) saved on the server.
+//  6. Admin → Push: tiles, "Send test to me" (server without Firebase: says so), the composer (Everyone → reach;
+//     One listener found by name + a song found by search → "1 listener · 1 phone" → Send → in the history).
 //  7. Log out → the plugin unregisters and the server forgets the phone.
 // Needs Django (API) on a COPY of the database and a dev server (APP) pointing at it:
 //   SQLITE_PATH=<copy> venv/bin/python manage.py runserver 8096
@@ -129,7 +130,7 @@ try {
   current = p;
   await login(p, a);
   await sleep(2500);
-  check("app: channels created", (await p.evaluate(`window.__marrowPushMock.channels.join(',')`)) === "marrow_new_music,marrow_friends,marrow_recaps,marrow_news");
+  check("app: channels created", (await p.evaluate(`window.__marrowPushMock.channels.join(',')`)) === "marrow_song_of_day,marrow_friends,marrow_recaps,marrow_news");
   check("app: no primer and no system prompt at launch", await p.evaluate(`!document.querySelector('#pushPrimer') && !window.__marrowPushMock.calls.includes('request') && !window.__marrowPushMock.calls.includes('register')`));
   await play(p);
   const primer = await waitFor(p, `!!document.querySelector('#pushPrimer')`, 20000);
@@ -139,7 +140,7 @@ try {
     await sleep(400); // its entry animation
     const box = await p.evaluate(`(() => { const r = document.querySelector('#pushPrimer').getBoundingClientRect(); const bar = document.querySelector('footer[app-player-bar]').getBoundingClientRect(); return { l: r.left, r: r.right, b: Math.round(r.bottom), w: innerWidth, bar: Math.round(bar.top) }; })()`);
     check("app: primer fits the screen, above the player bar", box.l >= 0 && box.r <= box.w && box.b <= box.bar, JSON.stringify(box));
-    check("app: primer text", (await p.evaluate(`document.querySelector('#pushPrimerTitle').textContent`)) === "Get told when your artists drop new songs");
+    check("app: primer text", (await p.evaluate(`document.querySelector('#pushPrimerTitle').textContent`)) === "A song a day, picked from your bones");
   }
   await p.evaluate(`document.querySelector('#pushPrimerLater')?.click()`);
   const snooze = await p.evaluate(`JSON.parse(localStorage.getItem('marrowPushPrimerLS') || 'null')`);
@@ -204,6 +205,7 @@ try {
   await sleep(300);
   await shot(p, "settings.png");
   await p.evaluate(`document.querySelector('#notifCategories [data-cat="recap"]').click()`);
+  check("setting: the five kinds (song of the day, no new releases)", (await p.evaluate(`[...document.querySelectorAll('#notifCategories [data-cat]')].map((b) => b.dataset.cat).join(',')`)) === "song_of_day,friends,recap,reminders,news");
   check("setting: Weekly recap off saved", !!(await until(async () => (await api("GET", "me/notifications", undefined, a)).data.notifications.categories.recap === false)));
   await p.evaluate(`document.querySelector('#notifQuiet').click()`);
   check("setting: quiet hours off saved", !!(await until(async () => (await api("GET", "me/notifications", undefined, a)).data.notifications.quietHours.enabled === false)));
@@ -228,8 +230,32 @@ try {
   await p.evaluate(`(() => { const i = document.querySelector('#pushTitle'); i.value = 'Fresh bones'; i.dispatchEvent(new Event('input')); const b = document.querySelector('#pushBody'); b.value = 'Jams got better'; b.dispatchEvent(new Event('input')); })()`);
   check("admin: preview follows the form", (await p.evaluate(`document.querySelector('#pushPreview').textContent`)).includes("Fresh bones"));
   await p.evaluate(`document.querySelector('#pushCount').click()`);
-  const send = await waitFor(p, `document.querySelector('#pushSend')?.textContent.trim()`, 6000);
-  check("admin: dry run counts listeners", !!send && /Send to \d+ listener/.test(send), send || "");
+  const reach = await waitFor(p, `document.querySelector('#pushSend') && document.querySelector('#pushReach')?.textContent.trim()`, 6000);
+  check("admin: Everyone → reach counted before Send", !!reach && /\d+ listeners? · \d+ phones?/.test(reach), reach || "");
+  // one listener: B gets a (fake) phone, found by name, a song found by search
+  await api("POST", "me/devices", { token: "fcm-test-token-for-listener-b-xxxxxxxx", platform: "android", appVersion: "1.3.0" }, b);
+  await p.evaluate(`document.querySelector('#pushToOne').click()`);
+  await waitFor(p, `!!document.querySelector('#pushUserSearch')`, 3000);
+  await p.evaluate(`(() => { const i = document.querySelector('#pushUserSearch'); i.value = '${userB}'; i.dispatchEvent(new Event('input')); })()`);
+  const found = await waitFor(p, `!!document.querySelector('#pushUserResults [data-user="${userB}"]')`, 6000);
+  check("admin: finds one listener by name (with their phones)", !!found && (await p.evaluate(`document.querySelector('#pushUserResults [data-user="${userB}"]').textContent`)).includes("1 phone"));
+  await p.evaluate(`document.querySelector('#pushUserResults [data-user="${userB}"]').click()`);
+  await p.evaluate(`document.querySelector('[data-open="song"]').click()`);
+  await waitFor(p, `!!document.querySelector('#pushSongSearch')`, 3000);
+  await p.evaluate(`(() => { const i = document.querySelector('#pushSongSearch'); i.value = 'Night'; i.dispatchEvent(new Event('input')); })()`);
+  const songBtn = await waitFor(p, `document.querySelector('#pushSongResults [data-song]')?.getAttribute('data-song')`, 6000);
+  check("admin: finds a song for the link", !!songBtn, songBtn || "");
+  if (songBtn) await p.evaluate(`document.querySelector('#pushSongResults [data-song]').click()`);
+  await p.evaluate(`document.querySelector('#pushCount').click()`);
+  const reach1 = await waitFor(p, `document.querySelector('#pushReach')?.textContent.trim()`, 6000);
+  check("admin: one listener → 1 listener · 1 phone", reach1 === "1 listener · 1 phone", reach1 || "");
+  await shot(p, "admin-push.png");
+  await p.evaluate(`document.querySelector('#pushSend').click()`);
+  await p.evaluate(`document.querySelector('#pushSend').click()`); // tap again to send
+  const note = await waitFor(p, `document.querySelector('#pushSentNote')?.textContent`, 6000);
+  check("admin: sent to the one listener", !!note && note.includes("1 listener"), note || "");
+  const row = await waitFor(p, `[...document.querySelectorAll('#pushSends li')].map((l) => l.textContent).find((t) => t.includes('${userB}'))`, 6000);
+  check("admin: history lists it with its counts", !!row && row.includes("Fresh bones") && /\d+ sent · \d+ failed/.test(row), row || "");
   await shot(p, "admin-push.png");
 
   // ---- 4b. cold start: a tap that launched the app ----

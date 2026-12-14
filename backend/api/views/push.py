@@ -1,11 +1,11 @@
 """Push notifications (services/push_service.py + push_triggers.py, docs/PUSH_SETUP.md).
 
 - me/devices        POST {token, platform, appVersion, replaces?} register this phone (bound to this login) · DELETE {token?}
-- me/notifications  GET / PATCH {enabled, categories{releases, friends, recap, recommendations, news},
+- me/notifications  GET / PATCH {enabled, categories{song_of_day, friends, recap, reminders, news},
                     quietHours{enabled, start "22:00", end "08:00"}, tz, tzOffset}
-- me/releases-seen  POST {releases: [{id, title, artist, artistId, kind, year, thumbnail}]} what the phone saw
-- admin/push        GET stats · admin/push/test POST · admin/push/broadcast POST {title, body, link, dryRun}
-- internal/push/run POST {job: all|recap|miss|queued|app_release, version} with `X-Push-Token: <PUSH_CRON_TOKEN>`
+- admin/push        GET stats (+ what admins sent) · admin/push/test POST · admin/push/search GET ?q= (listeners +
+                    songs for the composer) · admin/push/broadcast POST {title, body, link, dryRun, userId?}
+- internal/push/run POST {job: all|recap|song|comeback|queued|app_release, version} with `X-Push-Token: <PUSH_CRON_TOKEN>`
   (404 when the server has no PUSH_CRON_TOKEN, 403 on a wrong one): the hourly GitHub Actions cron.
 """
 
@@ -78,22 +78,6 @@ def notifications(request):
                          "devices": push_service.active_devices(user).count()})
 
 
-@csrf_exempt
-@handle_errors
-@with_user
-def releases_seen(request):
-    user = request.marrow_user
-    denied = _login_required(user)
-    if denied:
-        return denied
-    if request.method != "POST":
-        return error("METHOD_NOT_ALLOWED", request.method, 405)
-    body = json_object(request)
-    if body is None or not isinstance(body.get("releases"), list):
-        return error("BAD_REQUEST", "Send {releases: [...]}", 400)
-    return JsonResponse(push_triggers.releases_seen(user, body["releases"]))
-
-
 @handle_errors
 @staff_only
 def admin_stats(request):
@@ -122,7 +106,18 @@ def admin_broadcast(request):
     if not title or len(title) > 80 or len(text) > 240:
         return error("BAD_REQUEST", "A title (≤ 80 characters) and a message (≤ 240) please", 400)
     dry = body.get("dryRun", True) is not False
-    return JsonResponse(push_triggers.broadcast(title, text, body.get("link"), dry_run=dry))
+    user_id = body.get("userId")
+    if user_id is not None and (not isinstance(user_id, int) or isinstance(user_id, bool)):
+        return error("BAD_REQUEST", "userId must be a listener's id", 400)
+    return JsonResponse(push_triggers.broadcast(title, text, body.get("link"), dry_run=dry, user_id=user_id))
+
+
+@handle_errors
+@staff_only
+def admin_search(request):
+    if request.method != "GET":
+        return error("METHOD_NOT_ALLOWED", request.method, 405)
+    return JsonResponse(push_triggers.search_targets(request.GET.get("q", "")))
 
 
 @csrf_exempt
@@ -140,6 +135,6 @@ def internal_run(request):
     job = str(body.get("job") or "all")
     if job == "app_release":
         return JsonResponse(push_triggers.app_release(str(body.get("version") or "")))
-    if job not in ("all", "recap", "miss", "queued"):
-        return error("BAD_REQUEST", "job = all | recap | miss | queued | app_release", 400)
+    if job not in ("all", "recap", "song", "comeback", "queued"):
+        return error("BAD_REQUEST", "job = all | recap | song | comeback | queued | app_release", 400)
     return JsonResponse(push_triggers.run_scheduled(job))

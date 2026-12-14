@@ -436,16 +436,17 @@ unset = `internal/push/run` answers 404).
 | Method | Path | |
 |---|---|---|
 | POST / DELETE | `me/devices` | `{token, platform, appVersion, replaces?}` register this phone (bound to the login; logout deletes it) / `{token?}` forget |
-| GET / PATCH | `me/notifications` | `{enabled, categories: {releases, friends, recap, recommendations, news}, quietHours: {enabled, start, end}, tz, tzOffset}` (+ `devices` on GET) |
-| POST | `me/releases-seen` | `{releases: [{id, title, artist, artistId, kind, year, thumbnail}]}` what the phone's What's new saw → `{known, new, announced}` |
-| GET | `admin/push` | staff: configured, devices, listeners, sent / queued / failed in 24 h, by kind, latest 20 |
+| GET / PATCH | `me/notifications` | `{enabled, categories: {song_of_day, friends, recap, reminders, news}, quietHours: {enabled, start, end}, tz, tzOffset}` (+ `devices` on GET) |
+| GET | `admin/push` | staff: configured, devices, listeners, sent / queued / failed in 24 h, by kind, latest 20, `sends` (what admins sent: audience, sent / failed / waiting per send) |
+| GET | `admin/push/search?q=` | staff: listeners (username / email / name, with their phone count) + songs Marrow knows, for the composer |
 | POST | `admin/push/test` | staff: a test push to your own phones → `{status, devices, configured}` |
-| POST | `admin/push/broadcast` | staff: `{title ≤ 80, body ≤ 240, link: {type, id?}, dryRun (default true)}` → `{count}`; goes to App news listeners |
-| POST | `internal/push/run` | header `X-Push-Token`; `{job: all \| recap \| miss \| queued \| app_release, version?}` |
+| POST | `admin/push/broadcast` | staff: `{title ≤ 80, body ≤ 240, link: {type, id?, title?, artist?, thumb?}, dryRun (default true), userId?}` → `{count, devices}`; everyone with App news on, or one listener (`userId`; only their master switch counts) |
+| POST | `internal/push/run` | header `X-Push-Token`; `{job: all \| song \| recap \| comeback \| queued \| app_release, version?}` |
 
 `notify(user, kind, …)` decides: active devices → settings (master + category) → dedupe key → caps (3 per 24 h and 1
 per kind; friend events 10; test / news uncapped) → quiet hours (held as `queued`) → FCM. Statuses in
-`NotificationLog`: sent, queued, failed, dropped, unconfigured. Tests: `ytmusic/tests/test_push.py`.
+`NotificationLog`: sent, queued, failed, dropped, unconfigured. Texts: `services/push_texts.py` (variants per kind).
+Tests: `ytmusic/tests/test_push.py`.
 
 ### Playlist import
 

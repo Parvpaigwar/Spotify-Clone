@@ -14,7 +14,6 @@ import { PreferencesService } from '../core/preferences.service';
 import { YtCollection, YtMusicApi } from '../core/ytmusic';
 import { recentReleases } from '../core/itunes';
 import { afterStartup } from '../core/idle';
-import { PushService } from '../core/push.service';
 
 export interface Release {
   id: string;
@@ -26,8 +25,6 @@ export interface Release {
   label: string; // "Nov 27" / "2026"
   collection?: YtCollection; // app: opens the album page
   itunesId?: number; // web: its songs come from an iTunes lookup
-  artistId?: string; // app: the artist's catalog id (reported to the server for release pushes)
-  year?: number | null;
 }
 
 const FIRST_SEEN_KEY = 'marrowReleasesSeenLS';
@@ -53,7 +50,6 @@ export class WhatsNewService {
   private readonly api = inject(YtMusicApi);
   private readonly zone = inject(NgZone);
   private readonly account = inject(AccountService);
-  private readonly push = inject(PushService);
 
   readonly releases = signal<Release[]>([]);
   readonly artists = signal<string[]>([]);
@@ -105,8 +101,6 @@ export class WhatsNewService {
       for (const r of lists.flat()) if (!seen.has(r.id)) seen.set(r.id, r);
       this.releases.set([...seen.values()].sort((a, b) => b.at - a.at));
       this.loadedAt = Date.now();
-      // push notifications: the server tells the artist's other listeners about releases it didn't know yet
-      if (!isWeb) this.push.reportReleases(this.releases());
     } finally {
       this.loading.set(false);
     }
@@ -161,8 +155,6 @@ export class WhatsNewService {
           // first seen here, but never later than the end of its year (a 2025 album isn't "new" in 2026 forever)
           at: y && y < year ? Math.min(firstSeen[key], Date.UTC(y, 11, 31)) : firstSeen[key],
           label: y ? String(y) : 'New',
-          artistId: id,
-          year: y,
           collection: { ...c, subtitle: `${page.header?.title || artist} • ${c.subtitle || ''}`.replace(/ • $/, '') },
         });
       }

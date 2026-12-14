@@ -84,3 +84,15 @@
 .ntf-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ntf-log li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); min-width: 0; }
 .ntf-log li span { color: var(--text-sub, #b3b3b3); font-size: 12px; overflow-wrap: anywhere; }
+.ntf-compose .adm-chipset { display: flex; flex-wrap: wrap; gap: 8px; }
+.ntf-picked { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); font-size: 14px; min-width: 0; }
+.ntf-picked > span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.ntf-picked img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
+.ntf-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ntf-results button {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  padding: 8px 12px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, 0.04); color: #fff; font: inherit; cursor: pointer;
+}
+.ntf-results button:hover, .ntf-results button:focus-visible { background: rgba(255, 255, 255, 0.1); }
+.ntf-results button span { color: var(--text-sub, #b3b3b3); font-size: 12px; overflow-wrap: anywhere; }
+.ntf-counts { color: #d8d2e2 !important; }

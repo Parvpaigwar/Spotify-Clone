@@ -44,7 +44,7 @@ For a local Android Studio build: copy the file to `frontend/android/app/google-
    (Fly restarts the machine with the secret.) Then delete the downloaded key file or keep it in a password manager.
 3. Check: Profile → Admin → **Push** no longer shows "Push isn't connected to Firebase on the server yet".
 
-## 5. Cron secret `PUSH_CRON_TOKEN` (weekly recap, "we miss you", quiet-hours queue, release pushes)
+## 5. Cron secret `PUSH_CRON_TOKEN` (song of the day, weekly recap, come-back nudges, quiet-hours queue, new-version push)
 One random value, stored twice (Fly + GitHub):
 ```
 TOKEN=$(openssl rand -hex 32)
@@ -69,12 +69,12 @@ bump `frontend/package.json` "version" to 1.3.0 and push the tag `v1.3.0` (Claud
 (settings, primer, deep links) also reaches older APKs over the air, where it stays quietly off.
 
 ## 8. Test on a phone
-1. Install the 1.3.0 APK, log in, play a song. After a few seconds the card "Get told when your artists drop new
-   songs" appears → **Allow** → Android's prompt → Allow. (Android 12 and older: no prompt, it is on already.)
+1. Install the 1.3.0 APK, log in, play a song. After a few seconds the card "A song a day, picked from your
+   bones" appears → **Allow** → Android's prompt → Allow. (Android 12 and older: no prompt, it is on already.)
 2. Profile → Admin → **Push**: "phones can get pushes" ≥ 1 → **Send test to me** → the phone buzzes within seconds
    (also with Marrow closed). Tap it → Marrow opens the Admin page.
 3. With Marrow open, the same test shows as a Marrow toast with "Open" instead.
-4. Long-press a Marrow notification → the channels are listed: New music, Friends & Jams, Your recaps, App news
+4. Long-press a Marrow notification → the channels are listed: Song of the day, Friends & Jams, Recaps & reminders, App news
    (+ Now playing). Each can be turned off in Android too.
 5. Profile → Settings → Notifications: turn kinds off / set quiet hours; the server respects them.
 
@@ -86,5 +86,17 @@ bump `frontend/package.json` "version" to 1.3.0 and push the tag `v1.3.0` (Claud
   notifications"), or the listener never allowed notifications (Profile → Settings → Notifications asks again; if
   Android says "blocked", it's Android settings → Apps → Marrow Music → Notifications).
 - Quiet hours hold pushes until they end (default 22:00–08:00 in the phone's time zone); the admin test ignores them.
-- Caps: at most 3 non-friend pushes per listener per 24 h and one per kind (friend events: 10), each release /
-  follow / recap once (`backend/services/push_service.py`).
+- Caps: at most 3 non-friend pushes per listener per 24 h and one per kind (friend events: 10), each follow /
+  recap / song of the day once (`backend/services/push_service.py`). Admin messages and the test are not capped.
+- Song of the day needs something to pick: a listener with no likes / plays gets this week's most played song among
+  Marrow listeners; with no plays on the server at all nothing is sent ("no_song" in the cron's job summary).
+
+## What gets sent (texts: `backend/services/push_texts.py`, 4–5 variants each, picked at random)
+| Kind | When | Setting |
+|---|---|---|
+| Song of the day (tap = plays it) | daily from 11:00 local, a song they love but haven't played for 2 weeks, never the same twice in 30 days; else this week's popular song | Song of the day |
+| Follow / Jam join / Bone Blend join / playlist saved | when it happens (once per person and thing) | Friends |
+| Weekly recap | Monday from 09:00 local (≥ 10 min listened last week) | Weekly recap |
+| Come back | ≥ 48 h without a play, 18:00–21:59 local, at most every 3 days, stops after 3 unanswered until they play again | Come-back nudges |
+| New Marrow version | after a real release (android-release.yml) | App news |
+| Admin message | Admin → Push: everyone (App news on) or one listener (only their master switch counts) | App news / — |

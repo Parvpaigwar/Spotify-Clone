@@ -1796,44 +1796,53 @@ bundle's package version, so a 1.1.1 phone running a 1.2.0-built bundle is still
 ## Push notifications (2026-12-14, branch f1214-push; Firebase setup = `docs/PUSH_SETUP.md`, developer's job)
 Firebase Cloud Messaging for the Android app, everything built and tested; push stays off (quietly) until the
 developer does the Firebase console steps. No keys / `google-services.json` in the repo, ever.
+User decisions 2026-12-14: NO new-release pushes (also not crowd-reported by phones; removed, `KnownRelease` dropped in
+migration 0015); a daily **Song of the day** instead; come-back nudge after 2 days (replaces "we miss you" after 14);
+every text in Marrow's voice with 4–5 random variants (`backend/services/push_texts.py`); admin composer to everyone
+or one listener.
 - **Native (APK 1.3.0)**: `@capacitor/push-notifications` 7.0.7 (capacitor.settings.gradle / capacitor.build.gradle);
   `google-services.json` written by `android-release.yml` from the repo secret `GOOGLE_SERVICES_JSON` (raw or base64;
   absent → APK without push, build still green; `app/build.gradle` applies google-services only if the file exists);
   small icon `res/drawable/ic_stat_marrow.xml` (monochrome skull) + accent `marrow_push_accent` #9B6BFF + default
   channel `marrow_news` (manifest meta-data). MarrowMedia no longer asks for POST_NOTIFICATIONS at first play when the
-  push plugin is in the APK (one prompt, from the primer). Channels (created by JS on every start): New music
-  `marrow_new_music`, Friends & Jams `marrow_friends`, Your recaps `marrow_recaps`, App news `marrow_news` ("Now
-  playing" untouched).
+  push plugin is in the APK (one prompt, from the primer). Channels (created by JS on every start): Song of the day
+  `marrow_song_of_day`, Friends & Jams `marrow_friends`, Recaps & reminders `marrow_recaps`, App news `marrow_news`
+  ("Now playing" untouched).
 - **JS (OTA)** `core/push.service.ts` (`inject(PushService)` in app.ts): only where `isPluginAvailable('PushNotifications')`
   (website / APK ≤ 1.2.0 = no-op; tests: `window.__marrowPushMock`). Logged in + allowed → `register()` → token →
   `POST me/devices {token, platform, appVersion, replaces?}`; logout → `unregister()` (the server deletes the phone
-  with the login: `PushDevice.auth_token` CASCADE). Primer card `ui/push-primer.component.ts` ("Get told when your
-  artists drop new songs", Allow / Not now) 8 s after the first song plays in a session, never at launch; Not now =
-  14 days snooze, never again after 3 (`marrowPushPrimerLS`). Foreground push = toast kind `push` with Open
-  (`ToastOptions.title/text` added); tap (background / cold start, held until logged in) → `open(data)`: artist /
-  album / playlist / shared-playlist / local-playlist / blend / jam / friends / whats-new / stats / admin (admins) /
-  song (plays it) / home. Settings → Notifications (`browse/notification-settings.component.ts`, also on the website,
-  per account): master, New releases, Friends, Weekly recap, Recommendations, App news, quiet hours (+ phone tz).
+  with the login: `PushDevice.auth_token` CASCADE). Primer card `ui/push-primer.component.ts` ("A song a day, picked
+  from your bones", Allow / Not now) 8 s after the first song plays in a session, never at launch; Not now = 14 days
+  snooze, never again after 3 (`marrowPushPrimerLS`). Foreground push = toast kind `push` with Open
+  (`ToastOptions.title/text`); tap (background / cold start, held until logged in) → `open(data)`: artist / album /
+  playlist / shared-playlist / local-playlist / blend / jam / friends / whats-new / stats / admin (admins) / song
+  (plays it) / home. Settings → Notifications (`browse/notification-settings.component.ts`, also on the website, per
+  account): master, Song of the day, Friends, Weekly recap, Come-back nudges, App news, quiet hours (+ phone tz).
   Admin → Push tab (`browse/admin/admin-push.component.ts`): phones, sent / queued / failed in 24 h, Send test to me,
-  broadcast (title, message, opens…, preview, Count listeners → Send, tap twice), latest pushes.
-- **Backend** (`services/push_service.py` = the one door `notify()`; `services/push_triggers.py`; `api/views/push.py`;
-  models `PushDevice`, `NotificationPrefs`, `NotificationLog`, `KnownRelease`, migration 0014): FCM HTTP v1 with an
-  OAuth2 token from the service account in env `FIREBASE_SERVICE_ACCOUNT` (raw/base64; JWT RS256 via PyJWT +
-  cryptography, cached), dead tokens (UNREGISTERED / invalid token / sender mismatch) disable the device; caps 3/24 h
-  + 1 per kind (friends: 10/24 h), dedupe keys, quiet hours → `queued`, sent by the hourly run when over (dropped
-  after 14 h); unset key → `unconfigured` + one log line. Sending runs on its own background thread (inline in tests).
+  composer (To: Everyone | One listener found by username / email; title, message; Opens: nothing / a page / a song
+  found by search; preview; "Check reach" = listeners + phones, then Send, tap twice), "Sent by admins" history with
+  sent / failed / waiting per send, latest pushes.
+- **Backend** (`services/push_service.py` = the one door `notify()`; `services/push_triggers.py`; `push_texts.py`;
+  `api/views/push.py`; models `PushDevice`, `NotificationPrefs`, `NotificationLog` (`sent_at` = the `now` notify was
+  given), migrations 0014 + 0015): FCM HTTP v1 with an OAuth2 token from the service account in env
+  `FIREBASE_SERVICE_ACCOUNT` (raw/base64; JWT RS256 via PyJWT + cryptography, cached), dead tokens (UNREGISTERED /
+  invalid token / sender mismatch) disable the device; caps 3/24 h + 1 per kind per 20 h (friends: 10/24 h; test /
+  admin messages / app news uncapped), dedupe keys, quiet hours → `queued`, sent by the hourly run when over (dropped
+  after 14 h); unset key → `unconfigured` + one log line. Categories: song_of_day, friends, recap, reminders, news.
+  Sending runs on its own background thread (inline in tests).
 - **Triggers**: follow (once per follower), Jam join (host), Bone Blend join (other members), shared playlist saved
-  (owner), new releases, weekly recap (Monday ≥ 09:00 local, ≥ 10 min listened), "we miss you" (14 days without a
-  play, 17–20 h local, ≤ 1 per 30 days), admin broadcast, "A new Marrow is out" after a release. **Releases**: the
-  server never calls YouTube, so phones report what What's new found (`WhatsNewService` → `PushService.reportReleases`
-  → `POST me/releases-seen`, each id once per phone); the first report of an artist is a silent baseline, a release
-  first seen ≥ 12 h after the artist was known (this or no year) → push to users who saved the artist or have taste ≥ 5
-  for it (not the reporter). Chosen over local notifications: the device can't check in the background, and one
-  phone's discovery reaches every listener. Future (no data yet): a friend sends you a playlist directly,
-  collaborative playlist edits, concerts, chart-based release radar.
-- **Scheduling**: `.github/workflows/push-cron.yml` hourly → `POST internal/push/run` with `X-Push-Token` = secret
-  `PUSH_CRON_TOKEN` (also a Fly secret; unset → 404 and the job is a no-op); `manage.py send_scheduled_push` does the
-  same by hand. `android-release.yml` posts `{job: app_release}` after a real release.
-- Tests: backend `ytmusic/tests/test_push.py` (22), `frontend/test/push.mjs` (42 desktop + 42 `MOBILE=1`; needs
+  (owner); **Song of the day** (11:00–14:59 local; liked +3 and each play in a year +1, not played for 14 days, top 20
+  weighted at random, never a song of the day of the last 30 days; else the song most listeners played this week;
+  catalog songs only; data `{type: song, id, title, artist, thumb}` → tap plays it); weekly recap (Monday ≥ 09:00
+  local, ≥ 10 min listened); **come back** (≥ 48 h since the last PlaybackEvent, 18–21 h local, at most every 3 days,
+  after 3 nudges without a play in between it stops until they play again); admin message to everyone (App news on) or
+  one listener (`userId`, kind `admin_message`, only their master switch counts); "A new Marrow is out" after a
+  release. Everything from Marrow's own data (the server never calls YouTube). Future (no data yet): a friend sends you
+  a playlist directly, collaborative playlist edits.
+- **Scheduling**: `.github/workflows/push-cron.yml` hourly → `POST internal/push/run` (`job` all | song | recap |
+  comeback | queued) with `X-Push-Token` = secret `PUSH_CRON_TOKEN` (also a Fly secret; unset → 404 and the job is a
+  no-op); `manage.py send_scheduled_push` does the same by hand. `android-release.yml` posts `{job: app_release}`
+  after a real release.
+- Tests: backend `ytmusic/tests/test_push.py` (23), `frontend/test/push.mjs` (48 desktop + 48 `MOBILE=1`; needs
   `PYTHON` + `SQLITE_PATH` for its manage.py calls). Untested without Firebase + a phone: real delivery, the
   notification icon / channels, cold-start taps through Android.

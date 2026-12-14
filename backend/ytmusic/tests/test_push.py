@@ -14,8 +14,8 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from services import push_service, push_triggers
-from ytmusic.models import (KnownRelease, NotificationLog, NotificationPrefs, PlaybackEvent, PushDevice, SavedItem,
-                            Song, TasteProfile)
+from services.push_texts import TEXTS
+from ytmusic.models import LikedSong, NotificationLog, NotificationPrefs, PlaybackEvent, PushDevice, Song
 
 from .test_accounts import PASSWORD, get, post
 
@@ -165,11 +165,11 @@ class PolicyTests(Base):
         self.no_quiet(self.user)
         fake = FakeGoogle()
         with mock.patch("services.push_service.httpx.post", fake):
-            self.assertEqual(push_service.notify(self.user, "release", "t", "b", key="release:1"), "sent")
-            self.assertEqual(push_service.notify(self.user, "release", "t", "b", key="release:1"), "duplicate")
-            self.assertEqual(push_service.notify(self.user, "release", "t", "b", key="release:2"), "capped")  # 1 per kind / day
+            self.assertEqual(push_service.notify(self.user, "song_of_day", "t", "b", key="sotd:1"), "sent")
+            self.assertEqual(push_service.notify(self.user, "song_of_day", "t", "b", key="sotd:1"), "duplicate")
+            self.assertEqual(push_service.notify(self.user, "song_of_day", "t", "b", key="sotd:2"), "capped")  # 1 per kind / day
             self.assertEqual(push_service.notify(self.user, "recap", "t", "b", key="r"), "sent")
-            self.assertEqual(push_service.notify(self.user, "miss_you", "t", "b", key="m"), "sent")
+            self.assertEqual(push_service.notify(self.user, "come_back", "t", "b", key="m"), "sent")
             NotificationLog.objects.create(user=self.user, kind="other", status="sent")
             self.assertEqual(push_service.notify(self.user, "unknown_kind", "t", "b"), "capped")  # 3 a day
             # friend events have their own cap
@@ -225,8 +225,8 @@ class SenderTests(Base):
             fake = FakeGoogle()
             with override_settings(FIREBASE_SERVICE_ACCOUNT=raw), mock.patch("services.push_service.httpx.post", fake):
                 self.assertTrue(push_service.configured())
-                status = push_service.notify(self.user, "release", "New from Djo", "Decide · Album",
-                                             {"type": "album", "id": "MPREb_x", "n": 5}, key="release:MPREb_x",
+                status = push_service.notify(self.user, "song_of_day", "Song of the day", "Decide by Djo",
+                                             {"type": "song", "id": "vid_x", "n": 5}, key="sotd:x",
                                              image="https://lh3.example/x.jpg")
             self.assertEqual(status, "sent")
             claims = fake.token_calls[0]
@@ -234,11 +234,11 @@ class SenderTests(Base):
             self.assertEqual(claims["scope"], push_service.FCM_SCOPE)
             m = fake.messages[0]
             self.assertEqual(m["token"], TOKEN_A)
-            self.assertEqual(m["data"], {"type": "album", "id": "MPREb_x", "n": "5"})  # FCM data = strings only
-            self.assertEqual(m["android"]["notification"]["channel_id"], "marrow_new_music")
+            self.assertEqual(m["data"], {"type": "song", "id": "vid_x", "n": "5"})  # FCM data = strings only
+            self.assertEqual(m["android"]["notification"]["channel_id"], "marrow_song_of_day")
             self.assertEqual(m["android"]["notification"]["icon"], "ic_stat_marrow")
             self.assertEqual(m["android"]["notification"]["image"], "https://lh3.example/x.jpg")
-            self.assertEqual(m["android"]["notification"]["tag"], "release:MPREb_x")
+            self.assertEqual(m["android"]["notification"]["tag"], "sotd:x")
 
     @override_settings(FIREBASE_SERVICE_ACCOUNT=SA_RAW)
     def test_dead_tokens_disable_device(self):
@@ -296,7 +296,9 @@ class TriggerTests(Base):
         for _ in range(2):
             post(self.client, f"{API}/social/following", {"username": "ana"}, self.tok_b)
             self.client.delete(f"{API}/social/following/ana", HTTP_AUTHORIZATION=f"Token {self.tok_b}")
-        self.assertEqual(self.titles(), ["ben followed you"])
+        self.assertEqual(len(self.titles()), 1)
+        m = self.fake.messages[0]["notification"]
+        self.assertIn((m["title"], m["body"]), [(t.format(name="ben"), b.format(name="ben")) for t, b in TEXTS["follow"]])
         self.assertEqual(self.fake.messages[0]["data"], {"type": "friends"})
         self.assertEqual(self.fake.messages[0]["android"]["notification"]["channel_id"], "marrow_friends")
 
@@ -312,37 +314,12 @@ class TriggerTests(Base):
         self.assertTrue(invite, blend)
         post(self.client, f"{API}/blends/invite/{invite}/join", {}, self.tok_b)
         self.assertEqual(self.fake.messages[-1]["data"], {"type": "blend", "id": str(blend["id"])})
-        self.assertIn("joined your Bone Blend", self.titles()[-1])
+        last = self.fake.messages[-1]["notification"]
+        self.assertTrue("ben" in last["title"] + last["body"])
 
-    def test_releases_baseline_then_new(self):
-        SavedItem.objects.create(user=self.ana, kind="artist", item_id="UCdjo", title="Djo")
-        old = {"id": "MPREb_old", "title": "Twenty Twenty", "artist": "Djo", "artistId": "UCdjo", "kind": "Album", "year": 2022}
-        first = {"id": "MPREb_a", "title": "Decide", "artist": "Djo", "artistId": "UCdjo", "kind": "Album", "year": timezone.now().year}
-        r = post(self.client, f"{API}/me/releases-seen", {"releases": [old, first]}, self.tok_b)
-        self.assertEqual(r.json(), {"known": 0, "new": 1, "announced": 0})  # baseline: silent; the 2022 one ignored
-        KnownRelease.objects.update(first_seen=timezone.now() - timedelta(days=1))
-        new = {**first, "id": "MPREb_b", "title": "Back On You", "kind": "Single", "thumbnail": "https://lh3.example/b.jpg"}
-        r = post(self.client, f"{API}/me/releases-seen", {"releases": [first, new]}, self.tok_b)
-        self.assertEqual(r.json(), {"known": 1, "new": 1, "announced": 1})
-        self.assertEqual(self.titles(), ["New from Djo"])
-        m = self.fake.messages[0]
-        self.assertEqual(m["data"]["type"], "album")
-        self.assertEqual(m["data"]["id"], "MPREb_b")
-        # reported again by someone else: no second push
-        post(self.client, f"{API}/me/releases-seen", {"releases": [new]}, self.tok_a)
-        self.assertEqual(len(self.fake.messages), 1)
-
-    def test_release_reaches_taste_listeners_not_reporter(self):
-        TasteProfile.objects.create(user=self.ana, artists={"djo": 9})
-        KnownRelease.objects.create(key="MPREb_base", artist="Djo", artist_key="djo", title="x")
-        KnownRelease.objects.update(first_seen=timezone.now() - timedelta(days=2))
-        post(self.client, f"{API}/me/releases-seen", {"releases": [{"id": "MPREb_c", "title": "C", "artist": "Djo"}]}, self.tok_a)
-        self.assertEqual(self.fake.messages, [])  # ana reported it herself
-        post(self.client, f"{API}/me/releases-seen", {"releases": [{"id": "MPREb_d", "title": "D", "artist": "Djo"}]}, self.tok_b)
-        self.assertEqual(self.titles(), ["New from Djo"])
-
-    def add_plays(self, user, start, seconds_each, n, artist="Djo"):
-        song, _ = Song.objects.get_or_create(video_id="vid1", defaults={"title": "End", "artists": [{"name": artist}]})
+    def add_plays(self, user, start, seconds_each, n, artist="Djo", vid="vid1", title="End"):
+        song, _ = Song.objects.get_or_create(video_id=vid, defaults={"title": title, "artists": [{"name": artist}],
+                                                                     "thumbnail": "https://lh3.example/c.jpg"})
         for i in range(n):
             PlaybackEvent.objects.create(user=user, song=song, started_at=start + timedelta(hours=i), listened_s=seconds_each)
 
@@ -354,7 +331,7 @@ class TriggerTests(Base):
         self.assertEqual(push_triggers.weekly_recap(self.ana, monday_9), "sent")
         self.assertEqual(push_triggers.weekly_recap(self.ana, monday_9 + timedelta(hours=1)), "duplicate")
         m = self.fake.messages[-1]
-        self.assertEqual(m["notification"]["title"], "Your week in bones")
+        self.assertIn(m["notification"]["title"], [t for t, _ in TEXTS["recap"]])
         self.assertIn("6 h 30 m", m["notification"]["body"])
         self.assertIn("top artist Djo", m["notification"]["body"])
         self.assertEqual(m["data"], {"type": "stats"})
@@ -363,15 +340,50 @@ class TriggerTests(Base):
         _, cat = self.signup("cat")
         self.assertEqual(push_triggers.weekly_recap(cat, monday_9), "too_little")
 
-    def test_miss_you(self):
+    def test_song_of_the_day(self):
         NotificationPrefs.objects.filter(user=self.ana).update(tz="UTC", tz_offset=0)
-        now = datetime(2026, 12, 14, 18, 0, tzinfo=dt_tz.utc)
-        self.add_plays(self.ana, now - timedelta(days=3), 60, 1)
-        self.assertEqual(push_triggers.miss_you(self.ana, now), "active")
-        PlaybackEvent.objects.update(started_at=now - timedelta(days=20))
-        self.assertEqual(push_triggers.miss_you(self.ana, now.replace(hour=10)), "not_now")
-        self.assertEqual(push_triggers.miss_you(self.ana, now), "sent")
-        self.assertEqual(push_triggers.miss_you(self.ana, now + timedelta(days=10)), "recently")
+        day = datetime(2026, 12, 14, 11, 5, tzinfo=dt_tz.utc)
+        # loved but not played for a month: "Decide" (liked + 5 plays); "Fresh" was played yesterday (left out)
+        self.add_plays(self.ana, day - timedelta(days=40), 200, 5, vid="vidDecide", title="Decide")
+        LikedSong.objects.create(user=self.ana, song=Song.objects.get(pk="vidDecide"))
+        self.add_plays(self.ana, day - timedelta(days=1), 200, 9, vid="vidFresh", title="Fresh")
+        self.assertEqual(push_triggers.song_of_the_day(self.ana, day.replace(hour=9)), "not_now")
+        self.assertEqual(push_triggers.song_of_the_day(self.ana, day), "sent")
+        self.assertEqual(push_triggers.song_of_the_day(self.ana, day + timedelta(hours=1)), "duplicate")
+        m = self.fake.messages[-1]
+        self.assertEqual(m["data"]["type"], "song")
+        self.assertEqual(m["data"]["id"], "vidDecide")
+        self.assertEqual(m["data"]["title"], "Decide")
+        self.assertEqual(m["android"]["notification"]["channel_id"], "marrow_song_of_day")
+        self.assertIn("Decide", m["notification"]["body"])
+        # the next days: never Decide again within 30 days → nothing of her own left → this week's popular song
+        self.add_plays(self.ben, day - timedelta(days=2), 100, 3, vid="vidHit", title="Hit")
+        self.add_plays(self.ana, day - timedelta(days=2), 100, 1, vid="vidHit2", title="Hit2")  # recent for her: skipped
+        self.assertEqual(push_triggers.pick_song_of_day(self.ana, day + timedelta(days=1)).video_id, "vidHit")
+        self.assertEqual(push_triggers.song_of_the_day(self.ana, day + timedelta(days=1)), "sent")
+        self.assertEqual(self.fake.messages[-1]["data"]["id"], "vidHit")
+        # category off → nothing
+        NotificationPrefs.objects.filter(user=self.ana).update(categories={"song_of_day": False})
+        self.assertEqual(push_triggers.song_of_the_day(self.ana, day + timedelta(days=2)), "off")
+
+    def test_come_back(self):
+        NotificationPrefs.objects.filter(user=self.ana).update(tz="UTC", tz_offset=0)
+        now = datetime(2026, 12, 14, 19, 0, tzinfo=dt_tz.utc)
+        self.add_plays(self.ana, now - timedelta(hours=30), 60, 1)
+        self.assertEqual(push_triggers.come_back(self.ana, now), "active")  # < 48 h
+        PlaybackEvent.objects.update(started_at=now - timedelta(hours=50))
+        self.assertEqual(push_triggers.come_back(self.ana, now + timedelta(hours=15)), "not_now")  # 10:00
+        self.assertEqual(push_triggers.come_back(self.ana, now), "sent")
+        body = self.fake.messages[-1]["notification"]["body"]
+        self.assertEqual(self.fake.messages[-1]["data"], {"type": "home"})
+        self.assertIn(body, [b.format(days=2) for _, b in TEXTS["come_back"]])
+        self.assertEqual(push_triggers.come_back(self.ana, now + timedelta(days=2)), "recently")  # every 3 days at most
+        self.assertEqual(push_triggers.come_back(self.ana, now + timedelta(days=3)), "sent")
+        self.assertEqual(push_triggers.come_back(self.ana, now + timedelta(days=6)), "sent")
+        self.assertEqual(push_triggers.come_back(self.ana, now + timedelta(days=9)), "gave_up")  # 3 unanswered nudges
+        # she plays again → the count starts over
+        self.add_plays(self.ana, now + timedelta(days=9, hours=1), 60, 1, vid="vid2")
+        self.assertEqual(push_triggers.come_back(self.ana, now + timedelta(days=11, hours=2)), "sent")
 
     def test_run_scheduled_endpoint(self):
         self.assertEqual(post(self.client, f"{API}/internal/push/run", {}).status_code, 404)  # no secret set
@@ -380,10 +392,10 @@ class TriggerTests(Base):
             self.assertEqual(post(self.client, f"{API}/internal/push/run", {}, HTTP_X_PUSH_TOKEN="wrong").status_code, 403)
             r = post(self.client, f"{API}/internal/push/run", {"job": "all"}, HTTP_X_PUSH_TOKEN="cron-secret")
             self.assertEqual(r.status_code, 200, r.content)
-            self.assertIn("recap", r.json())
+            self.assertTrue({"recap", "song", "comeback", "queued"} <= set(r.json()), r.json())
             r = post(self.client, f"{API}/internal/push/run", {"job": "app_release", "version": "v1.3.0"}, HTTP_X_PUSH_TOKEN="cron-secret")
             self.assertEqual(r.json()["count"], 1)
-            self.assertEqual(self.titles()[-1], "A new Marrow is out")
+            self.assertIn("1.3.0", " ".join(self.fake.messages[-1]["notification"].values()))
             post(self.client, f"{API}/internal/push/run", {"job": "app_release", "version": "v1.3.0"}, HTTP_X_PUSH_TOKEN="cron-secret")
             self.assertEqual(len(self.fake.messages), 1)  # once per version
 
@@ -404,8 +416,8 @@ class AdminPushTests(Base):
         self.no_quiet(self.ben)
 
     def test_staff_only(self):
-        for path in ("admin/push", "admin/push/test", "admin/push/broadcast"):
-            r = (get if path == "admin/push" else post)(self.client, f"{API}/{path}", token=self.tok_b)
+        for path in ("admin/push", "admin/push/test", "admin/push/broadcast", "admin/push/search?q=be"):
+            r = (get if path == "admin/push" or "search" in path else post)(self.client, f"{API}/{path}", token=self.tok_b)
             self.assertEqual(r.status_code, 403, path)
 
     def test_test_and_stats(self):
@@ -422,7 +434,7 @@ class AdminPushTests(Base):
         NotificationPrefs.objects.update_or_create(user=self.admin, defaults={"categories": {"news": False}})
         body = {"title": "Fresh bones", "body": "Jams got better", "link": {"type": "jam"}}
         r = post(self.client, f"{API}/admin/push/broadcast", body, self.tok)
-        self.assertEqual(r.json(), {"dryRun": True, "count": 1, "configured": True})
+        self.assertEqual(r.json(), {"dryRun": True, "count": 1, "devices": 1, "configured": True})
         self.assertEqual(self.fake.messages, [])
         r = post(self.client, f"{API}/admin/push/broadcast", {**body, "dryRun": False}, self.tok)
         self.assertEqual(r.json()["count"], 1)
@@ -433,3 +445,37 @@ class AdminPushTests(Base):
         evil = post(self.client, f"{API}/admin/push/broadcast", {**body, "dryRun": False, "link": {"type": "javascript:x"}}, self.tok)
         self.assertEqual(evil.status_code, 200)
         self.assertEqual(self.fake.messages[-1]["data"], {"type": "home"})
+
+    def test_message_to_one_listener_and_history(self):
+        # one listener: even with App news off and inside quiet hours (only the master switch counts)
+        NotificationPrefs.objects.filter(user=self.ben).update(categories={"news": False}, quiet_enabled=True,
+                                                               quiet_start="00:00", quiet_end="23:59")
+        song = {"type": "song", "id": "Kf5pXDhx5Vc", "title": "End of Beginning", "artist": "Djo", "thumb": "javascript:x"}
+        body = {"title": "A song for you", "body": "Dug up by the crypt keeper", "link": song, "userId": self.ben.pk}
+        r = post(self.client, f"{API}/admin/push/broadcast", body, self.tok)
+        self.assertEqual(r.json(), {"dryRun": True, "count": 1, "devices": 1, "configured": True})
+        r = post(self.client, f"{API}/admin/push/broadcast", {**body, "dryRun": False}, self.tok)
+        self.assertEqual(r.json()["count"], 1)
+        self.assertEqual([m["token"] for m in self.fake.messages], [TOKEN_B])
+        self.assertEqual(self.fake.messages[0]["data"],
+                         {"type": "song", "id": "Kf5pXDhx5Vc", "title": "End of Beginning", "artist": "Djo"})
+        # a listener without phones / with notifications off reaches nobody
+        _, cat = self.signup("cat")
+        self.assertEqual(post(self.client, f"{API}/admin/push/broadcast", {**body, "userId": cat.pk}, self.tok).json()["count"], 0)
+        NotificationPrefs.objects.filter(user=self.ben).update(enabled=False)
+        self.assertEqual(post(self.client, f"{API}/admin/push/broadcast", body, self.tok).json()["count"], 0)
+        self.assertEqual(post(self.client, f"{API}/admin/push/broadcast", {**body, "userId": "ben"}, self.tok).status_code, 400)
+        # history: one row per send with its counts
+        NotificationPrefs.objects.filter(user=self.ben).update(enabled=True, categories={}, quiet_enabled=False)
+        post(self.client, f"{API}/admin/push/broadcast", {"title": "Hello all", "body": "", "dryRun": False}, self.tok)
+        sends = get(self.client, f"{API}/admin/push", self.tok).json()["sends"]
+        self.assertEqual([(x["title"], x["audience"], x["sent"]) for x in sends],
+                         [("Hello all", "Everyone", 2), ("A song for you", "ben", 1)])
+
+    def test_search_targets(self):
+        Song.objects.create(video_id="Kf5pXDhx5Vc", title="Bones of Benny", artists=[{"name": "Djo"}])
+        r = get(self.client, f"{API}/admin/push/search?q=ben", self.tok).json()
+        self.assertEqual([(u["username"], u["devices"]) for u in r["users"]], [("ben", 1)])
+        self.assertEqual(r["songs"][0]["videoId"], "Kf5pXDhx5Vc")
+        self.assertEqual(r["songs"][0]["artist"], "Djo")
+        self.assertEqual(get(self.client, f"{API}/admin/push/search?q=b", self.tok).json(), {"users": [], "songs": []})

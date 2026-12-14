@@ -10,7 +10,7 @@ docs/PUSH_SETUP.md).
   (UNREGISTERED / invalid registration token / sender mismatch) disables that device.
 - Sending happens on one background thread (`dispatch`), so a follow / Jam join never waits on Google; under
   `manage.py test` it runs inline.
-- The server never talks to YouTube for this (Claude.md rule): new releases come from what phones report.
+- The server never talks to YouTube for this (Claude.md rule): every push is built from Marrow's own data.
 """
 
 from __future__ import annotations
@@ -39,17 +39,19 @@ FCM_URL = "https://fcm.googleapis.com/v1/projects/{project}/messages:send"
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 TIMEOUT = 10
 
-CATEGORIES = ("releases", "friends", "recap", "recommendations", "news")
-# kind → settings category (None = always allowed: the admin's own test)
+CATEGORIES = ("song_of_day", "friends", "recap", "reminders", "news")
+# kind → settings category (None = not a category: the admin's test and a message to one listener; only the
+# master switch applies to those)
 KIND_CATEGORY = {
     "follow": "friends", "jam_join": "friends", "blend_join": "friends", "playlist_saved": "friends",
-    "release": "releases", "recap": "recap", "miss_you": "recommendations",
-    "news": "news", "app_release": "news", "test": None,
+    "song_of_day": "song_of_day", "recap": "recap", "come_back": "reminders",
+    "news": "news", "app_release": "news", "test": None, "admin_message": None,
 }
 FRIEND_KINDS = {k for k, c in KIND_CATEGORY.items() if c == "friends"}
+UNCAPPED = {"test", "news", "app_release", "admin_message"}  # deliberate admin sends + app news
 # Android notification channels (created by the app, core/push.service.ts CHANNELS; ids must match)
-CHANNEL = {"releases": "marrow_new_music", "recommendations": "marrow_new_music", "friends": "marrow_friends",
-           "recap": "marrow_recaps", "news": "marrow_news", None: "marrow_news"}
+CHANNEL = {"song_of_day": "marrow_song_of_day", "friends": "marrow_friends", "recap": "marrow_recaps",
+           "reminders": "marrow_recaps", "news": "marrow_news", None: "marrow_news"}
 ICON = "ic_stat_marrow"  # res/drawable/ic_stat_marrow.xml (monochrome skull)
 COLOR = "#9B6BFF"
 
@@ -147,7 +149,7 @@ def build_message(token: str, title: str, body: str, data: dict, category: str |
         "token": token,
         "notification": {"title": title, "body": body},
         "data": {k: str(v) for k, v in data.items() if v is not None},
-        "android": {"priority": "high" if category == "friends" or category is None else "normal",
+        "android": {"priority": "high" if category in ("friends", None) else "normal",
                     "ttl": "86400s", "notification": note},
     }}
 
@@ -284,14 +286,15 @@ def _blocked(user, kind: str, key: str, now: datetime) -> str | None:
     logs = NotificationLog.objects.filter(user=user, status__in=COUNTED)
     if key and logs.filter(key=key).exists():
         return "duplicate"
-    if kind in ("test", "news", "app_release"):
-        return None  # the admin's test and app news: not capped (news is rare and deliberate)
-    day = logs.filter(sent_at__gte=now - timedelta(hours=24))
+    if kind in UNCAPPED:
+        return None  # the admin's test / messages and app news: not capped (rare and deliberate)
+    day = logs.filter(sent_at__gt=now - timedelta(hours=24), sent_at__lte=now)
     if kind in FRIEND_KINDS:
         return "capped" if day.filter(kind__in=FRIEND_KINDS).count() >= FRIENDS_DAILY_CAP else None
-    if day.filter(kind=kind).exists():
+    # one per kind per day: a 20 h window, so a daily push that ran a little later yesterday still goes out today
+    if logs.filter(kind=kind, sent_at__gt=now - timedelta(hours=20)).exists():
         return "capped"
-    others = day.exclude(kind__in=FRIEND_KINDS | {"test", "news", "app_release"})
+    others = day.exclude(kind__in=FRIEND_KINDS | UNCAPPED)
     return "capped" if others.count() >= DAILY_CAP else None
 
 
@@ -305,14 +308,14 @@ def notify(user, kind: str, title: str, body: str, data: dict | None = None, key
     if not devices:
         return "no_devices"
     prefs = prefs_for(user)
-    if category is not None and (not prefs.enabled or not prefs.categories.get(category, True)):
+    if (kind != "test" and not prefs.enabled) or (category is not None and not prefs.categories.get(category, True)):
         return "off"
     reason = _blocked(user, kind, key, now)
     if reason:
         return reason
     data = {"type": "home", **(data or {})}
     fields = dict(user=user, kind=kind, key=key[:160], title=title[:200], body=body[:400],
-                  payload={"data": data, "image": image})
+                  payload={"data": data, "image": image}, sent_at=now)
     if category is not None and in_quiet_hours(prefs, now):
         NotificationLog.objects.create(status="queued", **fields)
         return "queued"
@@ -350,7 +353,7 @@ def flush_queued(now: datetime | None = None) -> dict:
             continue
         prefs = prefs_for(entry.user)
         category = KIND_CATEGORY.get(entry.kind, "news")
-        if not prefs.enabled or (category and not prefs.categories.get(category, True)):
+        if (entry.kind != "test" and not prefs.enabled) or (category and not prefs.categories.get(category, True)):
             NotificationLog.objects.filter(pk=entry.pk).update(status="dropped")
             out["dropped"] += 1
             continue
@@ -411,10 +414,20 @@ def dispatch(job) -> None:
 # ---------- admin ----------
 
 def stats() -> dict:
+    from django.db.models import Count, Max, Min, Q
+
     now = timezone.now()
     day = NotificationLog.objects.filter(sent_at__gte=now - timedelta(hours=24))
     active = PushDevice.objects.filter(disabled_at__isnull=True)
     recent = NotificationLog.objects.select_related("user").order_by("-sent_at", "-id")[:20]
+    # what admins sent (broadcasts + messages to one listener), one row per send
+    sends = (NotificationLog.objects.filter(kind__in=("news", "admin_message"))
+             .values("key").annotate(
+                 kind=Max("kind"), title=Max("title"), body=Max("body"), at=Min("sent_at"), people=Count("user", distinct=True),
+                 user=Max("user__username"), sent=Count("id", filter=Q(status="sent")),
+                 failed=Count("id", filter=Q(status="failed")), queued=Count("id", filter=Q(status="queued")),
+                 unconfigured=Count("id", filter=Q(status="unconfigured")))
+             .order_by("-at")[:30])
     return {
         "configured": configured(),
         "devices": active.count(),
@@ -426,4 +439,7 @@ def stats() -> dict:
         "byKind": {k: day.filter(kind=k, status="sent").count() for k in KIND_CATEGORY if day.filter(kind=k).exists()},
         "recent": [{"id": e.id, "user": e.user.username, "kind": e.kind, "title": e.title, "status": e.status,
                     "at": e.sent_at, "devices": e.devices} for e in recent],
+        "sends": [{"key": r["key"], "audience": r["user"] if r["kind"] == "admin_message" else "Everyone",
+                   "title": r["title"], "body": r["body"], "at": r["at"], "people": r["people"], "sent": r["sent"],
+                   "failed": r["failed"], "queued": r["queued"], "notSent": r["unconfigured"]} for r in sends],
     }

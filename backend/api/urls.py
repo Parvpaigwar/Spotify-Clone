@@ -126,9 +126,9 @@ from .views import push  # noqa: E402
 urlpatterns += [
     path("me/devices", push.devices),
     path("me/notifications", push.notifications),
-    path("me/releases-seen", push.releases_seen),
     path("admin/push", push.admin_stats),
     path("admin/push/test", push.admin_test),
     path("admin/push/broadcast", push.admin_broadcast),
+    path("admin/push/search", push.admin_search),
     path("internal/push/run", push.internal_run),
 ]
