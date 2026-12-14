@@ -1,4 +1,5 @@
-// Same-origin playback of a cross-origin audio URL through a MediaSource (native app + equalizer).
+// Same-origin playback of a cross-origin audio URL through a MediaSource (native app: every catalog song, and any
+// song while the equalizer is on).
 //
 // Why: googlevideo answers CORS only for YouTube's own origins (core/audio-route.ts has the evidence), so a direct
 // URL on <audio> can't go through Web Audio in the app (it would play as silence). Here the bytes are fetched
@@ -6,29 +7,98 @@
 // tests) and appended to a MediaSource; the element plays its blob: URL, which is same-origin and may be routed.
 // Pure web code: reaches phones with an OTA bundle, no new APK.
 //
+// Why catalog songs go through here even with the equalizer off (start stutter, measured 2026-12-14, see Claude.md):
+// a plain <audio> can only ask googlevideo for the whole file (`Range: bytes=0-`), and googlevideo paces such
+// requests for many songs to ~2× playback speed, delivered in 16 KB lumps (12 MB file: 32 KB/s every time; bounded
+// ranges of the same URL: 1–3 MB/s), and sometimes sends nothing for 15 s at the start of a fresh song. Bounded
+// ranges are never paced, so the song is here in seconds and can't run dry.
+//
 // How:
-//  - Ranges of CHUNK bytes, PREFETCH in flight, appended strictly in order (MSE accepts chunks cut anywhere).
+//  - Ranges appended strictly in order (MSE accepts chunks cut anywhere): the first one small (128 KB ≈ 8 s of
+//    audio, alone: it also tells the size) so the song starts fast, then 256 KB, 512 KB, then 1 MB; 2 in flight
+//    while less than START_AHEAD_S is buffered (the next-needed range gets the bandwidth), then PREFETCH.
 //  - The whole song is fetched as fast as possible (songs are 3–8 MB), so it keeps playing with the screen off even
 //    if JavaScript is throttled; long episodes stop AHEAD_S seconds ahead and old parts are removed (quota).
+//  - A song fetched completely is kept in memory (byteCache: a few songs, LRU), so playing it again (Back, repeat,
+//    the visualizer's analysis of the same song) needs no network; prefetch() loads the next song into it once the
+//    current one is complete (never while the current song is still loading).
 //  - fMP4 (itag 139/140/141): the sidx box maps time → byte, so a seek outside the buffered part restarts the
 //    download at the fragment that holds it. WebM (opus): sequential only (a far seek waits for the bytes).
 //  - Any fetch failure (403 expired link, offline) → endOfStream('network') → the element fires 'error', so the
 //    player's usual recovery (fresh link at the same second / skip) runs exactly as for a direct URL.
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { recordFailure } from '../../core/device/health';
 
-const CHUNK = 512 * 1024;
+const CHUNK = 1024 * 1024; // steady range size
+const SIZES = [128 * 1024, 256 * 1024, 512 * 1024]; // the first ranges of a song (fast start)
 const PREFETCH = 3;
+const START_AHEAD_S = 20;
+const HEDGE_MS = 2500; // a needed range that hasn't come by then is asked for twice (see hedged())
+const HEDGE_BELOW_S = 4; // …only while less than this is buffered // below this much buffered: only 2 ranges in flight
 const AHEAD_S = 420; // a whole song; long episodes stop this far ahead
 const BEHIND_S = 30;
+const CACHE_SONGS = 6;
+const CACHE_BYTES = 48 * 1024 * 1024;
+const CACHE_MAX_SONG = 16 * 1024 * 1024; // longer content (episodes) isn't kept
+
+/** Same file, whatever link it came from (links, and their id=, change on every lookup; itag + size + the file's
+ *  last-modified time don't). */
+export function songKey(url: string): string {
+  const q = (k: string) => new RegExp(`[?&]${k}=([^&]+)`).exec(url)?.[1] || '';
+  return q('clen') && q('lmt') ? `${q('itag')}:${q('clen')}:${q('lmt')}` : url;
+}
+
+/** How to get a fresh link for the song that is starting (PlaySongService sets it): a stream whose link is refused
+ *  mid-song continues from the same byte with the fresh one, without the element noticing. */
+let relinker: { key: string; fresh: () => Promise<string> } | null = null;
+export function setRelink(url: string, fresh: () => Promise<string>): void {
+  relinker = { key: songKey(url), fresh };
+}
+
+/** Complete songs in memory (LRU) + songs being fetched right now (resolve when complete, null if not). */
+export const byteCache = {
+  songs: new Map<string, Uint8Array<ArrayBuffer>>(),
+  loading: new Map<string, Promise<Uint8Array<ArrayBuffer> | null>>(),
+  get(key: string): Uint8Array<ArrayBuffer> | null {
+    const b = this.songs.get(key);
+    if (!b) return null;
+    this.songs.delete(key);
+    this.songs.set(key, b); // most recent last
+    return b;
+  },
+  put(key: string, bytes: Uint8Array<ArrayBuffer>): void {
+    if (bytes.byteLength > CACHE_MAX_SONG) return;
+    this.songs.delete(key);
+    this.songs.set(key, bytes);
+    let size = 0;
+    for (const b of this.songs.values()) size += b.byteLength;
+    for (const [k, b] of this.songs) {
+      if (this.songs.size <= CACHE_SONGS && size <= CACHE_BYTES) break;
+      this.songs.delete(k);
+      size -= b.byteLength;
+    }
+  },
+  /** The bytes of this URL's song: cached, or the playing stream's once it completes (null = not available). */
+  async whenComplete(url: string): Promise<Uint8Array<ArrayBuffer> | null> {
+    const key = songKey(url);
+    return this.get(key) || (await (this.loading.get(key) ?? Promise.resolve(null)));
+  },
+};
 
 export interface ByteStreamInfo {
   url: string;
+  /** googlevideo's id= (tests match requests to the song) */
+  id: string;
   mime: string;
   bytes: number;
   appended: number;
   fetchMs: number[];
   state: string;
   seeksJumped: number;
+  /** how many ranges were asked for twice (hedged()) */
+  hedged?: number;
+  /** the song came from byteCache (no network) */
+  cached?: boolean;
   error?: string;
 }
 
@@ -61,7 +131,7 @@ function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 }
 
 /** One byte range (inclusive). Resolves { bytes, total }. */
-export async function fetchRange(url: string, from: number, to: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; total: number }> {
+export async function fetchRange(url: string, from: number, to: number, signal?: AbortSignal): Promise<{ bytes: Uint8Array<ArrayBuffer>; total: number }> {
   const range = `bytes=${from}-${to}`;
   if (isNative && new URL(url, location.href).origin !== location.origin) {
     const res = await CapacitorHttp.request({ url, method: 'GET', headers: { Range: range }, responseType: 'arraybuffer', connectTimeout: 15000, readTimeout: 30000 });
@@ -70,7 +140,7 @@ export async function fetchRange(url: string, from: number, to: number): Promise
     const bytes = res.data instanceof ArrayBuffer ? new Uint8Array(res.data) : b64ToBytes(String(res.data || ''));
     return { bytes, total: Number(/\/(\d+)/.exec(cr || '')?.[1] || 0) };
   }
-  const res = await fetch(url, { credentials: 'omit', headers: { Range: range } });
+  const res = await fetch(url, { credentials: 'omit', headers: { Range: range }, signal });
   if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
   const total = Number(/\/(\d+)/.exec(res.headers.get('content-range') || '')?.[1] || 0);
   return { bytes: new Uint8Array(await res.arrayBuffer()), total };
@@ -134,37 +204,55 @@ function parseSidx(buf: Uint8Array): Segment[] | null {
 export class ByteStream {
   readonly objectUrl: string;
   readonly info: ByteStreamInfo;
+  /** Resolves when every byte is appended (true) or the stream stopped / failed first (false). */
+  readonly done: Promise<boolean>;
+  private settle!: (ok: boolean) => void;
   private readonly ms: MediaSource;
   private sb: SourceBuffer | null = null;
   private stopped = false;
   private total = 0;
   private next = 0; // next byte to fetch
+  private ranges = 0; // ranges asked for so far (the first ones are small)
   private generation = 0; // bumps on a jump (seek): answers for an older position are dropped
   private segments: Segment[] | null = null;
   private needReset = false; // after a jump: reset the SourceBuffer's parser before appending the new position
-  private queue: { gen: number; from: number; p: Promise<{ bytes: Uint8Array<ArrayBuffer>; total: number }> }[] = [];
+  private queue: { gen: number; from: number; to: number; ctrl: AbortController; p: Promise<{ bytes: Uint8Array<ArrayBuffer>; total: number }> }[] = [];
   private pumping = false;
+  private readonly key: string;
+  private parts: Uint8Array<ArrayBuffer>[] | null = []; // the song in order, for byteCache (null after a jump)
   private readonly onSeeking = () => this.seeking();
   private readonly onTime = () => this.pump();
 
-  constructor(private readonly el: HTMLMediaElement, private readonly url: string, private readonly type: string, private readonly duration = 0) {
+  private relinks = 0;
+
+  constructor(private readonly el: HTMLMediaElement, private url: string, private readonly type: string, private readonly duration = 0) {
     const MS: any = (window as any).MediaSource || (window as any).ManagedMediaSource;
     this.ms = new MS();
     this.objectUrl = URL.createObjectURL(this.ms);
-    this.info = { url: url.slice(0, 80), mime: type, bytes: 0, appended: 0, fetchMs: [], state: 'opening', seeksJumped: 0 };
+    this.key = songKey(url);
+    this.info = { url: url.slice(0, 80), id: /[?&]id=([^&]+)/.exec(url)?.[1] || '', mime: type, bytes: 0, appended: 0, fetchMs: [], state: 'opening', seeksJumped: 0 };
+    this.done = new Promise<boolean>((resolve) => (this.settle = resolve));
+    if (!byteCache.songs.has(this.key)) {
+      const whole = this.done.then((ok) => (ok && this.complete) || null);
+      byteCache.loading.set(this.key, whole);
+      whole.then(() => byteCache.loading.get(this.key) === whole && byteCache.loading.delete(this.key));
+    }
     this.ms.addEventListener('sourceopen', () => this.open(), { once: true });
     this.ms.addEventListener('sourceclose', () => this.stop());
     el.addEventListener('seeking', this.onSeeking);
     el.addEventListener('timeupdate', this.onTime);
   }
+  private complete: Uint8Array<ArrayBuffer> | null = null;
 
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
-    this.info.state = this.info.state === 'error' ? 'error' : 'stopped';
+    this.info.state = this.info.state === 'error' ? 'error' : this.info.state === 'complete' ? 'complete' : 'stopped';
     this.el.removeEventListener('seeking', this.onSeeking);
     this.el.removeEventListener('timeupdate', this.onTime);
-    this.queue = [];
+    this.dropQueue();
+    this.parts = null;
+    this.settle(false);
     setTimeout(() => URL.revokeObjectURL(this.objectUrl), 1000);
   }
 
@@ -176,13 +264,38 @@ export class ByteStream {
     } catch (e: any) {
       return this.fail(`addSourceBuffer: ${e?.message || e}`);
     }
+    const cached = byteCache.get(this.key);
+    if (cached) {
+      this.info.cached = true;
+      this.info.bytes = this.total = cached.byteLength;
+      this.next = this.total;
+      this.parts = null; // already cached
+      if (this.type.startsWith('audio/mp4')) this.segments = parseSidx(cached.subarray(0, Math.min(cached.byteLength, 64 * 1024)));
+      this.info.state = 'loading';
+      void this.appendAll(cached);
+      return;
+    }
     this.info.state = 'loading';
     this.pump();
   }
 
-  private fail(why: string): void {
+  /** A cached song: everything appended in 1 MB pieces, then the end. */
+  private async appendAll(bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+    for (let at = 0; at < bytes.byteLength && !this.stopped; at += CHUNK) {
+      await this.append(bytes.subarray(at, Math.min(bytes.byteLength, at + CHUNK)));
+      this.info.appended = Math.min(bytes.byteLength, at + CHUNK);
+    }
+    this.finish();
+  }
+
+  private fail(why: string, status?: number): void {
     if (this.stopped) return;
     console.warn(`[eq] byte stream failed: ${why}`);
+    // googlevideo refused a range of a link it served moments ago: some links (seen 2026-12-14 with VISIONOS, ~1 in
+    // 8 songs) stop after the first ~900 KB. Blame the player client that made it, so the fresh link the player asks
+    // for next comes from the next client (core/device/health.ts) instead of the same refusal again and again.
+    const client = /[?&]c=([A-Z_]+)/.exec(this.url)?.[1];
+    if (status === 403 && client) recordFailure(client, 'HTTP_403', 'play', 'range refused');
     this.info.state = 'error';
     this.info.error = why;
     try {
@@ -198,26 +311,31 @@ export class ByteStream {
     return 0;
   }
 
-  /** Keep up to PREFETCH ranges in flight and append them in order. */
+  /** Keep ranges in flight (2 while little is buffered, then PREFETCH) and append them in order. */
   private async pump(): Promise<void> {
-    if (this.stopped || !this.sb || this.pumping) return;
+    if (this.stopped || !this.sb || this.pumping || this.info.cached) return;
     this.pumping = true;
     try {
       while (!this.stopped) {
         const done = this.total > 0 && this.next >= this.total;
         // long content: don't run too far ahead (memory / quota)
-        const far = this.total > 0 && this.bufferedAhead() > AHEAD_S;
-        while (!done && !far && this.queue.length < PREFETCH && (this.total === 0 ? this.queue.length === 0 : this.next < this.total)) {
+        const ahead = this.bufferedAhead();
+        const far = this.total > 0 && ahead > AHEAD_S;
+        const limit = ahead < START_AHEAD_S ? 2 : PREFETCH;
+        while (!done && !far && this.queue.length < limit && (this.total === 0 ? this.queue.length === 0 : this.next < this.total)) {
           const from = this.next;
-          const to = this.total ? Math.min(this.total, from + CHUNK) - 1 : from + CHUNK - 1;
+          const size = SIZES[this.ranges] ?? CHUNK;
+          this.ranges++;
+          const to = this.total ? Math.min(this.total, from + size) - 1 : from + size - 1;
           const t0 = performance.now();
-          const p = fetchRange(this.url, from, to).then((r) => {
+          const ctrl = new AbortController(); // (a browser fetch can be cancelled; CapacitorHttp can't)
+          const p = fetchRange(this.url, from, to, ctrl.signal).then((r) => {
             this.info.fetchMs.push(Math.round(performance.now() - t0));
             if (this.info.fetchMs.length > 40) this.info.fetchMs.shift();
             return r;
           });
           p.catch(() => {}); // handled when its turn comes
-          this.queue.push({ gen: this.generation, from, p });
+          this.queue.push({ gen: this.generation, from, to, ctrl, p });
           this.next = to + 1;
           if (this.total === 0) break; // the first answer tells the size
         }
@@ -228,23 +346,45 @@ export class ByteStream {
         }
         let res: { bytes: Uint8Array<ArrayBuffer>; total: number };
         try {
-          res = await head.p;
+          res = await this.hedged(head);
         } catch (e: any) {
           if (this.queue[0] === head) this.queue.shift();
           if (head.gen !== this.generation || this.stopped) continue;
-          return this.fail(e?.message || String(e));
+          // refused (see fail()): a fresh link (its client is blamed by the relinker) and the same bytes from there
+          const r = relinker;
+          if (e?.status === 403 && this.relinks < 2 && r?.key === this.key) {
+            this.relinks++;
+            const fresh = await r.fresh().catch(() => '');
+            if (this.stopped) return;
+            const href = fresh ? new URL(fresh, location.href).href : '';
+            if (href && songKey(href) === this.key) {
+              console.info(`[eq] link refused at ${head.from} bytes: continuing with a fresh one`);
+              this.url = href;
+              this.generation++;
+              this.dropQueue();
+              this.next = head.from;
+              continue;
+            }
+          }
+          return this.fail(e?.message || String(e), e?.status);
         }
         if (this.stopped) return;
         if (this.queue[0] === head) this.queue.shift();
         if (head.gen !== this.generation) continue; // a seek jumped elsewhere meanwhile
         if (!this.total) {
-          this.total = res.total || (res.bytes.length < CHUNK ? res.bytes.length : 0);
+          this.total = res.total || (res.bytes.length < (SIZES[0] ?? CHUNK) ? res.bytes.length : 0);
           this.info.bytes = this.total;
           if (!this.total) return this.fail('size unknown');
           if (this.type.startsWith('audio/mp4')) this.segments = parseSidx(res.bytes);
         }
         await this.append(res.bytes);
+        this.parts?.push(res.bytes);
         this.info.appended += res.bytes.length;
+        // a seek that came before the fragment map did (e.g. a skipped intro in the first second): jump now
+        if (this.seekLater && this.segments) {
+          this.seekLater = false;
+          this.seeking();
+        }
       }
     } finally {
       this.pumping = false;
@@ -257,6 +397,20 @@ export class ByteStream {
       this.ms.endOfStream();
       this.info.state = 'complete';
     } catch {}
+    // the whole song, in order and without gaps: keep it for a replay / the visualizer's analysis
+    if (this.parts && !this.info.cached) {
+      let n = 0;
+      for (const p of this.parts) n += p.byteLength;
+      if (n === this.total) {
+        const all = new Uint8Array(n);
+        let o = 0;
+        for (const p of this.parts) all.set(p, o), (o += p.byteLength);
+        this.complete = all;
+        byteCache.put(this.key, all);
+      }
+    }
+    this.parts = null;
+    this.settle(true);
   }
 
   private waitIdle(): Promise<void> {
@@ -293,9 +447,52 @@ export class ByteStream {
     }
   }
 
+  /** The range the song needs next, while almost nothing is buffered: if it hasn't come after HEDGE_MS, the same
+   *  range is asked for a second time and the first answer wins (a mobile network / a cold googlevideo node
+   *  sometimes takes 5–15 s for the first bytes of one request while a second one answers in a second). */
+  private hedged(head: ByteStream['queue'][number]): Promise<{ bytes: Uint8Array<ArrayBuffer>; total: number }> {
+    if (this.bufferedAhead() >= HEDGE_BELOW_S) return head.p;
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let twin: AbortController | null = null;
+      const win = (r: { bytes: Uint8Array<ArrayBuffer>; total: number }, loser: AbortController | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        loser?.abort();
+        resolve(r);
+      };
+      const timer = setTimeout(() => {
+        if (settled || this.stopped || head.gen !== this.generation) return;
+        twin = new AbortController();
+        this.info.hedged = (this.info.hedged || 0) + 1;
+        fetchRange(this.url, head.from, head.to, twin.signal).then((r) => win(r, head.ctrl), () => {});
+      }, HEDGE_MS);
+      head.p.then(
+        (r) => win(r, twin),
+        (e) => {
+          if (settled) return;
+          if (!twin) return (settled = true), clearTimeout(timer), reject(e);
+          // the twin may still answer: give it its own time, else the first error
+          setTimeout(() => !settled && ((settled = true), reject(e)), HEDGE_MS * 4);
+        },
+      );
+    });
+  }
+
+  private dropQueue(): void {
+    for (const q of this.queue) q.ctrl.abort();
+    this.queue = [];
+  }
+
   /** A seek outside what's buffered: restart the download at the fragment holding that time (fMP4 only). */
+  private seekLater = false;
   private seeking(): void {
-    if (this.stopped || !this.segments || !this.sb) return;
+    if (this.stopped || !this.sb || this.info.cached) return;
+    if (!this.segments) {
+      this.seekLater = !this.total && this.type.startsWith('audio/mp4'); // the map comes with the first range
+      return;
+    }
     const t = this.el.currentTime;
     const b = this.el.buffered;
     for (let i = 0; i < b.length; i++) if (b.start(i) <= t && b.end(i) > t + 0.5) return;
@@ -304,9 +501,42 @@ export class ByteStream {
     if (this.next > seg.start && this.next - seg.start < CHUNK * PREFETCH && this.queue.length) return;
     this.generation++;
     this.needReset = true;
-    this.queue = [];
+    this.dropQueue(); // the old position's ranges would only take bandwidth from the new one
     this.next = seg.start;
+    this.ranges = 0; // small ranges first again: sound at the new position sooner
+    this.parts = null; // not one piece any more: not cached
     this.info.seeksJumped++;
     this.pump();
+  }
+}
+
+/** The next song, fetched into byteCache in 1 MB ranges one after another (low priority: it starts only after the
+ *  current song is complete, and stop() drops it when that song is picked or another song starts). */
+export class Prefetch {
+  private stopped = false;
+  started = false;
+  readonly key: string;
+  constructor(readonly url: string) {
+    this.key = songKey(url);
+  }
+  stop(): void {
+    this.stopped = true;
+  }
+  async run(): Promise<void> {
+    this.started = true;
+    if (byteCache.songs.has(this.key) || byteCache.loading.has(this.key)) return;
+    try {
+      const first = await fetchRange(this.url, 0, CHUNK - 1);
+      const total = first.total || first.bytes.byteLength;
+      if (this.stopped || total > CACHE_MAX_SONG) return;
+      const all = new Uint8Array(total);
+      all.set(first.bytes.subarray(0, total), 0);
+      for (let at = first.bytes.byteLength; at < total; at += CHUNK) {
+        if (this.stopped) return;
+        const part = await fetchRange(this.url, at, Math.min(total, at + CHUNK) - 1);
+        all.set(part.bytes.subarray(0, total - at), at);
+      }
+      if (!this.stopped) byteCache.put(this.key, all);
+    } catch {} // a broken / expired link: the song loads normally when it plays
   }
 }

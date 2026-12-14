@@ -24,6 +24,8 @@ export interface SourceHook {
   takes(url: string): boolean;
   /** the element's source is going away (new song / lookup): stop feeding the old one */
   release(): void;
+  /** the next song (a URL takes() accepts): fetch it ahead in the hook's own way (after the current one is loaded) */
+  prefetch?(url: string): void;
 }
 
 const MAX_ERRORS = 3;
@@ -363,7 +365,8 @@ export class PlayerService {
     if (!url) return;
     const href = new URL(url, location.href).href;
     if (this.warmer.src === href || this.audio.src === href || this.requestedUrl === href) return;
-    if (this.sourceHook?.takes(href)) return; // will be fed through a MediaSource: warming the direct URL is wasted
+    // fed through a MediaSource: warming the direct URL is wasted; the hook fetches it once the current song is in
+    if (this.sourceHook?.takes(href)) return void this.sourceHook.prefetch?.(href);
     prepareCrossOrigin(this.warmer, href); // same CORS mode as #audioPlayer, so the warmed bytes are reused
     this.warmer.src = href;
     this.warmer.load();

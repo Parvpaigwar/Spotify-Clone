@@ -23,6 +23,7 @@ import { ToastService } from '../ui/toast.service';
 import { LyricsService } from '../now-playing/lyrics.service';
 import { MoodsService } from '../now-playing/moods.service';
 import { PlayerService } from './player.service';
+import { setRelink } from './equalizer/byte-stream';
 import { NowPanelService } from './now-panel.service';
 import { MediaSessionService } from './media-session.service';
 import { RadioService } from './radio.service';
@@ -189,6 +190,12 @@ export class PlaySongService {
         url = ''; // <audio> errors → skipped like any broken song
       }
       if (myRequest !== this.request) return;
+      // a link googlevideo refuses mid-song: the MediaSource stream asks for a fresh one itself (byte-stream.ts)
+      if (url && !fromDisk)
+        setRelink(url, () => {
+          this.api.invalidateAudio(videoId);
+          return this.api.audioUrl(videoId, this.quality());
+        });
       let retried = false;
       this.player.playAudio(url, {
         autoplay,

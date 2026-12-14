@@ -9,6 +9,7 @@
 //    Marrow's own files / Cloudinary with CORS).
 //  - ~0.5 MB per 4-minute song; the service keeps a few (LRU).
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { byteCache } from '../playback/equalizer/byte-stream';
 
 export const BANDS = 56;
 export const FPS = 30;
@@ -253,6 +254,11 @@ async function getRange(url: string, from: number, to: number, signal: AbortSign
  *  the dev proxy: 32 KB/s un-ranged vs 1 MB in 0.27 s per range), like the player's own requests. */
 async function fetchBytes(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
   const href = new URL(url, location.href).href;
+  // the playing song comes through the MediaSource (catalog songs): its bytes, once complete, instead of a second
+  // download that would compete with the song's own start
+  const mine = await byteCache.whenComplete(href);
+  if (signal.aborted) throw aborted();
+  if (mine) return mine.slice().buffer;
   const first = await getRange(href, 0, CHUNK - 1, signal);
   if (first.status === 200 || (first.total && first.total <= first.bytes.byteLength)) return first.bytes; // whole file
   if (!first.total) {

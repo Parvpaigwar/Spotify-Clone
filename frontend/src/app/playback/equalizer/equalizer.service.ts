@@ -4,7 +4,8 @@
 //   inject(EqualizerService).open()   // the Equalizer sheet (an overlay in the back stack: Back closes it)
 //
 // How the sound gets processed (core/audio-route.ts has the browser rules):
-//  - Off (default) = #audioPlayer is NOT routed through Web Audio at all: playback exactly as before.
+//  - Off (default) = #audioPlayer is NOT routed through Web Audio at all (catalog songs still play from the
+//    MediaSource, see byte-stream.ts: googlevideo paces a plain <audio>'s whole-file request → start stutter).
 //  - On: the element is connected once to the shared graph and the chain (eq-graph.ts) sits between its input and
 //    output. Browsers can't undo that connection, so switching off later = the chain is bypassed (input → output),
 //    and the element stays routed until the page / app is reloaded.
@@ -25,11 +26,23 @@ import { MODE_SWITCH } from '../../core/mode';
 import { audioRoute, corsSafe, routeElement, routeSafe } from '../../core/audio-route';
 import { PlayerService } from '../player.service';
 import { EqGraph } from './eq-graph';
-import { ByteStream, mseTypeFor } from './byte-stream';
+import { ByteStream, Prefetch, mseTypeFor, songKey } from './byte-stream';
+import { Capacitor } from '@capacitor/core';
 import { BAND_FREQS, BalanceSettings, BandCount, CustomPreset, EqSettings, PRESETS, defaultSettings, isActive, presetGains, resample, sanitize, sanitizeCustom } from './eq-model';
 import { audioContext } from '../../core/audio-route';
 
 const LS = 'marrowEqLS';
+/** Catalog audio: googlevideo directly (native app), or through the dev server's /__yt/gv proxy / the Marrow bridge.
+ *  Not on iOS (ManagedMediaSource needs more care there; the iOS app isn't distributed). */
+const catalogAudio = (url: string): boolean => {
+  if (Capacitor.getPlatform() === 'ios') return false;
+  try {
+    const u = new URL(url, location.href);
+    return /(^|\.)googlevideo\.com$/i.test(u.hostname) || u.pathname.includes('/__yt/gv/');
+  } catch {
+    return false;
+  }
+};
 const BYTES_LS = 'marrowEqBytesLS'; // dev/tests: '1' = feed same-origin catalog audio through the MediaSource too
 const SAVE_DELAY = 400; // ms after the last change
 const SLOW_SYNC = 5000; // ms: the account hasn't confirmed by then → "Saved on this device"
@@ -98,6 +111,7 @@ export class EqualizerService {
         this.stream?.stop();
         this.stream = null;
       },
+      prefetch: (url) => this.prefetch(url),
     });
     // first song / every song that starts: route once the source is safe and a context can run
     this.zone.runOutsideAngular(() => {
@@ -347,9 +361,12 @@ export class EqualizerService {
     }
   }
 
-  /** Should this URL play through the MediaSource (so the element can be routed)? */
+  /** Should this URL play through the MediaSource (so the element can be routed, or to avoid the paced stream)? */
   private wantsBytes(url: string): boolean {
     if (!url || !/^https?:/i.test(url)) return false;
+    // catalog audio (googlevideo, or its dev proxy / the Marrow bridge): always, equalizer or not, because a plain
+    // <audio> gets a paced whole-file stream and stutters at the start of fresh songs (byte-stream.ts, Claude.md)
+    if (catalogAudio(url) && !!mseTypeFor(url)) return true;
     const force = this.forceBytes();
     if (!force && !audioRoute.native) return false; // browsers route CORS sources directly
     if (!force && corsSafe(url)) return false;
@@ -357,7 +374,24 @@ export class EqualizerService {
     return !!mseTypeFor(url);
   }
 
+  /** The next song: fetched into memory once the current song is completely loaded (never competing with its
+   *  start; the old preload warmer downloaded the next song in parallel from the first seconds on). */
+  private prefetch(url: string): void {
+    if (this.nextUp?.url === url && this.nextUp.started) return;
+    this.nextUp?.stop();
+    const job = (this.nextUp = new Prefetch(url));
+    const start = () => this.nextUp === job && songKey(url) !== songKey(this.player.currentUrl()) && job.run();
+    const current = this.stream;
+    if (current) current.done.then((ok) => ok && start());
+    else start();
+  }
+  private nextUp: Prefetch | null = null;
+
   private mapSource(url: string, el: HTMLAudioElement): string | null {
+    if (this.nextUp && songKey(this.nextUp.url) === songKey(url)) {
+      this.nextUp.stop(); // the prefetched song is playing now (what it got so far isn't used; it streams anew)
+      this.nextUp = null;
+    }
     if (!this.wantsBytes(url)) {
       // routed in the app + a source the MediaSource can't take: it would play as silence → warn (it errors instead)
       if (audioRoute.routed && audioRoute.native && !corsSafe(url)) console.warn('[eq] a non-CORS source on a routed player:', url.slice(0, 60));
