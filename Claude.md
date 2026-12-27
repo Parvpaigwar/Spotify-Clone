@@ -1332,6 +1332,23 @@ endpoint table, transport choice and research notes in `backend/README.md` "Jam"
   played with playSong, which already handles foreign ids (app matches `itunes:` cards to the catalog, web plays a
   `yt:` record's video id); a library copy of the Jam's song counts as the same song. Mixed-mode Jams play the same
   song but a music video's intro can offset it, so the page says "Listening in the same mode keeps it tightest".
+- **App mode = device catalog only (2026-12-27, developer: "Jam must use the internal API, not the official video
+  API")**. Audit: App-mode code never reached the Data API / IFrame player (`playWeb` runs only under `isWeb`); the
+  report came from the invite flow: the in-app Jam tab STARTED a Jam (no way to join one inside the app) and the
+  invite link (`https://marrow.fly.dev/listen/jam/…`) tapped on a phone opens the browser = the website = Web mode =
+  IFrame player (+ Data API search for itunes: songs). Fixes: the Jam tab / feature opens the Jam page when not in a
+  Jam (Start a Jam + "Join a friend's Jam": paste the invite link → `jamTokenFrom` → invite page → Join, all inside
+  the app; no native deep link needed); website pages show a tip "open the app, tap Jam, paste this link"
+  (`#jamAppTip`, Web mode only). App members share CATALOG records: `toJamSong` sends a device-matched itunes: card
+  as `yt:<videoId>`, and an itunes: card shared before its match is re-shared as `yt:<videoId>` when it really starts
+  (re-anchor), so every app member plays that same video via InnerTube (one that already began matching the itunes:
+  record itself lands on the same video and isn't restarted; later joiners skip the match). A website member's
+  itunes: record (no video id) is matched on each app member's device (`api.match` → device search). Website members
+  keep the video player for THEMSELVES only. Hard guards: `PlayerService.playYouTube` and
+  `YoutubeService.findYouTubeVideo` refuse in App mode. Test `test/jam-innertube.mjs` (phone B joins by pasting the
+  link; no googleapis/iframe_api/embed request from either page, engine 'audio', /player via /__yt + googlevideo or
+  blob:, play/pause/seek/Next sync, itunes card → yt: record, website member's itunes record). Note: an ADMIN's
+  native app can still be switched to Web mode with the Mode switch (then the whole app is the website pipeline).
 - Rules: login required (guest 403), ≤ 10 listeners, one Jam per account (starting / joining leaves the old one),
   host leaving hands over to the longest-standing member, End = closed for everyone (404 `JAM_ENDED` → toast),
   stale Jams (nobody seen for a day) deleted when a new one starts. Reload: `GET jams` finds the Jam again.

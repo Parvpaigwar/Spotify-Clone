@@ -20,6 +20,14 @@
 //  - Ids differ by mode (yt:<id> app, itunes:<n> web, numbers = Marrow's own songs): the song record is stored and
 //    played through playSong, which already plays foreign ids (app matches an itunes: card to the catalog, web plays
 //    a yt: record's video id). A library copy of the Jam's song counts as the same song.
+//  - App mode never touches the official video API / IFrame player for a Jam (2026-12-27, developer's rule): every
+//    song an app member hears is resolved on the device (InnerTube /player → googlevideo → <audio> / MediaSource).
+//    An app member shares CATALOG records: an itunes: card is shared as `yt:<videoId>` once the device matched it
+//    (toJamSong + the re-anchor in onLocalPlayState), so the other app members play the same catalog video without
+//    matching again. A website member (Web mode: browsers can't call InnerTube, CORS) plays a yt: record in the
+//    video player on THEIR device only; that never changes what app members do. App members join a Jam from inside
+//    the app (Jam page → "Join a friend's Jam" → paste the link): an invite link tapped on a phone opens the browser,
+//    i.e. the website, which is exactly where the video player runs (that was the "Jam uses the official API" report).
 import { DOCUMENT, Injectable, Injector, NgZone, computed, effect, inject, isDevMode, signal, untracked } from '@angular/core';
 import { SongData, StoredSong } from '../core/models';
 import { StorageService } from '../core/storage.service';
@@ -32,6 +40,7 @@ import { PlayerService } from '../playback/player.service';
 import { PlaySongService } from '../playback/play-song.service';
 import { NavigationService } from '../playback/navigation.service';
 import { ViewService } from '../browse/view.service';
+import { isApp } from '../core/mode';
 
 export interface JamPerson { id?: number; username: string; displayName: string; avatar: string | null; isHost?: boolean; active?: boolean }
 export interface JamSong extends SongData { addedBy?: number }
@@ -67,6 +76,14 @@ type PublishBody = { song?: JamSong; positionMs?: number; playing?: boolean; que
 
 const LS = 'marrowJamLS';
 const LINK = /^(?:\/listen)?\/jam\/([A-Za-z0-9_-]{8,32})\/?$/;
+
+/** The Jam token in a pasted invite link (`https://…/listen/jam/<token>`, `/jam/<token>`) or a bare token. */
+export const jamTokenFrom = (text: string): string | null => {
+  const t = String(text || '').trim();
+  const m = /\/jam\/([A-Za-z0-9_-]{8,32})(?:[/?#]|$)/.exec(t);
+  if (m) return m[1];
+  return /^[A-Za-z0-9_-]{16,32}$/.test(t) ? t : null;
+};
 const TICK_MS = 250;
 const DEAD_ZONE = 0.04; // s: closer than this = in sync
 const SEEK_AT_AUDIO = 0.6; // s: further off than this → seek (else playbackRate)
@@ -87,6 +104,9 @@ export const toJamSong = (s: StoredSong | SongData): JamSong => {
   };
   for (const k of ['videoId', 'duration', 'youtubeQuery', 'genre', 'mood', 'album']) if (x[k]) rec[k] = x[k];
   if (x.artists?.length) rec.artists = x.artists.slice(0, 5);
+  // App mode: an itunes: card the device already matched to the catalog goes out as the catalog song, so every
+  // app member plays that exact video through InnerTube (no second match, no official video API anywhere)
+  if (isApp && String(rec.id).startsWith('itunes:') && rec.videoId) rec.id = `yt:${rec.videoId}`;
   if (String(rec.image).startsWith('data:')) rec.image = '';
   return rec;
 };
@@ -154,7 +174,11 @@ export class JamService {
         if (!this.jam()) this.resume();
       });
     });
-    if (isDevMode()) (window as any).__marrowJam = () => this.debug();
+    if (isDevMode()) {
+      (window as any).__marrowJam = () => this.debug();
+      // tests: play a song record as if its card was tapped (e.g. an old itunes: card, test/jam-innertube.mjs)
+      (window as any).__marrowJamPlayRecord = (rec: SongData) => (this.storage.saveSong(rec), this.zone.run(() => this.songs.playSong(rec.id)));
+    }
   }
 
   // ---------- API ----------
@@ -407,8 +431,9 @@ export class JamService {
   private isJamSong(cur: StoredSong | null | undefined, song: JamSong | null | undefined): boolean {
     if (!cur || !song) return false;
     if (String(cur.id) === String(song.id)) return true;
-    if (cur.videoId && song.videoId && cur.videoId === song.videoId) return true;
     const stored = this.storage.getSongsFromLS();
+    const curVideo = cur.videoId || stored.find((s) => String(s.id) === String(cur.id))?.videoId;
+    if (curVideo && song.videoId && curVideo === song.videoId) return true;
     const jamStored = stored.find((s) => String(s.id) === String(song.id));
     const copy = jamStored && this.library.libraryCopy(jamStored, stored);
     return !!copy && String(copy.id) === String(cur.id);
@@ -532,8 +557,13 @@ export class JamService {
     const dur = this.duration;
     if (playing && s.playing && this.anchorSong && this.isJamSong(this.ui.nowSong(), s.song)) {
       // the song I shared really started now: the timeline starts at its real position (link lookup took a while)
+      const shared = this.anchorSong;
       this.anchorSong = null;
-      if (this.canControl()) this.publish({ positionMs: Math.round(time * 1000), playing: true });
+      if (!this.canControl()) return;
+      // App mode: an itunes: card shared before the device matched it → share the catalog record now (yt:<videoId>)
+      const stored = isApp && String(s.song.id).startsWith('itunes:') ? this.storage.getSongsFromLS().find((x) => String(x.id) === shared) : null;
+      const canon = stored?.videoId ? toJamSong(stored) : null;
+      this.publish({ ...(canon ? { song: canon } : {}), positionMs: Math.round(time * 1000), playing: true });
       return;
     }
     if (playing === s.playing) return;
@@ -651,6 +681,7 @@ export class JamService {
       token: j?.token ?? null, version: j?.version ?? null, song: j?.state.song?.id ?? null, jamPlaying: j?.state.playing ?? null,
       expected: this.expected(), local: time, playing, drift: j ? time - this.expected() : null, offset: this.offset, rtt: this.rtt,
       now: this.ui.nowSong()?.id ?? null, canControl: j?.canControl ?? null, rate: (this.document.getElementById('audioPlayer') as HTMLAudioElement | null)?.playbackRate,
+      engine: this.player.currentEngine(), jamSongId: j?.state.song?.id ?? null, jamVideoId: j?.state.song?.videoId ?? null,
     };
   }
 }

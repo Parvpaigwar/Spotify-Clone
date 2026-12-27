@@ -110,7 +110,8 @@ export const FEATURE_TILES: FeatureTile[] = [
   {
     id: 'jam', icon: 'fa-solid fa-headphones', label: (inj) => (inj.get(JamService).inJam() ? 'Your Jam' : 'Jam'),
     sub: 'Listen together with friends, in real time', strip: true,
-    action: (inj) => void inj.get(JamService).start(),
+    // not in a Jam → the Jam page: Start one, or join a friend's by pasting the invite link (stays in the app)
+    action: (inj) => (inj.get(JamService).inJam() ? void inj.get(JamService).start() : views(inj).open({ kind: 'jam', title: 'Jam' })),
     busy: (inj) => inj.get(JamService).busy(),
   },
   {

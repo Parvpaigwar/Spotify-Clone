@@ -12,10 +12,12 @@
 // Needs the dev server (APP, started after proxy.conf.mjs existed) and Django (API) on a COPY of the database:
 //   SQLITE_PATH=<copy> venv/bin/python manage.py runserver 8012
 //   MARROW_API_URL=http://localhost:8012/api/v1 npx ng serve --port 4298 --live-reload false --hmr false
-//   APP=http://localhost:4298/ API=http://localhost:8012/api/v1 node --experimental-websocket test/jam.mjs
+//   APP=http://localhost:4298/ API=http://localhost:8012/api/v1 DB=<copy> node --experimental-websocket test/jam.mjs
+// (DB = the SQLite copy: marks the accounts verified for the login gate; CDP=9361,9362 = the two Chromes' ports)
 // Remove the users afterwards: venv/bin/python manage.py shell -c
 //   "from accounts.models import User; User.objects.filter(username__startswith='e2e_jam_').delete()"
 import { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { launch, openPage, sleep } from "./cdp.mjs";
 
 const APP = (process.env.APP || "http://localhost:4298/").replace(/\/?$/, "/");
@@ -83,12 +85,15 @@ const t = Date.now().toString(36);
 const userA = `e2e_jam_a_${t}`;
 const userB = `e2e_jam_b_${t}`;
 const PASS = "bones-and-vinyl-42";
-const browserA = await launch(9361);
-const browserB = await launch(9362);
+const [portA, portB] = (process.env.CDP || "9361,9362").split(",").map(Number);
+const browserA = await launch(portA);
+const browserB = await launch(portB);
 try {
   const a = (await api("POST", "auth/signup", { username: userA, password: PASS })).data.token;
   const b = (await api("POST", "auth/signup", { username: userB, password: PASS })).data.token;
   check("two throwaway accounts", a && b);
+  // the login gate asks for a verified email: DB = the SQLite copy Django runs on
+  if (process.env.DB) for (const u of [userA, userB]) execFileSync("sqlite3", ["-cmd", ".timeout 8000", process.env.DB, `UPDATE accounts_user SET email_verified_at = datetime('now'), email = '${u}@example.com' WHERE username = '${u}'`]);
 
   // ================= 1. A starts a Jam =================
   console.log("\n== A starts a Jam ==");
@@ -206,7 +211,7 @@ try {
   const wide = await pm.evaluate(`(() => { const r = document.querySelector('.App__main-view').getBoundingClientRect(); return [...document.querySelectorAll('section[app-jam-page] *')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.right > r.right + 1; }).map((e) => e.className).slice(0, 3); })()`);
   check("phone: the Jam page fits (no sideways scroll)", !wide.length, wide.join(", "));
   await shot(pm, "phone-page.png");
-  await pm.send("Page.close").catch(() => {});
+  await Promise.race([pm.send("Page.close").catch(() => {}), sleep(1500)]); // (the answer can be lost with the page)
   await sleep(500);
 
   // ================= 6. End =================

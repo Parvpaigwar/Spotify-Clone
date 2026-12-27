@@ -426,6 +426,10 @@ Marrow's own songs): each device plays a record through its own `playSong`, whic
 video id in the video player). Same-mode members sync tightly; mixed modes play the same song but may differ by a
 music video's intro, so the frontend recommends being in the same mode. Stale Jams (no member seen for a day) are
 deleted when a new Jam starts. Tests: `ytmusic/tests/test_jam.py`.
+App-mode members never use the official video API for a Jam (2026-12-27): they share catalog records
+(`yt:<videoId>`; a device-matched `itunes:` card goes out as `yt:<videoId>`) and resolve audio on the device
+(InnerTube); only a website member plays the record in the video player, on their own device. The server stores
+whatever record arrives (no change needed here).
 
 ### Push notifications (`api/views/push.py`, `services/push_service.py`, `services/push_triggers.py`)
 
