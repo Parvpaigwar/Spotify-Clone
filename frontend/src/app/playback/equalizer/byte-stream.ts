@@ -881,9 +881,9 @@ export class Prefetch {
   stop(): void {
     this.stopped = true;
   }
-  /** CapacitorHttp: wait while the playing song has little buffered and a range downloading (it goes first). */
+  /** Wait while the playing song has little buffered (it goes first; e.g. right after a seek / a skipped intro). */
   private async yieldToStream(): Promise<void> {
-    while (!this.stopped && uncancellable() && inflight.stream > 0 && playing?.needy) await new Promise((r) => setTimeout(r, 250));
+    while (!this.stopped && playing?.needy) await new Promise((r) => setTimeout(r, 250));
   }
   async run(rest?: Promise<boolean>): Promise<void> {
     this.started = true;
