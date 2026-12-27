@@ -1698,7 +1698,8 @@ already resolves the next queued song's link). Resolving links of songs further 
 `fitSize`, min 128 KB, max the usual size); ONE range in flight once 20 s is buffered (2 below that and while hidden);
 first range 64 KB instead of 128 KB on a slow network (< 200 KB/s); no hedge while other ranges download (`inflight`).
 The next song's head (512 KB, Data saver 256 KB) comes once the current song is 30 s ahead (`ByteStream.headReady`), in
-network-sized pieces, and gives way while the playing song has < 30 s buffered (`Prefetch.yieldToStream`); the rest of
+network-sized pieces, and gives way while the playing song has < 30 s buffered (`Prefetch.yieldToStream`, every
+transport: also after a seek / skipped intro); the rest of
 the next song (Wi-Fi only) still waits for `settledAhead`. A new song that isn't the prefetched one stops that prefetch
 (`mapSource`). Sound and Data saver unchanged (same links, same bytes; a head may come for a song that then gets
 skipped: ≤ 512 KB). Browser fetches (website, dev) are cancellable and behave as before.
@@ -1724,7 +1725,10 @@ from the background and every 30 s while playing), so the next report shows whet
 Untested on a phone: whether this is enough. If the log still shows dropouts, the next step is native (a native player
 + native EQ) = a new APK. `window.__marrowEq.graph().edges` / `.context()` (dev builds) show the wiring.
 Tests: `next-song.mjs` (NET=4g|slow|weak, NETTYPE=unknown|cellular|wifi), `bg-audio.mjs` (EQ=on|off), `eq-cost.mjs`
-(BASE=<git ref>); native-playback 13/13 (wifi + cellular), production build pass.
+(BASE=<git ref>); native-playback 13/13 (wifi + cellular), start-stutter NATIVE=1 (off,eq 4g) 4/4, autoplay app,
+downloads 56/56, production build pass. **Test gotcha (same day):** the Mac's audio output got stuck (every song,
+also a plain MP3, stood at 0:00 in headless Chrome; MediaSource songs failed with error 3, on origin/main too):
+`FAKE_AUDIO=1` makes `test/cdp.mjs` launch Chrome with `--disable-audio-output` (timer-driven fake output).
 
 ## Data use + Data saver (2026-12-14, branch f1214-data, all OTA)
 User (Android app): "the app eats too much internet; use as little as possible, add a Data saver; audio quality must
