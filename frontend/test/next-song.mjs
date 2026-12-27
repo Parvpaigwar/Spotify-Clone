@@ -8,7 +8,7 @@
 //     NETTYPE=unknown (default: the Android WebView may not report Wi-Fi) | cellular | wifi.
 // Measures time to first sound (playhead really moving on the NEW song) after: tap a song (radio queue; informational:
 // it also pays the app's first lookups), Next after 25 s, a quick Next after 4 s, a tap on a later Up next row (its
-// link not resolved yet), autoplay (song ends). Pass = each ≤ MAX_MS (4g 2500, slow 3000, weak 4000).
+// link not resolved yet; +1.5 s allowed), autoplay (song ends). Pass = each ≤ MAX_MS (4g 2500, slow 3000, weak 4000).
 // Run (Django + dev server with the /__yt proxy):
 //   APP=http://localhost:4403/ CDP_PORT=9860 MOBILE=1 NET=weak NETTYPE=wifi node --experimental-websocket test/next-song.mjs
 import { launch, openPage, sleep } from "./cdp.mjs";
@@ -94,7 +94,8 @@ const times = [];
 async function measure(name, trigger) {
   const r = await page.evaluate(SOUND(trigger));
   times.push([name, r.ms]);
-  const ok = r.ms !== null && (r.ms <= MAX_MS || name === "tap a song");
+  // (an Up next row further down also needs its /player lookup: 1.5 s more)
+  const ok = r.ms !== null && (r.ms <= MAX_MS + (name.startsWith("tap the") ? 1500 : 0) || name === "tap a song");
   results.push({ name, ok });
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}: ${r.ms === null ? "no sound in 40 s" : r.ms + " ms"}`);
   if (!ok || process.env.VERBOSE) console.log("   " + r.log.join("\n   "));
