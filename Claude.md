@@ -1565,6 +1565,40 @@ clickable"). Causes found and fixed (branch `f1214-resume`):
   paused for long, retained events across a live-update reload. Not handled: a process Android killed while paused
   (no WebView, nothing to resume; would need a MediaBrowserService for media resumption), audio focus.
 
+## Earbuds / notification Play after 5–10 min paused (2026-12-27, live report: Realme RMX3521, Android 14, APK 1.3.1)
+Report: pause, wait 5–10 min, then the earbuds' Play or the notification's Play does nothing until the app is opened.
+Short pauses work. Root cause (LIKELY, not confirmed on the phone): nothing plays → the 60 s wake-lock grace ends and the
+phone's battery manager (ColorOS / Realme freezes idle background apps even with a media foreground service; stock
+Android 15 does something similar for a media FGS paused > 10 min) freezes Marrow's process and/or its WebView renderer.
+The press still reaches Android / the native session, but the JS "action" listener only runs when the app wakes up
+(usually when it is opened), and JS then DROPPED it: presses older than 30 s counted as "kept across a reload".
+Checked: the foreground service stays in the foreground while paused (never stopForeground(DETACH)); Capacitor never
+calls pauseTimers (KeepRunning true); an expired link after a long pause is already handled (`resumeAudio`).
+- **OTA (frontend/src)**: `playback/media-session.service.ts`: a 15 s heartbeat + Page Lifecycle `resume` notice when
+  the page was asleep (no timer ran for > 90 s; a hidden silent page still gets ≥ 1 timer/min) and remember those
+  stretches. A press older than 30 s that was pressed WHILE this page was asleep (and after the page started, so not a
+  reload's kept press) is acted on up to 5 min late (play / playpause (= play: nothing played then) / next /
+  previous; several waiting presses = one burst, 3 s). Older → "late: too old", nothing starts by surprise. Every
+  native press + every sleep goes to the admins' Playback log (`[media] press play 120 s late (page was asleep) → …`,
+  `page was asleep 412 s (paused, hidden)`), so the next phone report shows whether the press arrived, and how late.
+  `playback/background-play.service.ts` + `browse/background-play-setting.component.ts` (Profile → Settings, Android
+  app only): "Play after a long pause" explains it and fixes it: new APK → Android's one-tap "let it run in the
+  background" dialog + ✓ when allowed; APK 1.3.0 / 1.3.1 → opens Marrow's App info (`MarrowLocalMusic.openSettings`:
+  Battery → allow background activity / Unrestricted); older → text only. After a late press: ONE toast "Your phone
+  put Marrow to sleep" [Allow / Settings] (≤ 3 times, 3 days apart; localStorage `marrowBgHintLS`). Plugin proxy moved
+  to `playback/marrow-media.ts`. Dev hook `window.__marrowBackgroundPlay`.
+- **Needs an APK (optional, separate commit "needs APK (optional)")**: `MarrowMedia.batteryStatus()` /
+  `requestBatteryExemption()` (PowerManager.isIgnoringBatteryOptimizations + ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+  manifest REQUEST_IGNORE_BATTERY_OPTIMIZATIONS). The JS works without it (calls reject → App info fallback).
+- What OTA alone does NOT fix: while the phone keeps Marrow frozen, no JS runs, so the press still waits until
+  something wakes the app (opening it). The real cure is the battery setting (now one tap away) or the APK dialog.
+- Test: `test/resume-remote.mjs` (+ steps 10–12: clock jumps 4 / 10 / 3 min while the page is CDP-frozen; a 2 min late
+  play-pause pair plays once at the same second; a 6 min old one doesn't; hint + Allow; Settings row; step 8 now
+  presses before the page started): desktop 56/56, `MOBILE=1` 56/56. Also green: `noisy.mjs` 10/10 + 10/10,
+  `media-resume.mjs` 14/14, `autoplay.mjs app` desktop + phone (run them one at a time: two at once on one dev server
+  made a seek-to-end flaky). Untested without the phone: whether the press really is queued and delivered on wake
+  (vs dropped), the ColorOS freezer itself.
+
 ## Offline never logs out; everything recovers when the network is back (2026-12-10)
 User report (Android): offline → Profile "Not logged in", plain initial avatar, skeleton covers; still logged out
 after the network came back until the app was restarted. Cause: at startup `auth/me` failed offline, so
