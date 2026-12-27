@@ -381,22 +381,29 @@ export class EqualizerService {
   /** The next song: fetched into memory once the current song is completely loaded or its read-ahead is full
    *  (never competing with its start; the old preload warmer downloaded the next song in parallel from the first
    *  seconds on). Not on Wi-Fi only its first seconds (byte-stream.ts Prefetch). */
+  // (2026-12-27, "the next song takes 10–18 s" on phones: its first seconds now come once the current song is
+  // HEAD_AFTER_S ahead, the rest (Wi-Fi) after settledAhead as before)
   private prefetch(url: string): void {
     if (this.nextUp?.url === url && this.nextUp.started) return;
     this.nextUp?.stop();
     const job = (this.nextUp = new Prefetch(url));
-    const start = () => this.nextUp === job && songKey(url) !== songKey(this.player.currentUrl()) && job.run();
     const current = this.stream;
-    if (current) current.settledAhead.then((ok) => ok && start());
+    const start = () => this.nextUp === job && songKey(url) !== songKey(this.player.currentUrl()) && job.run(current?.settledAhead);
+    if (current) current.headReady.then((ok) => ok && start());
     else start();
   }
   private nextUp: Prefetch | null = null;
+  private mappedKey = '';
 
   private mapSource(url: string, el: HTMLAudioElement): string | null {
-    if (this.nextUp && songKey(this.nextUp.url) === songKey(url)) {
-      this.nextUp.stop(); // the prefetched song is playing now: ByteStream starts from what came (byteCache)
+    const key = songKey(url);
+    if (this.nextUp && (songKey(this.nextUp.url) === key || key !== this.mappedKey)) {
+      // the prefetched song is playing now: ByteStream starts from what came (byteCache); another song started
+      // (a tap on Up next, a search result): that prefetch was for the old song's next one, it only takes bandwidth
+      this.nextUp.stop();
       this.nextUp = null;
     }
+    this.mappedKey = key;
     if (!this.wantsBytes(url)) {
       // routed in the app + a source the MediaSource can't take: it would play as silence → warn (it errors instead)
       if (audioRoute.routed && audioRoute.native && !corsSafe(url)) console.warn('[eq] a non-CORS source on a routed player:', url.slice(0, 60));
@@ -536,6 +543,7 @@ export class EqualizerService {
       testEar: (side: 'left' | 'right') => this.zone.run(() => this.testEar(side)),
       settings: () => this.settings(),
       graph: () => this.graph?.snapshot() ?? null,
+      context: () => audioRoute.context,
       routed: () => audioRoute.routed,
       stream: () => this.stream?.info ?? null,
       open: () => this.zone.run(() => this.open()),
