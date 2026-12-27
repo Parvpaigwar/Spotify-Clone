@@ -3,6 +3,7 @@
 // The key ends up in the website's code: restrict it in Google Cloud Console to the site's URLs + "YouTube Data API v3".
 import { Injectable } from '@angular/core';
 import { environment } from '../../environments/environment';
+import { isApp } from './mode';
 
 const API_KEY = environment.youtubeApiKey;
 const CACHE_KEY = 'youtubeVideoIdsLS2'; // song id -> YouTube video id, so each song costs quota only once (v2: length-matched picks)
@@ -64,13 +65,14 @@ const videoLengths = async (ids: string[]): Promise<Record<string, number>> => {
 
 @Injectable({ providedIn: 'root' })
 export class YoutubeService {
-  readonly youtubeEnabled = Boolean(API_KEY);
+  readonly youtubeEnabled = Boolean(API_KEY); // (also App mode: itunes: cards play full there, matched on the device)
 
   constructor() {
     localStorage.removeItem('youtubeLyricIdsLS'); // old picks ignored the video length
   }
 
   async findYouTubeVideo(song: any): Promise<string | null> {
+    if (isApp) return null; // App mode never calls the Data API (quota + the developer's rule): the device catalog plays it
     const cache = readCache();
     if (cache[song.id]) return cache[song.id];
 

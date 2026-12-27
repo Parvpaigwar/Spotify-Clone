@@ -9,6 +9,7 @@
 // element is rendered by the player bar (inside #player) and looked up lazily by id; #ytPlayer by the Now Playing
 // panel. Panel state (hidden / data-mode / is-expanded) is written to UiStateService instead of the element.
 import { dataSaverOn } from '../core/data-use';
+import { isApp } from '../core/mode';
 import { DOCUMENT, Injectable, Injector, afterNextRender, inject, NgZone } from '@angular/core';
 import { UiStateService } from '../core/ui-state.service';
 import { ToastService } from '../ui/toast.service';
@@ -541,6 +542,7 @@ export class PlayerService {
   };
 
   playYouTube = async (videoId: string, { fallback = undefined as (() => any) | undefined, start = 0 } = {}) => {
+    if (isApp) return void (console.warn('[player] the video player is website-only; App mode plays on the device'), fallback ? fallback() : this.stop());
     const token = ++this.playToken;
     this.lookupSince = 0;
     clearTimeout(this.startTimer);
