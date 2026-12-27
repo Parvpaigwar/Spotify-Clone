@@ -1276,6 +1276,15 @@ the top. "Everything plays through <audio>" holds for App mode, not Web mode.)
 - Backend: `ytmusic.ShareLink`, `Blend`, `BlendMember` (migration 0011, depends on 0010_merge_0009_search_recent_items_0009_taste_profile); endpoints in `backend/README.md`. Tests:
   `ytmusic/tests/test_share_blend.py`, e2e `frontend/test/share-blend.mjs` (two throwaway `e2e_sb_*` accounts).
 
+## Status mail when the developer is away (user decision 2026-12-27, MANDATORY)
+When the developer has left a job running ("I am not available") and it finishes (merged / deployed / failed and
+stopped), send a short status email in simple Hinglish to **parvpaigwar@gmail.com** from the address Marrow
+already uses for its OTP / verification emails (the Fly backend's SMTP settings: never print or copy the secrets).
+How: `cd backend && ./fly.sh ssh console -C "python manage.py shell -c \"from django.core.mail import send_mail;
+from django.conf import settings; send_mail('<subject>', '<body>', settings.DEFAULT_FROM_EMAIL,
+['parvpaigwar@gmail.com'])\""`. Content: what went live (OTA / server / website / APK), test results incl.
+failures and why, anything the developer must do. No secrets or tokens in the mail.
+
 ## Updates = OTA first, hard update only in rare cases (user decision 2026-12-27, MANDATORY)
 - Every change ships by OTA (web bundle) or the server. Listeners must not have to do anything.
 - A hard update (new APK + raising MIN_APP_VERSION) only when it is truly needed (rare: native code that can't
