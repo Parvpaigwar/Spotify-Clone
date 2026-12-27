@@ -72,7 +72,7 @@ import { LibraryActionsService } from '../browse/library-actions.service';
       <button class="extra" id="nowPanelToggle" [class.is-on]="!ui.panelHidden()" aria-label="Now playing view" title="Now playing view" (click)="player.toggleNowPanel()"><i class="fa-regular fa-square-caret-right"></i></button>
       <button class="extra App__lyrics-button" [class.is-on]="fullOn('lyrics')" [attr.aria-pressed]="fullOn('lyrics')" aria-label="Lyrics" title="Lyrics" (click)="view.toggleTab('lyrics')"><i class="fa-solid fa-microphone"></i></button>
       <button class="extra App__queue-button" [class.is-on]="fullOn('queue')" [attr.aria-pressed]="fullOn('queue')" aria-label="Queue" title="Queue" (click)="view.toggleTab('queue')"><i class="fa-solid fa-list"></i></button>
-      <button class="extra App__device-button" [class.is-on]="devicesOpen()" [attr.aria-expanded]="devicesOpen()" aria-label="Connect to a device" title="Connect to a device" (click)="devicesOpen.set(!devicesOpen())"><i class="fa-solid fa-display"></i></button>
+      <button class="extra App__device-button" [class.is-on]="devicesOpen()" [attr.aria-expanded]="devicesOpen()" aria-label="Connect to a device" title="Connect to a device" (click)="devicesOpen.set(!devicesOpen())"><i class="fa-solid fa-desktop"></i></button>
       @if (devicesOpen()) {<div app-device-picker (closed)="devicesOpen.set(false)"></div>}
       <button class="volumeToggle" aria-label="Mute" title="Mute"><i id="volumeButton" class="fa-solid fa-volume-high"></i></button>
       <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="1" aria-label="Volume" />

@@ -10,7 +10,7 @@ export const PERIODS: { id: Period; label: string }[] = [
 ];
 export type AdminTab = 'overview' | 'listeners' | 'activity' | 'songs' | 'reports' | 'push';
 export const TABS: { id: AdminTab; label: string; icon: string }[] = [
-  { id: 'overview', label: 'Overview', icon: 'fa-solid fa-chart-simple' },
+  { id: 'overview', label: 'Overview', icon: 'fa-solid fa-chart-column' },
   { id: 'listeners', label: 'Listeners', icon: 'fa-solid fa-user-group' },
   { id: 'activity', label: 'Activity', icon: 'fa-solid fa-bolt' },
   { id: 'songs', label: 'Songs', icon: 'fa-solid fa-music' },

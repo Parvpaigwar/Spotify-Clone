@@ -892,8 +892,9 @@ times / long tasks are wall clock. Root causes found and the rules that came out
   keyboard used to re-layout the whole home under the form.
 - **Speed dial swipes** use a passive listener outside the zone (a template `(scroll)` ran app-wide change detection
   per scroll event). General rule: no `(scroll)` / `(pointermove)` template bindings on things that scroll.
-- The Font Awesome stylesheet from the CDN is loaded without blocking (preload → stylesheet): a blocking stylesheet
-  also held back the app's module scripts until the CDN answered.
+- The Font Awesome stylesheet from the CDN was loaded without blocking (preload → stylesheet): a blocking stylesheet
+  also held back the app's module scripts until the CDN answered. (Superseded 2026-12-27: fonts are bundled, see
+  "Offline cold start draws the whole UI".)
 - `window.__marrowPerf = {cd: 0, cdMs: 0}` set before the app starts makes `app.ts` count change-detection passes.
 - Android native side checked: hardware acceleration is on (default), plugin `load()`s are light (MarrowMedia posts its
   setup, MarrowUpdater cleans up on a worker thread, MarrowIcon does a few PackageManager reads); nothing changed there.
@@ -1480,8 +1481,8 @@ speaker connect (and another for the phone speaker; best effort: `devicechange` 
 - Limits / risks: the browser may evict non-persistent storage under pressure; whole songs are held in memory while
   they download (≈4–8 MB each, 2 at a time); covers can fail with 429 from the image hosts (retried, and backfilled
   from the Downloads page); googlevideo links expire after ~6 h (resolved right before each download); the native
-  CapacitorHttp path is tested only with a mock (`test/downloads-native.mjs`), not yet on a phone; Font Awesome and
-  web fonts come from a CDN, so an offline COLD start may show missing icons (the WebView cache usually has them).
+  CapacitorHttp path is tested only with a mock (`test/downloads-native.mjs`), not yet on a phone. (Font Awesome +
+  Figtree are bundled since 2026-12-27, so an offline cold start draws every icon.)
 - Tests: `frontend/test/downloads.mjs` (App mode, desktop 47 checks, `MOBILE=1` 390 / `WIDTH=360` 48: progress
   ring, 403 re-resolve, page + sizes, CDP offline playback from blob:, offline autoplay, remove, reload + queue
   resume, Download all, no audio request to Django, Web-mode sheet without requests; screenshots
@@ -1641,6 +1642,40 @@ after the network came back until the app was restarted. Cause: at startup `auth
   verify step; desktop 28/28, `MOBILE=1` 28/28): offline reload keeps name / picture / profile / no Log in screen,
   like + preference made offline reach the server after reconnect without a reload, home rows + covers come back,
   server down without an 'offline' event recovers via the probe, a token revoked on the server logs out.
+## Offline cold start draws the whole UI (2026-12-27, branch f1227-offline-ui, OTA)
+User report (APK 1.3.1 + OTA): "offline, I open Marrow and the player UI breaks: the buttons don't show". Cause: the
+icon font (Font Awesome 6.0.0 CSS + webfonts from cdnjs) and the text font (Figtree from Google Fonts, `@import` at the
+top of `styles.css`) were the only things the shell needed from the internet; at an offline cold start (empty WebView
+cache) every icon button drew empty (play / pause / next / shuffle / repeat / heart / + / tabs). Also offline: the
+player bar's cover fell back to the skeleton record with `padding: 12%` (of the WIDE `.music` row) → a ~100 px cover
+pushed the whole desktop bar down and cut the times off.
+- **Bundled** in `frontend/src/fonts/` (listed first in angular.json "styles", so the build hashes them into
+  `media/`): `fontawesome.css` (FA 6.0.0 all.min.css; .ttf fallbacks + FA5 / v4 alias faces removed, woff2 only),
+  `webfonts/fa-solid-900 / fa-regular-400 / fa-brands-400.woff2` (unchanged, full: icon names are also built in TS, so
+  no subsetting), `figtree.css` + `webfonts/figtree-latin(-ext).woff2` (variable 300–900, Google's own files +
+  unicode ranges). Licences in `src/fonts/NOTICES.txt` (shipped as `/fonts/NOTICES.txt`): FA Free = icons CC BY 4.0,
+  fonts OFL 1.1, CSS MIT; Figtree OFL 1.1. `index.html` no longer links any CDN. Added: fonts 285 KB (woff2, already
+  compressed) + ~83 KB CSS (≈ 18 KB gzipped) → styles bundle 306 → 389 KB raw; OTA zip ≈ +300 KB.
+- Icons whose names don't exist in FA 6.0.0 drew empty online too: `fa-display` → `fa-desktop` (player bar "Connect to
+  a device", report page), `fa-chart-simple` → `fa-chart-column` (admin), `fa-person-walking-arrow-right` →
+  `fa-right-from-bracket` (Jam / Blend Leave). Use only names in `src/fonts/fontawesome.css` (6.0.0).
+- Missing glyph never collapses a button: player bar / tab bar / Now Playing buttons already have fixed sizes; the
+  Browse button (top bar, sized by its glyph) got a matching `min-width`; bar cover fallback padding fixed (7 / 6 px).
+  Rules at the end of `src/angular-shell.css`.
+- No runtime network dependency is left for drawing the shell (offline only covers from image hosts fail → skeleton
+  records, as before).
+- Test: `frontend/test/offline-ui.mjs` (production build via `test/serve-dist.mjs`, Django on a DB copy; throwaway
+  `e2e_offui_*` account): online load → browser cache cleared → every request that is not an app file fails (CDP
+  Fetch: other hosts, Django, /__yt) → reload: no stylesheet / font / script from another host, FA + Figtree loaded,
+  play glyph from the bundled font, every player / tab button ≥ 20 px with a glyph and not covered, same sizes +
+  pixels as online, bar cover keeps its size, shuffle / like / Library tab react to clicks, brand font loads; plus
+  "no icon-only button shrinks with all glyphs removed" on Home + Now Playing. `BASELINE=<out dir of a run on the old
+  build>` compares the online look. Results: old build desktop 7/16, phone 8/17 (the bug); new build desktop 20/20,
+  `MOBILE=1` 21/21, `WIDTH=360` 18/18; online look vs the old build: same buttons / sizes / positions / glyphs, control
+  pixels identical. offline-auth 28/28 + 28/28 still pass. downloads.mjs: songs' audio refused by the catalog's bot
+  check from this Mac during the run ("Sign in to confirm you're not a bot", same test on main passed minutes earlier);
+  nothing in the downloads code changed.
+
 ## "Save to playlist" (+) on search rows and in the player bar (2026-12-10)
 User (Android screenshots): the search rows' ⬇ button became a + and the player bar got a + too; both open the
 existing "Save to playlist" picker (`LibraryActionsService.openPicker` / `addCurrentToPlaylist`, the same as the song
@@ -1749,7 +1784,8 @@ and `warmImages()` switched EVERY lazy cover of the home to eager (a long home �
 not); the startup (paused) resume song was fetched whole at every launch (~3.7 MB); each song was fetched whole even
 when skipped after seconds, plus the whole next song; the catalog home + genre searches were asked again at every
 launch (in-memory cache only). Idle 5 min paused = 0 bytes (no polling loop fires while idle on the home). Fonts / icon
-CSS come from the CDN with a 1-year cache (self-hosting would add them to every OTA zip: kept on the CDN). The Bone
+CSS came from the CDN with a 1-year cache (kept there at first to keep OTA zips small; bundled since 2026-12-27 because
+an offline cold start drew empty icon buttons: +~290 KB in the bundle, see "Offline cold start draws the whole UI"). The Bone
 Lounge pins are app files (in the APK / bundle): no internet.
 **Changes:**
 - `core/data-use.ts` (no imports: Data saver flag `marrowDataSaverLS`, `onWifi()` = connection.type wifi/ethernet and no
@@ -1847,7 +1883,7 @@ ONE API for every Share button: `ShareService.open({url, title, text?, subtitle?
   link row with Copy. Addresses: `shareTargetUrl()`. Leaving: `openExternal()` = `window.open(url, '_blank')`
   (Capacitor's WebViewClient hands every non-app address to Android = ACTION_VIEW → WhatsApp / mail / SMS app; the
   WebView never navigates away); in a browser mailto: / sms: go through a hidden anchor click. Brand icons = Font
-  Awesome brands (fetched when a share starts, `warmIcons`); X is an inline SVG (FA 6.0 has no X logo).
+  Awesome brands (bundled; loaded when a share starts, `warmIcons`); X is an inline SVG (FA 6.0 has no X logo).
 - Song links: a one-song snapshot share (`POST library/shares`, source `song:<id>`) → `/listen/p/<token>`, which
   opens in Marrow (website + app) like any shared playlist. Logged out / offline / podcast episodes → the text
   "<title> – <artist>" + the website address. (Before: the song page copied a music.youtube.com / Apple link.)

@@ -1,0 +1,20 @@
+Third-party fonts bundled with Marrow Music (shipped in the app at /fonts/NOTICES.txt)
+=======================================================================================
+
+Self-hosted since 2026-12-27 so the app draws its UI with no network (they used to come from CDNs).
+
+1. Font Awesome Free 6.0.0 — https://fontawesome.com  (Copyright 2022 Fonticons, Inc.)
+   Files: webfonts/fa-solid-900.woff2, fa-regular-400.woff2, fa-brands-400.woff2, fontawesome.css
+   Licence: https://fontawesome.com/license/free
+     - Icons: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+     - Fonts: SIL Open Font License 1.1 (https://scripts.sil.org/OFL)
+     - Code (CSS): MIT License (https://opensource.org/licenses/MIT)
+   Source: cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0 (the copy the app used before). Changes: the .ttf
+   fallbacks and the Font Awesome 5 / v4 alias @font-face rules were removed from the CSS (woff2 only); the files
+   themselves are unchanged. Brand icons are trademarks of their respective owners.
+
+2. Figtree (variable, weights 300–900) — Copyright 2022 The Figtree Project Authors
+   (https://github.com/erikdkennedy/figtree)
+   Files: webfonts/figtree-latin.woff2, figtree-latin-ext.woff2, figtree.css
+   Licence: SIL Open Font License 1.1 (https://openfontlicense.org)
+   Source: Google Fonts (fonts.gstatic.com/s/figtree/v9), unchanged; the @font-face rules mirror Google's CSS.

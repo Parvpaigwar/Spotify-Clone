@@ -96,7 +96,7 @@ import { isWeb } from '../core/mode';
         <button class="ytm-pill" id="jamEnd" (click)="confirmEnd.set(true)"><i class="fa-solid fa-stop" aria-hidden="true"></i> End Jam</button>
       }
     }
-    <button class="ytm-pill" id="jamLeave" (click)="jam.leave()"><i class="fa-solid fa-person-walking-arrow-right" aria-hidden="true"></i> Leave</button>
+    <button class="ytm-pill" id="jamLeave" (click)="jam.leave()"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Leave</button>
   </div>
 
   <h2 class="jam-h">Listening together</h2>

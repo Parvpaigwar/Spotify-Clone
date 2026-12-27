@@ -178,8 +178,9 @@ export class ShareService {
     return null;
   }
 
-  /** The app logos (WhatsApp, Instagram…) are in Font Awesome's brands font, which the browser only fetches when
-   *  something first uses it: ask for it as soon as a share starts, so the sheet's buttons don't open blank. */
+  /** The app logos (WhatsApp, Instagram…) are in Font Awesome's brands font, which the browser only loads when
+   *  something first uses it: ask for it as soon as a share starts, so the sheet's buttons don't open blank. (The font
+   *  is one of the app's own files since 2026-12-27, src/fonts/: works offline too.) */
   private warmIcons(): void {
     try {
       void this.document.fonts?.load('400 16px "Font Awesome 6 Brands"').catch(() => {});

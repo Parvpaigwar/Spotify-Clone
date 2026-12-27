@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap');
+/* Figtree + Font Awesome are self-hosted (src/fonts/, listed first in angular.json "styles"): the app must draw its
+   UI with no network (offline cold start on the phone). This line used to @import Figtree from Google Fonts. */
 
 /* ===================== Base ===================== */
 :root {
