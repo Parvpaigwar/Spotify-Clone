@@ -3,6 +3,8 @@ a fake service account made in the test), dead tokens, no-op without credentials
 
 import base64
 import json
+import re
+from collections import Counter
 from datetime import datetime, timedelta, timezone as dt_tz
 from unittest import mock
 
@@ -163,22 +165,43 @@ class PolicyTests(Base):
     @override_settings(FIREBASE_SERVICE_ACCOUNT=SA_RAW)
     def test_caps_and_dedupe(self):
         self.no_quiet(self.user)
+        NotificationPrefs.objects.filter(user=self.user).update(tz="UTC", tz_offset=0)
+        t0 = datetime(2026, 12, 14, 8, 0, tzinfo=dt_tz.utc)
+        at = lambda h, m=0: t0.replace(hour=h, minute=m)
         fake = FakeGoogle()
         with mock.patch("services.push_service.httpx.post", fake):
-            self.assertEqual(push_service.notify(self.user, "song_of_day", "t", "b", key="sotd:1"), "sent")
-            self.assertEqual(push_service.notify(self.user, "song_of_day", "t", "b", key="sotd:1"), "duplicate")
-            self.assertEqual(push_service.notify(self.user, "song_of_day", "t", "b", key="sotd:2"), "capped")  # 1 per kind / day
-            self.assertEqual(push_service.notify(self.user, "recap", "t", "b", key="r"), "sent")
-            self.assertEqual(push_service.notify(self.user, "come_back", "t", "b", key="m"), "sent")
-            NotificationLog.objects.create(user=self.user, kind="other", status="sent")
-            self.assertEqual(push_service.notify(self.user, "unknown_kind", "t", "b"), "capped")  # 3 a day
-            # friend events have their own cap
+            n = lambda kind, key, now: push_service.notify(self.user, kind, "t", "b", key=key, now=now)
+            self.assertEqual(n("song_morning", "m:1", at(8, 30)), "sent")
+            self.assertEqual(n("song_morning", "m:1", at(8, 31)), "duplicate")
+            self.assertEqual(n("recap", "r", at(10)), "too_soon")  # < 2.5 h after the last non-friend push
+            # the song of the day is exempt from the spacing; one per kind a day
+            self.assertEqual(n("song_of_day", "sotd:1", at(10, 5)), "sent")
+            self.assertEqual(n("song_of_day", "sotd:2", at(13)), "capped")
+            self.assertEqual(n("song_afternoon", "a", at(12, 30)), "too_soon")  # sotd counts for the spacing
+            self.assertEqual(n("song_afternoon", "a", at(12, 36)), "sent")
+            self.assertEqual(n("recap", "r", at(15, 10)), "sent")
+            self.assertEqual(n("song_evening", "e", at(17, 45)), "sent")
+            self.assertEqual(n("song_night", "x", at(21, 0)), "capped")  # 5 a day
+            self.assertEqual(NotificationLog.objects.filter(status="sent").count(), push_service.DAILY_CAP)
+            # the cap counts per LOCAL day: the next morning (even < 24 h after yesterday's first push) is fine
+            self.assertEqual(n("song_morning", "m:2", at(8, 25) + timedelta(days=1)), "sent")
+            # friend events have their own cap and ignore the spacing
             for i in range(push_service.FRIENDS_DAILY_CAP):
-                self.assertEqual(push_service.notify(self.user, "follow", "t", "b", key=f"f{i}"), "sent")
-            self.assertEqual(push_service.notify(self.user, "jam_join", "t", "b", key="j"), "capped")
+                self.assertEqual(n("follow", f"f{i}", at(8, 26) + timedelta(days=1)), "sent")
+            self.assertEqual(n("jam_join", "j", at(8, 27) + timedelta(days=1)), "capped")
             # the admin's test is never capped
-            self.assertEqual(push_service.notify(self.user, "test", "t", "b"), "sent")
+            self.assertEqual(push_service.notify(self.user, "test", "t", "b", now=at(8, 28) + timedelta(days=1)), "sent")
         self.assertEqual(len(fake.token_calls), 1)  # the access token is cached
+
+    def test_daily_song_kinds_use_the_song_of_the_day_switch(self):
+        from services.push_triggers import SLOTS
+        for kind in ("song_of_day", *SLOTS):
+            self.assertEqual(push_service.KIND_CATEGORY[kind], "song_of_day", kind)
+            self.assertNotIn(kind, push_service.FRIEND_KINDS | push_service.UNCAPPED)
+        self.no_quiet(self.user)
+        NotificationPrefs.objects.filter(user=self.user).update(categories={"song_of_day": False})
+        for kind in SLOTS:
+            self.assertEqual(push_service.notify(self.user, kind, "t", "b"), "off")
 
     @override_settings(FIREBASE_SERVICE_ACCOUNT=SA_RAW)
     def test_quiet_hours_queue_then_flush(self):
@@ -331,9 +354,10 @@ class TriggerTests(Base):
         self.assertEqual(push_triggers.weekly_recap(self.ana, monday_9), "sent")
         self.assertEqual(push_triggers.weekly_recap(self.ana, monday_9 + timedelta(hours=1)), "duplicate")
         m = self.fake.messages[-1]
-        self.assertIn(m["notification"]["title"], [t for t, _ in TEXTS["recap"]])
-        self.assertIn("6 h 30 m", m["notification"]["body"])
-        self.assertIn("top artist Djo", m["notification"]["body"])
+        self.assertIn(m["notification"]["title"], [t.format(duration="6 ghante 30 minute") for t, _ in TEXTS["recap"]])
+        text = m["notification"]["title"] + " " + m["notification"]["body"]
+        self.assertIn("6 ghante 30 minute", text)
+        self.assertIn("Top artist: Djo.", text)
         self.assertEqual(m["data"], {"type": "stats"})
         self.assertEqual(m["android"]["notification"]["channel_id"], "marrow_recaps")
         # too little listening → nothing
@@ -479,3 +503,230 @@ class AdminPushTests(Base):
         self.assertEqual(r["songs"][0]["videoId"], "Kf5pXDhx5Vc")
         self.assertEqual(r["songs"][0]["artist"], "Djo")
         self.assertEqual(get(self.client, f"{API}/admin/push/search?q=b", self.tok).json(), {"users": [], "songs": []})
+
+
+@override_settings(ALLOW_GUEST=False, FIREBASE_SERVICE_ACCOUNT=SA_RAW)
+class DailySlotTests(Base):
+    """Up to 5 pushes a day (user decision 2026-12-27): subah / song of the day / dopahar / shaam / raat, each a song
+    from the listener's own taste, in their time zone, 2.5 h apart, never the same song twice."""
+
+    DAY = datetime(2026, 12, 15, 0, 0, tzinfo=dt_tz.utc)  # a Tuesday
+    IST = DAY - timedelta(hours=6)  # run_day(IST) = 23:37 IST … 22:37 IST (the cron's :07 UTC = :37 IST)
+
+    def setUp(self):
+        super().setUp()
+        self.fake = FakeGoogle()
+        p = mock.patch("services.push_service.httpx.post", self.fake)
+        p.start()
+        self.addCleanup(p.stop)
+        self.tok, self.ana = self.signup("ana")
+        self.device(self.tok, TOKEN_A)
+        NotificationPrefs.objects.update_or_create(user=self.ana, defaults={"tz": "Asia/Kolkata", "tz_offset": 330})
+        self.taste(self.ana)
+
+    def song(self, vid, title, artist):
+        return Song.objects.get_or_create(video_id=vid, defaults={"title": title, "artists": [{"name": artist}],
+                                                                  "thumbnail": f"https://lh3.example/{vid}.jpg"})[0]
+
+    def play(self, user, song, when, n=1):
+        for i in range(n):
+            PlaybackEvent.objects.create(user=user, song=song, started_at=when + timedelta(minutes=i), listened_s=200)
+
+    def taste(self, user):
+        from ytmusic.models import LocalPlaylist, LocalPlaylistItem
+        # favourite artist: 12 songs played 20 days ago (song of the day pool, also the artist slot)
+        for i in range(12):
+            self.play(user, self.song(f"arijit{i:02d}", f"Arijit song {i}", "Arijit Singh"), self.DAY - timedelta(days=20), 3)
+        for i in range(4):  # calm ones, liked
+            s = self.song(f"lofi{i:02d}", f"Lofi flip {i}", "Calm Bones")
+            LikedSong.objects.create(user=user, song=s)
+        pl = LocalPlaylist.objects.create(user=user, title="Road Trip")
+        for i in range(6):
+            LocalPlaylistItem.objects.create(playlist=pl, song=self.song(f"road{i:02d}", f"Road song {i}", "Divine"), position=i)
+        self.play(user, self.song("fresh00", "Fresh", "Djo"), self.DAY - timedelta(days=1))  # active yesterday
+
+    def run_day(self, day, job="all"):
+        """The hourly cron (GitHub runs it at :07 UTC) over one UTC day; → [(utc time, message)]."""
+        out = []
+        for h in range(24):  # noqa: the cron's minute is :07 UTC
+            before = len(self.fake.messages)
+            push_triggers.run_scheduled(job, day + timedelta(hours=h, minutes=7))
+            out += [(day + timedelta(hours=h, minutes=7), m) for m in self.fake.messages[before:]]
+        return out
+
+    def kinds_sent(self, user=None, songs_only=False):
+        rows = NotificationLog.objects.filter(user=user or self.ana, status="sent").order_by("sent_at")
+        if songs_only:
+            rows = rows.filter(kind__in=push_triggers.SONG_KINDS)
+        return list(rows.values_list("kind", "sent_at"))
+
+    def assert_spaced(self, rows):
+        """≥ 2.5 h between non-friend pushes (the song of the day may come sooner: it is exempt)."""
+        for (_, a), (kind, b) in zip(rows, rows[1:]):
+            if kind != "song_of_day":
+                self.assertGreaterEqual(b - a, push_service.SPACING, rows)
+
+    def test_five_a_day_in_india(self):
+        sent = self.run_day(self.IST)  # one local (IST) day
+        rows = self.kinds_sent()
+        ist = lambda t: (t + timedelta(hours=5, minutes=30)).strftime("%H:%M")
+        self.assertEqual([(k, ist(t)) for k, t in rows], [
+            ("song_morning", "08:37"), ("song_of_day", "11:37"), ("song_afternoon", "14:37"),
+            ("song_evening", "18:37"), ("song_night", "21:37")])
+        # every push plays a song on tap, all different, from her own taste, on the song-of-the-day channel
+        ids = [m["data"]["id"] for _, m in sent]
+        self.assertEqual(len(set(ids)), 5)
+        for _, m in sent:
+            self.assertEqual(m["data"]["type"], "song")
+            self.assertTrue(m["data"]["title"] and m["data"]["artist"], m["data"])
+            self.assertEqual(m["android"]["notification"]["channel_id"], "marrow_song_of_day")
+        by_kind = {k: m for (k, _), (_, m) in zip(rows, sent)}
+        self.assertTrue(by_kind["song_morning"]["data"]["id"].startswith("lofi"))  # calm pick
+        self.assertTrue(by_kind["song_afternoon"]["data"]["id"].startswith("road"))  # her playlist
+        self.assertIn("Road Trip", " ".join(by_kind["song_afternoon"]["notification"].values()))
+        self.assertTrue(by_kind["song_evening"]["data"]["id"].startswith("arijit"))  # favourite artist
+        self.assertIn("Arijit Singh", " ".join(by_kind["song_evening"]["notification"].values()))
+        self.assertTrue(by_kind["song_of_day"]["data"]["id"].startswith(("arijit", "lofi")))  # loved, rested 2 weeks
+        self.assert_spaced(rows)
+
+    def test_no_repeat_songs_across_days(self):
+        start = self.IST
+        for d in range(3):
+            self.run_day(start + timedelta(days=d))
+        ids = [m["data"]["id"] for m in self.fake.messages if m["data"]["type"] == "song"]
+        self.assertGreaterEqual(len(ids), 12)
+        self.assertEqual(len(ids), len(set(ids)), ids)  # never the same song twice (30-day window)
+        per_day = Counter(NotificationLog.objects.filter(status="sent").values_list("sent_at__date", flat=True))
+        self.assertTrue(all(n <= push_service.DAILY_CAP for n in per_day.values()))
+
+    def test_time_zones(self):
+        self.signup("ben")
+        ben = get_user_model().objects.get(username="ben")
+        tok_b = post(self.client, f"{API}/auth/login", {"username": "ben", "password": PASSWORD}).json()["token"]
+        self.device(tok_b, TOKEN_B)
+        NotificationPrefs.objects.update_or_create(user=ben, defaults={"tz": "UTC", "tz_offset": 0})
+        self.taste(ben)
+        self.run_day(self.DAY)
+        self.run_day(self.DAY + timedelta(days=1))
+        for user, offset in ((self.ana, timedelta(hours=5, minutes=30)), (ben, timedelta(0))):
+            for kind, t in self.kinds_sent(user, songs_only=True):
+                local = t + offset
+                minute = local.hour * 60 + local.minute
+                start, end = ((11 * 60, 15 * 60) if kind == "song_of_day" else push_triggers.SLOTS[kind][:2])
+                self.assertTrue(start <= minute < end, (user.username, kind, local))
+        first_ben = self.kinds_sent(ben)[0]
+        self.assertEqual((first_ben[0], first_ben[1].hour, first_ben[1].minute), ("song_morning", 9, 7))  # 08:07 is before 08:30
+
+    def test_monday_recap_counts_inside_the_five(self):
+        monday = datetime(2026, 12, 14, 0, 0, tzinfo=dt_tz.utc) - timedelta(hours=5, minutes=30)
+        self.play(self.ana, Song.objects.get(pk="fresh00"), monday - timedelta(days=3), 10)  # last week: 33 min
+        self.run_day(monday)
+        kinds = [k for k, _ in self.kinds_sent()]
+        self.assertIn("recap", kinds)
+        self.assertIn("song_of_day", kinds)
+        self.assertLessEqual(len(kinds), push_service.DAILY_CAP)
+        self.assert_spaced(self.kinds_sent())
+
+    def test_quiet_hours_skip_not_queue(self):
+        NotificationPrefs.objects.filter(user=self.ana).update(quiet_enabled=True, quiet_start="21:00", quiet_end="09:00")
+        self.run_day(self.IST)
+        kinds = [k for k, _ in self.kinds_sent()]
+        self.assertNotIn("song_night", kinds)  # 21:00–22:00 is inside her quiet hours
+        self.assertIn("song_morning", kinds)  # 09:37 still in the morning window
+        self.assertFalse(NotificationLog.objects.filter(status="queued").exists())  # song pushes are never held
+        now = self.IST + timedelta(hours=21, minutes=40)
+        self.assertEqual(push_triggers.daily_slot(self.ana, "song_night", now), "quiet")
+
+    def test_song_of_day_always_for_listeners_with_history(self):
+        # cat: played once, long ago (not active) → only the song of the day; dan: only likes, no plays
+        tok_c, cat = self.signup("cat")
+        self.device(tok_c, TOKEN_B)
+        self.play(cat, self.song("old00", "Old one", "Someone"), self.DAY - timedelta(days=60))
+        tok_d, dan = self.signup("dan")
+        self.device(tok_d, "fcm-token-dddddddddddddddddddddddddddd")
+        LikedSong.objects.create(user=dan, song=self.song("liked0", "Liked one", "Someone"))
+        for u in (cat, dan):
+            NotificationPrefs.objects.update_or_create(user=u, defaults={"tz": "Asia/Kolkata", "tz_offset": 330})
+        self.run_day(self.IST)
+        self.assertEqual([k for k, _ in self.kinds_sent(cat, songs_only=True)], ["song_of_day"])
+        self.assertEqual([k for k, _ in self.kinds_sent(dan, songs_only=True)], ["song_of_day"])
+        self.assertEqual(NotificationLog.objects.get(user=dan, kind="song_of_day").payload["data"]["id"], "liked0")
+        noon = self.IST + timedelta(hours=9, minutes=7)  # 09:07 IST
+        self.assertEqual(push_triggers.daily_slot(cat, "song_morning", noon), "inactive")
+        # switch off → none of the daily songs
+        NotificationPrefs.objects.filter(user=self.ana).update(categories={"song_of_day": False})
+        NotificationLog.objects.filter(user=self.ana).delete()
+        self.run_day(self.DAY + timedelta(days=1) - timedelta(hours=5, minutes=30))
+        self.assertEqual(self.kinds_sent(songs_only=True), [])
+
+    def test_popular_fallback(self):
+        # eve: active, but every song of hers was played in the last 3 days → this week's popular song on Marrow
+        tok_e, eve = self.signup("eve")
+        self.device(tok_e, TOKEN_B)
+        NotificationPrefs.objects.update_or_create(user=eve, defaults={"tz": "UTC", "tz_offset": 0, "quiet_enabled": False})
+        self.play(eve, Song.objects.get(pk="fresh00"), self.DAY - timedelta(hours=10))
+        hit = self.song("hit000", "Hit", "Band")
+        _, fan = self.signup("fan")
+        self.play(fan, hit, self.DAY - timedelta(days=2), 4)
+        song, text, _ = push_triggers.pick_slot_song(eve, "song_evening", self.DAY + timedelta(hours=18))
+        self.assertEqual((song.video_id, text), ("hit000", "song_popular"))
+        self.assertEqual(push_triggers.daily_slot(eve, "song_evening", self.DAY + timedelta(hours=18, minutes=7)), "sent")
+        self.assertIn("Hit", self.fake.messages[-1]["notification"]["body"])
+
+
+class HinglishTextTests(TestCase):
+    MARKERS = re.compile(r"\b(aap|aapke|aapki|aapka|ne|ka|ki|ke|hai|hain|suno|karo|gaana|gaane|aaj|din|ho|se|mein|"
+                         r"kholo|dekho|ab|sab|subah|shaam|raat|dopahar|yaad|kiya|aa|dhun|si|haddiyan|khopdi|lori|ratri|lo|chahiye|bas|ek|baar|purana)\b", re.I)
+
+    def test_every_kind_has_hinglish_variants(self):
+        from services.push_texts import pick
+        kinds = [k for k in push_service.KIND_CATEGORY if k not in ("news", "admin_message")]
+        values = dict(name="Riya", title="Chill Mix", song="Kesariya", by=" – Arijit Singh", artist="Arijit Singh",
+                      playlist="Road Trip", days=3, duration="6 ghante", top=" Top artist: Arijit Singh.", version="1.4.0")
+        for kind in kinds + ["song_playlist", "song_artist", "song_old_favourite", "song_popular"]:
+            variants = TEXTS[kind]
+            daily = kind.startswith("song_")
+            self.assertGreaterEqual(len(variants), 1 if kind == "test" else 14 if daily else 8, kind)
+            for title, body in variants:
+                t, b = title.format(**values), body.format(**values)
+                self.assertTrue(self.MARKERS.search(f"{t} {b}"), (kind, t, b))
+                self.assertLessEqual(len(t), 60, t)
+                self.assertLessEqual(len(b), 120, b)
+                self.assertNotRegex(f"{t} {b}".lower(), r"youtube|spotify|gaana\.com|jiosaavn|wynk")
+            self.assertTrue(all(len(pick(kind, **values)) == 2 for _ in range(3)))
+        self.assertEqual(push_triggers.duration_text(6 * 3600 + 1800), "6 ghante 30 minute")
+        self.assertEqual(push_triggers.duration_text(3600), "1 ghanta")
+        self.assertEqual(push_triggers.duration_text(45 * 60), "45 minute")
+
+
+class TextRotationTests(TestCase):
+    """Day-by-day uniqueness (push_texts.pick_for): no variant of a kind twice within its cycle per listener."""
+    V = dict(name="Riya", title="Mix", song="Kesariya", by=" – Arijit Singh", artist="Arijit Singh", playlist="Road Trip",
+             days=3, duration="6 ghante", top="", version="1.4.0")
+
+    def test_no_repeat_within_any_window(self):
+        from services.push_texts import variant_index
+        start = datetime(2026, 12, 27).date().toordinal()
+        for kind, variants in TEXTS.items():
+            n = len(variants)
+            for uid in (1, 2, 77):
+                seq = [variant_index(kind, uid, start + d) for d in range(3 * n)]
+                for i in range(len(seq) - n + 1):  # every n days in a row: n different variants
+                    self.assertEqual(len(set(seq[i:i + n])), n, (kind, uid, i))
+
+    def test_14_days_unique_and_users_differ(self):
+        from services.push_texts import pick_for
+        start = datetime(2026, 12, 27).date().toordinal()
+        for kind in ("song_of_day", "song_morning", "song_afternoon", "song_evening", "song_night"):
+            titles = [pick_for(kind, 5, start + 3 + d, **self.V)[0] for d in range(14)]
+            self.assertEqual(len(set(titles)), 14, kind)
+        same_day = {pick_for("song_of_day", uid, start, **self.V)[0] for uid in range(1, 30)}
+        self.assertGreater(len(same_day), 5)  # different listeners get different texts the same day
+
+    def test_titles_unique_across_kinds_and_avoid(self):
+        from services.push_texts import pick_for
+        templates = [t for vs in TEXTS.values() for t, _ in vs]
+        self.assertEqual(len(templates), len(set(templates)))
+        first = pick_for("song_popular", 9, 1000, **self.V)
+        second = pick_for("song_popular", 9, 1000, avoid={first[0]}, **self.V)
+        self.assertNotEqual(first[0], second[0])

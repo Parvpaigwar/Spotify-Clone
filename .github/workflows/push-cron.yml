@@ -1,7 +1,8 @@
 # Scheduled push notifications (free: GitHub Actions cron, no Fly cron machine). Every hour it asks the hosted
 # server to do what is due (services/push_triggers.run_scheduled), each in the listener's own time zone (so it has to
-# run hourly): the song of the day (from 11:00), the Monday-morning weekly recap, the come-back nudge after 48 h
-# without music, pushes held back by quiet hours.
+# run hourly): up to 5 pushes a day per listener: the daily songs (subah 08:30, song of the day 11:00, dopahar 14:00,
+# shaam 18:00, raat 21:00), the Monday-morning weekly recap, the come-back nudge after 48 h without music, pushes held
+# back by quiet hours.
 # Needs the repo secret PUSH_CRON_TOKEN = the same value as the Fly secret PUSH_CRON_TOKEN (docs/PUSH_SETUP.md).
 # Without the secret the job does nothing and stays green. GitHub may start scheduled runs a few minutes late and
 # pauses them after 60 days without commits in the repo (then: Actions → this workflow → Enable).
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "all | song | recap | comeback | queued"
+        description: "all | song | slots | recap | comeback | queued"
         default: all
 
 permissions: {}
