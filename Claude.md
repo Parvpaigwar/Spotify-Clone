@@ -1885,12 +1885,18 @@ or one listener.
   never a song any song push (or admin song message) brought in 30 days; skips songs played in 3 days; only for
   listeners with a play in the last 14 days; skipped (not queued) in quiet hours. Song of the day: every listener,
   11:00–14:59. `run_scheduled` order: song of the day, recap, come back, then the slots (new cron job name `slots`).
-  ALL texts in simple Hinglish, 5–6 variants (`push_texts.py`; extra text kinds `song_playlist` / `song_artist` /
+  ALL texts in simple Hinglish (`push_texts.py`; extra text kinds `song_playlist` / `song_artist` /
   `song_old_favourite` / `song_popular` for where the song came from; `duration_text` → "6 ghante 30 minute").
+  Follow-up (same day, developer: "Marrow style, unique day by day"): all texts rewritten with clear Marrow flavour
+  (haddiyan, khopdi, kabristan, crypt, skeleton, rattle 🦴💀), ≥ 14 variants per daily-song kind and ≥ 8 for the
+  rest; `push_texts.pick_for(kind, user_id, step, avoid)` = the listener's own fixed shuffled order (seed user id +
+  kind), step = local day number (recap: week, event kinds: count of earlier pushes of that kind) → no variant twice
+  in any 14 days in a row; title templates unique across kinds + `avoid` (titles sent today) → never the same title
+  twice a day. `pick()` (random) only for app news / the admin test (one text for everyone).
   Not changed (frontend, needs OTA): the Settings note still says "Around 11:00: …", the admin Push tab shows the new
-  kinds by their raw names. Tests: `test_push.py` 32 (DailySlotTests: the IST day 08:37 / 11:37 / 14:37 / 18:37 /
+  kinds by their raw names. Tests: `test_push.py` 35 (TextRotationTests, DailySlotTests: the IST day 08:37 / 11:37 / 14:37 / 18:37 /
   21:37, no repeats over 3 days, time zones, Monday recap inside the 5, quiet hours, song of the day for every
-  listener with history, popular fallback; HinglishTextTests), all backend 319.
+  listener with history, popular fallback; HinglishTextTests), all backend 322.
 - Tests: backend `ytmusic/tests/test_push.py` (23; 32 since 2026-12-27), `frontend/test/push.mjs` (48 desktop + 48 `MOBILE=1`; needs
   `PYTHON` + `SQLITE_PATH` for its manage.py calls). Untested without Firebase + a phone: real delivery, the
   notification icon / channels, cold-start taps through Android.

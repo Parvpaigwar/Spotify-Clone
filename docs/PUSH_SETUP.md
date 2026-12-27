@@ -93,7 +93,11 @@ bump `frontend/package.json` "version" to 1.3.0 and push the tag `v1.3.0` (Claud
 - Song of the day needs something to pick: a listener with no likes / plays gets this week's most played song among
   Marrow listeners; with no plays on the server at all nothing is sent ("no_song" in the cron's job summary).
 
-## What gets sent (texts: `backend/services/push_texts.py`, simple Hinglish, 5–6 variants each, picked at random)
+## What gets sent (texts: `backend/services/push_texts.py`, simple Hinglish with Marrow flavour)
+Texts: ≥ 14 variants per daily-song kind, ≥ 8 for the others. Each listener walks through a kind's variants in their own
+shuffled order (seeded by user id + kind), one step per local day (recap: per week; friend events / come back: per
+push), so the same variant of a kind never comes back within 14 days in a row, different listeners get different texts
+the same day, and every title is unique across kinds (never the same title twice in one day).
 Up to **5 a day** per listener (user decision 2026-12-27), in the phone's own time zone. Every daily song push plays
 its song on tap, comes from the listener's own taste (fallback: this week's most played song on Marrow), and is
 never a song any song push brought in the last 30 days (so never twice on one day). The server never calls YouTube.

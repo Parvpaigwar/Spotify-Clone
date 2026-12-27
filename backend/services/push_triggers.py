@@ -43,7 +43,7 @@ from ytmusic.models import LikedSong, LocalPlaylistItem, NotificationLog, Playba
 
 from . import push_service
 from .auth_service import GUEST_USERNAME
-from .push_texts import pick
+from .push_texts import pick, pick_for
 
 log = logging.getLogger("push")
 
@@ -85,8 +85,23 @@ def _safe(job):
     push_service.dispatch(job)
 
 
+def _text_step(user, kind: str, local: datetime) -> int:
+    """Where this listener is in a kind's variant cycle (push_texts.pick_for): the local day for the daily songs, the
+    week for the recap, else how many pushes of the kind they had."""
+    if kind in SONG_KINDS:
+        return local.date().toordinal()
+    if kind == "recap":
+        return local.date().toordinal() // 7
+    return NotificationLog.objects.filter(user=user, kind=kind).count()
+
+
 def _send(user, kind, data, key="", now=None, image="", text=None, **values):
-    title, body = pick(text or kind, **values)
+    now = now or timezone.now()
+    prefs = push_service.prefs_for(user)
+    local = push_service.local_now(prefs, now)
+    today = set(NotificationLog.objects.filter(user=user, sent_at__gte=push_service.local_day_start(prefs, now))
+                .values_list("title", flat=True))
+    title, body = pick_for(text or kind, user.pk, _text_step(user, kind, local), avoid=today, **values)
     return push_service.notify(user, kind, title, body, data, key=key, image=image, now=now)
 
 

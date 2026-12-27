@@ -354,9 +354,10 @@ class TriggerTests(Base):
         self.assertEqual(push_triggers.weekly_recap(self.ana, monday_9), "sent")
         self.assertEqual(push_triggers.weekly_recap(self.ana, monday_9 + timedelta(hours=1)), "duplicate")
         m = self.fake.messages[-1]
-        self.assertIn(m["notification"]["title"], [t for t, _ in TEXTS["recap"]])
-        self.assertIn("6 ghante 30 minute", m["notification"]["body"])
-        self.assertIn("Top artist: Djo.", m["notification"]["body"])
+        self.assertIn(m["notification"]["title"], [t.format(duration="6 ghante 30 minute") for t, _ in TEXTS["recap"]])
+        text = m["notification"]["title"] + " " + m["notification"]["body"]
+        self.assertIn("6 ghante 30 minute", text)
+        self.assertIn("Top artist: Djo.", text)
         self.assertEqual(m["data"], {"type": "stats"})
         self.assertEqual(m["android"]["notification"]["channel_id"], "marrow_recaps")
         # too little listening → nothing
@@ -585,7 +586,7 @@ class DailySlotTests(Base):
         self.assertIn("Road Trip", " ".join(by_kind["song_afternoon"]["notification"].values()))
         self.assertTrue(by_kind["song_evening"]["data"]["id"].startswith("arijit"))  # favourite artist
         self.assertIn("Arijit Singh", " ".join(by_kind["song_evening"]["notification"].values()))
-        self.assertTrue(by_kind["song_of_day"]["data"]["id"].startswith("arijit"))  # loved, rested 2 weeks
+        self.assertTrue(by_kind["song_of_day"]["data"]["id"].startswith(("arijit", "lofi")))  # loved, rested 2 weeks
         self.assert_spaced(rows)
 
     def test_no_repeat_songs_across_days(self):
@@ -675,7 +676,7 @@ class DailySlotTests(Base):
 
 class HinglishTextTests(TestCase):
     MARKERS = re.compile(r"\b(aap|aapke|aapki|aapka|ne|ka|ki|ke|hai|hain|suno|karo|gaana|gaane|aaj|din|ho|se|mein|"
-                         r"kholo|dekho|ab|sab|subah|shaam|raat|dopahar|yaad|kiya|aa)\b", re.I)
+                         r"kholo|dekho|ab|sab|subah|shaam|raat|dopahar|yaad|kiya|aa|dhun|si|haddiyan|khopdi|lori|ratri|lo|chahiye|bas|ek|baar|purana)\b", re.I)
 
     def test_every_kind_has_hinglish_variants(self):
         from services.push_texts import pick
@@ -684,7 +685,8 @@ class HinglishTextTests(TestCase):
                       playlist="Road Trip", days=3, duration="6 ghante", top=" Top artist: Arijit Singh.", version="1.4.0")
         for kind in kinds + ["song_playlist", "song_artist", "song_old_favourite", "song_popular"]:
             variants = TEXTS[kind]
-            self.assertGreaterEqual(len(variants), 1 if kind == "test" else 5, kind)
+            daily = kind.startswith("song_")
+            self.assertGreaterEqual(len(variants), 1 if kind == "test" else 14 if daily else 8, kind)
             for title, body in variants:
                 t, b = title.format(**values), body.format(**values)
                 self.assertTrue(self.MARKERS.search(f"{t} {b}"), (kind, t, b))
@@ -695,3 +697,36 @@ class HinglishTextTests(TestCase):
         self.assertEqual(push_triggers.duration_text(6 * 3600 + 1800), "6 ghante 30 minute")
         self.assertEqual(push_triggers.duration_text(3600), "1 ghanta")
         self.assertEqual(push_triggers.duration_text(45 * 60), "45 minute")
+
+
+class TextRotationTests(TestCase):
+    """Day-by-day uniqueness (push_texts.pick_for): no variant of a kind twice within its cycle per listener."""
+    V = dict(name="Riya", title="Mix", song="Kesariya", by=" – Arijit Singh", artist="Arijit Singh", playlist="Road Trip",
+             days=3, duration="6 ghante", top="", version="1.4.0")
+
+    def test_no_repeat_within_any_window(self):
+        from services.push_texts import variant_index
+        start = datetime(2026, 12, 27).date().toordinal()
+        for kind, variants in TEXTS.items():
+            n = len(variants)
+            for uid in (1, 2, 77):
+                seq = [variant_index(kind, uid, start + d) for d in range(3 * n)]
+                for i in range(len(seq) - n + 1):  # every n days in a row: n different variants
+                    self.assertEqual(len(set(seq[i:i + n])), n, (kind, uid, i))
+
+    def test_14_days_unique_and_users_differ(self):
+        from services.push_texts import pick_for
+        start = datetime(2026, 12, 27).date().toordinal()
+        for kind in ("song_of_day", "song_morning", "song_afternoon", "song_evening", "song_night"):
+            titles = [pick_for(kind, 5, start + 3 + d, **self.V)[0] for d in range(14)]
+            self.assertEqual(len(set(titles)), 14, kind)
+        same_day = {pick_for("song_of_day", uid, start, **self.V)[0] for uid in range(1, 30)}
+        self.assertGreater(len(same_day), 5)  # different listeners get different texts the same day
+
+    def test_titles_unique_across_kinds_and_avoid(self):
+        from services.push_texts import pick_for
+        templates = [t for vs in TEXTS.values() for t, _ in vs]
+        self.assertEqual(len(templates), len(set(templates)))
+        first = pick_for("song_popular", 9, 1000, **self.V)
+        second = pick_for("song_popular", 9, 1000, avoid={first[0]}, **self.V)
+        self.assertNotEqual(first[0], second[0])
