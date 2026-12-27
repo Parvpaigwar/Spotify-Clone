@@ -12,7 +12,11 @@ export async function launch(port = 9333) {
   const proc = spawn(CHROME, [
     "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`,
     "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required",
-    "--mute-audio", "--hide-scrollbars", "--force-device-scale-factor=1", "about:blank",
+    "--mute-audio", "--hide-scrollbars", "--force-device-scale-factor=1",
+    // FAKE_AUDIO=1: a timer-driven fake output instead of the Mac's audio device (seen 2026-12-27: with the Mac's
+    // audio output stuck, every song's clock stood still at 0:00 and MediaSource songs failed with error 3)
+    ...(process.env.FAKE_AUDIO === "1" ? ["--disable-audio-output"] : []),
+    "about:blank",
   ], { stdio: "ignore" });
   for (let i = 0; i < 50; i++) {
     try { const r = await fetch(`http://127.0.0.1:${port}/json/version`); if (r.ok) break; } catch {}
