@@ -117,10 +117,10 @@ try {
     await p.evaluate(`window.__marrowPush.views.open({ kind: 'profile' })`);
     const note = await waitFor(p, `document.querySelector('#notifMaster small')?.textContent.includes('in the Marrow app on your phone') && document.querySelector('#notifMaster small').textContent`);
     check("website: Settings → Notifications shows (applies to the phone)", !!note, note || "");
-    await p.evaluate(`document.querySelector('#notifCategories [data-cat="news"]').click()`);
-    const off = await until(async () => (await api("GET", "me/notifications", undefined, a)).data.notifications.categories.news === false);
-    check("website: a switch saves on the server", !!off);
-    await api("PATCH", "me/notifications", { categories: { news: true } }, a);
+    await p.evaluate(`document.querySelector('#notifMaster').click()`);
+    const off = await until(async () => (await api("GET", "me/notifications", undefined, a)).data.notifications.enabled === false);
+    check("website: the one switch saves on the server", !!off);
+    await api("PATCH", "me/notifications", { enabled: true }, a);
     check("website: no primer", !(await p.evaluate(`!!document.querySelector('#pushPrimer')`)));
     p.close();
   }
@@ -200,22 +200,13 @@ try {
 
   // ---- 5. Settings ----
   await p.evaluate(`window.__marrowPush.views.open({ kind: 'profile' })`);
-  await waitFor(p, `!!document.querySelector('#notifCategories [data-cat="recap"]')`, 6000);
+  await waitFor(p, `!!document.querySelector('#notifMaster')`, 6000);
   await p.evaluate(`document.querySelector('#notifMaster').scrollIntoView({ block: 'center' })`);
   await sleep(300);
   await shot(p, "settings.png");
-  await p.evaluate(`document.querySelector('#notifCategories [data-cat="recap"]').click()`);
-  check("setting: the five kinds (song of the day, no new releases)", (await p.evaluate(`[...document.querySelectorAll('#notifCategories [data-cat]')].map((b) => b.dataset.cat).join(',')`)) === "song_of_day,friends,recap,reminders,news");
-  check("setting: Weekly recap off saved", !!(await until(async () => (await api("GET", "me/notifications", undefined, a)).data.notifications.categories.recap === false)));
-  await p.evaluate(`document.querySelector('#notifQuiet').click()`);
-  check("setting: quiet hours off saved", !!(await until(async () => (await api("GET", "me/notifications", undefined, a)).data.notifications.quietHours.enabled === false)));
-  await p.evaluate(`document.querySelector('#notifQuiet').click()`);
-  await waitFor(p, `!!document.querySelector('#notifQuietStart')`, 3000);
-  await p.evaluate(`(() => { const i = document.querySelector('#notifQuietStart'); i.value = '23:15'; i.dispatchEvent(new Event('change')); })()`);
-  const q = await until(async () => { const n = (await api("GET", "me/notifications", undefined, a)).data.notifications; return n.quietHours.enabled && n.quietHours.start === "23:15" && n; });
-  check("setting: quiet hours start time + phone time zone saved", !!q && !!q.tz, q ? `${q.quietHours.start} ${q.tz}` : "");
+  check("setting: only ONE notifications switch (no kinds, no quiet hours)", !(await p.evaluate(`!!document.querySelector('#notifCategories, #notifQuiet')`)));
   await p.evaluate(`document.querySelector('#notifMaster').click()`);
-  check("setting: master off saved and the kinds hide", !!(await until(async () => (await api("GET", "me/notifications", undefined, a)).data.notifications.enabled === false)) && !(await p.evaluate(`!!document.querySelector('#notifCategories')`)));
+  check("setting: switch off saved", !!(await until(async () => (await api("GET", "me/notifications", undefined, a)).data.notifications.enabled === false)));
   await p.evaluate(`document.querySelector('#notifMaster').click()`);
   await until(async () => (await api("GET", "me/notifications", undefined, a)).data.notifications.enabled === true);
 
