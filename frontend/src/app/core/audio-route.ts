@@ -26,6 +26,7 @@
 //    itself still never routes in the app (it analyses a separate copy of the bytes, audio-analysis-track.ts).
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../environments/environment';
+import { playLog } from '../playback/playback-log';
 
 const isNative = (() => {
   try {
@@ -69,12 +70,20 @@ export const audioRoute = {
   wanted: false,
 };
 
-/** The shared AudioContext (created on first use; 'playback' latency = fewer glitches on phones). */
+/** The shared AudioContext (created on first use; 'playback' latency = fewer glitches on phones). The app asks for a
+ *  bigger output buffer still (NATIVE_LATENCY_S): Android starves a backgrounded app's audio thread, and every late
+ *  render quantum is a crackle when the buffer is small (2026-12-27: "the sound breaks up in the background",
+ *  equalizer on). Music only, no video to keep in sync; the lyrics follow the element's clock (≈ 0.1 s early at most). */
+const NATIVE_LATENCY_S = 0.15;
 export function audioContext(): AudioContext | null {
   if (audioRoute.context) return audioRoute.context;
   const Ctx = window.AudioContext || (window as any).webkitAudioContext;
   if (!Ctx) return null;
-  audioRoute.context = new Ctx({ latencyHint: 'playback' });
+  try {
+    audioRoute.context = new Ctx({ latencyHint: isNative ? NATIVE_LATENCY_S : 'playback' });
+  } catch {
+    audioRoute.context = new Ctx({ latencyHint: 'playback' });
+  }
   return audioRoute.context;
 }
 
@@ -136,11 +145,33 @@ function keepRunning(el: HTMLMediaElement, ctx: AudioContext): void {
   ctx.addEventListener('statechange', () => {
     if (ctx.state === 'running' || el.paused) return;
     console.info(`[audio] context ${ctx.state} while playing: resuming`);
+    playLog('audio', `context ${ctx.state} while playing (${document.visibilityState}): resuming`);
     kick();
     setTimeout(kick, 400);
   });
-  document.addEventListener('visibilitychange', kick);
+  document.addEventListener('visibilitychange', () => {
+    kick();
+    glitches(ctx, el, document.visibilityState === 'hidden' ? 'went to the background' : 'back on screen');
+  });
   window.addEventListener('pointerdown', kick, { capture: true, passive: true });
+  // routed sound that breaks up (an audio thread too late for the output) shows in the playback log, where the
+  // browser reports it (AudioContext.playoutStats; nothing elsewhere)
+  setInterval(() => !el.paused && glitches(ctx, el, document.visibilityState), 30_000);
+}
+
+let lastFallback = -1;
+/** Log the output's dropouts since the last look (fallback frames = silence the audio thread didn't deliver in time). */
+function glitches(ctx: AudioContext, el: HTMLMediaElement, when: string): void {
+  const st = (ctx as any).playoutStats;
+  if (!st || typeof st.fallbackFramesEvents !== 'number') return;
+  const n = st.fallbackFramesEvents;
+  const first = lastFallback < 0;
+  const more = first ? 0 : n - lastFallback;
+  lastFallback = n;
+  if (more > 0 || (first && when !== 'visible')) {
+    const lat = typeof st.averageLatency === 'number' ? `, latency ${Math.round(st.averageLatency)} ms` : ''; // (ms)
+    playLog('audio', `${more} dropouts (${Math.round(st.fallbackFramesDuration || 0)} ms in all)${lat}; ${when}, ${el.paused ? 'paused' : 'playing'}, base ${Math.round(ctx.baseLatency * 1000)} ms`, more > 5);
+  }
 }
 
 /** Is this URL served with CORS headers (or same-origin), so routed playback stays audible? */

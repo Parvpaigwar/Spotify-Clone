@@ -6,13 +6,21 @@
 //         → balance (stereo up-mix → splitter → left gain / right gain → merger → guard limiter, only engaged
 //           when an ear is above 100 %) → output
 //
-// Every switch is a parameter change (smoothed with setTargetAtTime, no clicks, no reconnecting while playing),
+// Every switch is a parameter change (smoothed with setTargetAtTime, no clicks; see below for the bypasses),
 // except the master switch, which connects input → balance directly (no equalizer / effects in between) when off.
 // The balance stage is always in the routed path (at 100 % / 100 % it is an exact pass-through), so balance works
 // with the equalizer on or off.
+//
+// Only what changes the sound is computed (2026-12-27, phone: "the sound breaks up while the app is in the background,
+// pause / play fixes it for a while", equalizer on): a branch whose level is 0 (limiter's dry or compressed side,
+// virtualizer side, balance guard) is disconnected, and stages that are an exact pass-through right now (bands all
+// at 0 dB, bass 0, balance 100 % / 100 %) are bypassed. Swaps happen only while both ways sound the same (a stage
+// is bypassed once its gains have ramped to neutral, SETTLE_MS later; it is put back BEFORE its gains move), so no
+// click. Fewer nodes = less work for the audio thread, which Android starves when the app is in the background.
 import { BAND_FREQS, EqSettings } from './eq-model';
 
 const RAMP = 0.03; // s, time constant of every parameter change
+const SETTLE_MS = 250; // a ramp to neutral is over (≈ 8 time constants) → the stage may be bypassed
 const dbToGain = (db: number) => Math.pow(10, db / 20);
 
 export class EqGraph {
@@ -33,6 +41,14 @@ export class EqGraph {
   private readonly post: GainNode;
   private readonly clip: WaveShaperNode;
   private readonly balIn: GainNode;
+  /** before the balance stage: the equalizer's end (master on) or the input (master off) */
+  private readonly pre: GainNode;
+  private readonly bMerge: ChannelMergerNode;
+  private readonly split: ChannelSplitterNode;
+  private readonly sideL: GainNode;
+  private readonly sideR: GainNode;
+  /** edges / stages wired right now (edge: connected unless `off` waits; stage: `on` = computed, false = bypassed) */
+  private readonly edges = new Map<string, { off: any; on?: boolean | null }>();
   private readonly earL: GainNode;
   private readonly earR: GainNode;
   private readonly guardDry: GainNode;
@@ -64,22 +80,21 @@ export class EqGraph {
     this.bassPeak.Q.value = 0.9;
     this.bassShelf.gain.value = 0;
     this.bassPeak.gain.value = 0;
-    this.bandsOut.connect(this.bassShelf).connect(this.bassPeak);
+    this.bassShelf.connect(this.bassPeak); // (bandsOut → bass filters, or straight to split: stage 'bass')
 
     // virtualizer: L = mid + side·k, R = mid − side·k, computed as identity + an extra side path (k − 1), so 0 % is
     // exactly the original. The extra side is high-passed (bass stays centred, no boom) + a 12 ms delayed copy.
-    const split = ctx.createChannelSplitter(2);
+    const split = (this.split = ctx.createChannelSplitter(2));
     const merge = ctx.createChannelMerger(2);
     this.bassPeak.connect(split);
     split.connect(merge, 0, 0);
     split.connect(merge, 1, 1);
-    const sideL = ctx.createGain();
+    const sideL = (this.sideL = ctx.createGain());
     sideL.gain.value = 0.5;
-    const sideR = ctx.createGain();
+    const sideR = (this.sideR = ctx.createGain());
     sideR.gain.value = -0.5;
     const side = ctx.createGain();
-    split.connect(sideL, 0);
-    split.connect(sideR, 1);
+    // (split → sideL / sideR: connected only while the virtualizer is on, see apply())
     sideL.connect(side);
     sideR.connect(side);
     const hp = ctx.createBiquadFilter();
@@ -109,8 +124,9 @@ export class EqGraph {
     this.wet = ctx.createGain();
     this.comp = ctx.createDynamicsCompressor();
     this.post = ctx.createGain();
-    this.boost.connect(this.dry).connect(this.post);
-    this.boost.connect(this.comp).connect(this.wet).connect(this.post);
+    // (boost → dry / boost → comp: only the side that is heard is connected, see apply())
+    this.dry.connect(this.post);
+    this.comp.connect(this.wet).connect(this.post);
     this.clip = ctx.createWaveShaper();
     this.clip.curve = softClipCurve();
     this.clip.oversample = '2x';
@@ -118,12 +134,13 @@ export class EqGraph {
 
     // balance: up-mix to stereo first (a mono source would otherwise land in the left ear only: the splitter reads
     // channels 'discrete'), then one gain per ear. Levels above 100 % go through a guard limiter (no clipping).
+    this.pre = ctx.createGain();
     this.balIn = ctx.createGain();
     this.balIn.channelCount = 2;
     this.balIn.channelCountMode = 'explicit';
     this.balIn.channelInterpretation = 'speakers';
     const bSplit = ctx.createChannelSplitter(2);
-    const bMerge = ctx.createChannelMerger(2);
+    const bMerge = (this.bMerge = ctx.createChannelMerger(2));
     this.earL = ctx.createGain();
     this.earR = ctx.createGain();
     this.balIn.connect(bSplit);
@@ -142,7 +159,49 @@ export class EqGraph {
     const guardClip = ctx.createWaveShaper(); // the compressor's attack lets a few samples through: never above 1
     guardClip.curve = softClipCurve();
     guardClip.oversample = '2x';
-    bMerge.connect(this.guard).connect(guardClip).connect(this.guardWet).connect(this.output);
+    // (bMerge → guard: only while an ear is above 100 %, see applyEars())
+    this.guard.connect(guardClip).connect(this.guardWet).connect(this.output);
+  }
+
+  /** Connect an edge now, or disconnect it once its ramp to silence is over (SETTLE_MS). */
+  private edge(key: string, on: boolean, from: AudioNode, to: AudioNode, output = 0): void {
+    const e = this.edges.get(key);
+    if (on) {
+      if (e) return void (clearTimeout(e.off), (e.off = null));
+      from.connect(to, output);
+      this.edges.set(key, { off: null });
+      return;
+    }
+    if (!e || e.off) return;
+    e.off = setTimeout(() => {
+      if (this.edges.get(key) !== e) return;
+      this.edges.delete(key);
+      try {
+        from.disconnect(to, output);
+      } catch {}
+    }, SETTLE_MS);
+  }
+
+  /** A stage that is either computed (`on`) or bypassed: on switches at once (its params are still neutral and
+   *  ramp after the swap), off waits until they have ramped to neutral. Both edges change in the same task. */
+  private stage(key: string, on: boolean, from: AudioNode, through: AudioNode, to: AudioNode): void {
+    const e = this.edges.get(key) ?? { off: null as any, on: null as boolean | null };
+    this.edges.set(key, e);
+    const swap = (v: boolean) => {
+      if (e.on === v) return;
+      const was = e.on;
+      e.on = v;
+      if (was !== null && was !== undefined) {
+        try {
+          from.disconnect(was ? through : to);
+        } catch {}
+      }
+      from.connect(v ? through : to);
+    };
+    clearTimeout(e.off);
+    e.off = null;
+    if (on || e.on === null) return swap(on);
+    if (e.on) e.off = setTimeout(() => swap(false), SETTLE_MS);
   }
 
   /** Apply settings (smoothly). Rebuilds only the band filters when the band count changes. */
@@ -177,6 +236,13 @@ export class EqGraph {
     set(this.comp.release, l.release / 1000);
     set(this.dry.gain, l.on ? 0 : 1);
     set(this.wet.gain, l.on ? 1 : 0);
+    // computed only while heard (see the top of the file)
+    this.edge('dry', !l.on, this.boost, this.dry);
+    this.edge('comp', l.on, this.boost, this.comp);
+    this.edge('sideL', virt > 0, this.split, this.sideL, 0);
+    this.edge('sideR', virt > 0, this.split, this.sideR, 1);
+    this.stage('bands', this.filters.some((_, i) => Math.abs(eq ? s.gains[i] ?? 0 : 0) >= 0.01), this.head, this.filters[0], this.bandsOut);
+    this.stage('bass', bass > 0, this.bandsOut, this.bassShelf, this.split);
     set(this.post.gain, dbToGain(l.on ? l.postGain : 0));
     this.ears = { left: s.balance.left / 100, right: s.balance.right / 100 };
     this.applyEars();
@@ -196,6 +262,9 @@ export class EqGraph {
     const hot = Math.max(left, right) > 1.001;
     this.guardDry.gain.setTargetAtTime(hot ? 0 : 1, t, RAMP);
     this.guardWet.gain.setTargetAtTime(hot ? 1 : 0, t, RAMP);
+    this.edge('guard', hot, this.bMerge, this.guard);
+    const even = this.solo === null && Math.abs(left - 1) < 0.001 && Math.abs(right - 1) < 0.001;
+    this.stage('balance', !even, this.pre, this.balIn, this.output);
   }
 
   /** Test hook: the values the chain uses right now. */
@@ -210,6 +279,8 @@ export class EqGraph {
       post: +this.post.gain.value.toFixed(3),
       balance: { left: +this.earL.gain.value.toFixed(3), right: +this.earR.gain.value.toFixed(3), guard: +this.guardWet.gain.value.toFixed(2), solo: this.solo },
       ctx: this.ctx.state,
+      /** connected / computed right now (bypassed stages and silent branches: false) */
+      edges: Object.fromEntries([...this.edges].map(([k, e]) => [k, e.on === undefined ? !e.off : !!e.on])),
     };
   }
 
@@ -224,17 +295,21 @@ export class EqGraph {
     } catch {}
     if (on) {
       this.input.connect(this.head);
-      this.clip.connect(this.balIn);
+      this.clip.connect(this.pre);
     } else {
-      this.input.connect(this.balIn); // master off: only the balance (a pass-through at 100 % / 100 %)
+      this.input.connect(this.pre); // master off: only the balance (bypassed at 100 % / 100 %)
     }
   }
 
   private buildBands(count: number): void {
     const freqs = BAND_FREQS[count as 5 | 10 | 12];
+    // the head's edge into the bands (stage 'bands') points at the old first filter: start that stage over
     try {
       this.head.disconnect();
     } catch {}
+    const st = this.edges.get('bands');
+    if (st) clearTimeout(st.off);
+    this.edges.delete('bands');
     for (const f of this.filters) f.disconnect();
     this.filters = freqs.map((hz, i) => {
       const f = this.ctx.createBiquadFilter();
@@ -247,9 +322,9 @@ export class EqGraph {
       f.gain.value = 0;
       return f;
     });
-    let node: AudioNode = this.head;
-    for (const f of this.filters) node = node.connect(f);
-    node.connect(this.bandsOut);
+    let node: AudioNode = this.filters[0];
+    for (const f of this.filters.slice(1)) node = node.connect(f);
+    node.connect(this.bandsOut); // (head → first filter or → bandsOut: stage 'bands' in apply())
     this.bandCount = count;
   }
 }

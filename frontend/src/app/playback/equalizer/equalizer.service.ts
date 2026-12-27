@@ -543,6 +543,7 @@ export class EqualizerService {
       testEar: (side: 'left' | 'right') => this.zone.run(() => this.testEar(side)),
       settings: () => this.settings(),
       graph: () => this.graph?.snapshot() ?? null,
+      context: () => audioRoute.context,
       routed: () => audioRoute.routed,
       stream: () => this.stream?.info ?? null,
       open: () => this.zone.run(() => this.open()),
