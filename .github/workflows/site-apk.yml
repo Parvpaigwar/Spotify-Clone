@@ -1,0 +1,109 @@
+# The website's Download button always gives the NEWEST app (user decision 2026-12-27): every push to main that
+# touches the frontend builds a signed APK from that commit (same keystore, same versionName/versionCode as the
+# current version in frontend/package.json) and puts it on the GitHub PRE-release `web-bundle` as `marrow.apk`
+# (label "Marrow <version>"). marrow.fly.dev/download/marrow.apk redirects there (frontend/deploy-web/Caddyfile).
+# Why a pre-release: the in-app update check and update push look only at real vX.Y.Z releases, so phones that already
+# run this version are never asked to update. Same version + same key = installs over the old app, data stays; those
+# phones get the same code by OTA anyway. A real new version is still a tag vX.Y.Z → android-release.yml (rare).
+name: Website APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "public/**"
+      - ".github/workflows/site-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # upload the pre-release asset
+
+concurrency:
+  group: site-apk
+  cancel-in-progress: true # only the newest main matters
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - run: npm ci
+
+      - name: Version from package.json (1.3.1 → versionName v1.3.1, versionCode 10301, like a v1.3.1 tag)
+        id: ver
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          [[ "$V" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "package.json version must be X.Y.Z, got $V"; exit 1; }
+          CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+          echo "version=$V" >> "$GITHUB_OUTPUT"; echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "version $V, versionCode $CODE"
+
+      - name: Build the web app for the phone (App mode, Fly API, songs from Cloudinary)
+        run: npm run build
+        env:
+          MARROW_API_URL: https://marrow-bones-api.fly.dev/api/v1
+          VITE_CLOUDINARY_CLOUD_NAME: yw5hugio
+          MARROW_GOOGLE_CLIENT_ID: ${{ vars.MARROW_GOOGLE_CLIENT_ID }}
+
+      - run: npx cap sync android
+
+      - name: Firebase config for push notifications (optional)
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "GOOGLE_SERVICES_JSON not set: APK without push notifications"; exit 0; fi
+          if printf '%s' "$GOOGLE_SERVICES_JSON" | head -c 1 | grep -q '{'; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          else
+            printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
+          fi
+          node -e "const j=require('./android/app/google-services.json'); if(!j.client?.some(c=>c.client_info?.android_client_info?.package_name==='com.parvpaigwar.marrow')) { console.error('google-services.json has no Android app com.parvpaigwar.marrow'); process.exit(1) }"
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+
+      - name: Signing key from secrets
+        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/marrow-release.p12"
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+
+      - name: Build the signed APK
+        working-directory: frontend/android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/marrow-release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MARROW_VERSION_CODE: ${{ steps.ver.outputs.code }}
+          MARROW_VERSION_NAME: v${{ steps.ver.outputs.version }}
+
+      - name: Check it
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/marrow.apk"
+          rm -f "$RUNNER_TEMP/marrow-release.p12"
+          ls -l "$RUNNER_TEMP/marrow.apk"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/marrow.apk" | head -3
+
+      - name: Publish as web-bundle/marrow.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.ver.outputs.version }}
+        run: |
+          if ! gh release view web-bundle >/dev/null 2>&1; then
+            gh release create web-bundle --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Live app update (web bundle)" --notes "Downloaded automatically by the Marrow Android app."
+          fi
+          gh release upload web-bundle "$RUNNER_TEMP/marrow.apk#Marrow $V" --clobber

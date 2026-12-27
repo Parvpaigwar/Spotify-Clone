@@ -34,8 +34,9 @@ if (isIOS) { const n = $('[data-ios-note]'); if (n) n.hidden = false; }
 // GitHub allows 60 anonymous requests per hour per IP. The markup starts as a working Download link (crawlers, no-JS
 // visitors and a rate-limited API still get the APK); the API only adds version, size and checksum, and only a
 // definite "no release / no marrow.apk asset" answer switches the button to "Coming soon".
-const RELEASE_API = 'https://api.github.com/repos/Parvpaigwar/Spotify-Clone/releases/latest';
-const RELEASE_KEY = 'marrowApkReleaseSS';
+// The file = web-bundle/marrow.apk (the newest app, built from main by site-apk.yml; label "Marrow <version>").
+const RELEASE_API = 'https://api.github.com/repos/Parvpaigwar/Spotify-Clone/releases/tags/web-bundle';
+const RELEASE_KEY = 'marrowApkSiteSS';
 async function latestApk() {
   try {
     const hit = JSON.parse(sessionStorage.getItem(RELEASE_KEY) || 'null');
@@ -49,7 +50,8 @@ async function latestApk() {
       const rel = await r.json();
       const asset = (rel.assets || []).find((a) => a.name === 'marrow.apk');
       const m = /^sha256:([0-9a-f]{64})$/i.exec(asset && asset.digest ? String(asset.digest) : '');
-      apk = asset ? { tag: rel.tag_name || '', size: asset.size || 0, sha256: m ? m[1].toLowerCase() : '' } : { none: true };
+      const ver = /(\d+\.\d+\.\d+)/.exec(String(asset && asset.label || ''));
+      apk = asset ? { tag: ver ? 'v' + ver[1] : '', size: asset.size || 0, sha256: m ? m[1].toLowerCase() : '' } : { none: true };
     }
   } catch { apk = null; }
   try { sessionStorage.setItem(RELEASE_KEY, JSON.stringify({ at: Date.now(), apk })); } catch { /* ignore */ }
@@ -74,7 +76,7 @@ async function latestApk() {
   }
   const box = $('[data-apk-meta]');
   if (!box) return;
-  $('[data-apk-ver]', box).textContent = ['Version ' + apk.tag.replace(/^v/, ''), apk.size ? `${(apk.size / 1e6).toFixed(1)} MB` : ''].filter(Boolean).join(' · ');
+  $('[data-apk-ver]', box).textContent = [apk.tag ? 'Version ' + apk.tag.replace(/^v/, '') : '', apk.size ? `${(apk.size / 1e6).toFixed(1)} MB` : ''].filter(Boolean).join(' · ');
   const sumRow = $('[data-apk-sum]', box);
   if (apk.sha256) {
     const code = $('code', sumRow);
