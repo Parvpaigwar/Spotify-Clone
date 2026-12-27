@@ -86,17 +86,33 @@ bump `frontend/package.json` "version" to 1.3.0 and push the tag `v1.3.0` (Claud
   notifications"), or the listener never allowed notifications (Profile → Settings → Notifications asks again; if
   Android says "blocked", it's Android settings → Apps → Marrow Music → Notifications).
 - Quiet hours hold pushes until they end (default 22:00–08:00 in the phone's time zone); the admin test ignores them.
-- Caps: at most 3 non-friend pushes per listener per 24 h and one per kind (friend events: 10), each follow /
-  recap / song of the day once (`backend/services/push_service.py`). Admin messages and the test are not capped.
+- Caps: at most 5 non-friend pushes per listener per local day, ≥ 2.5 h apart (the song of the day is exempt from the
+  spacing), one per kind a day (friend events: their own cap of 10 / 24 h, no spacing), each follow / recap / daily
+  song once (`backend/services/push_service.py`). Admin messages, app news and the test are not capped. The cron's
+  job summary shows per kind why nothing went out (`not_now`, `quiet`, `too_soon`, `capped`, `inactive`, `no_song` …).
 - Song of the day needs something to pick: a listener with no likes / plays gets this week's most played song among
   Marrow listeners; with no plays on the server at all nothing is sent ("no_song" in the cron's job summary).
 
-## What gets sent (texts: `backend/services/push_texts.py`, 4–5 variants each, picked at random)
-| Kind | When | Setting |
-|---|---|---|
-| Song of the day (tap = plays it) | daily from 11:00 local, a song they love but haven't played for 2 weeks, never the same twice in 30 days; else this week's popular song | Song of the day |
-| Follow / Jam join / Bone Blend join / playlist saved | when it happens (once per person and thing) | Friends |
-| Weekly recap | Monday from 09:00 local (≥ 10 min listened last week) | Weekly recap |
-| Come back | ≥ 48 h without a play, 18:00–21:59 local, at most every 3 days, stops after 3 unanswered until they play again | Come-back nudges |
-| New Marrow version | after a real release (android-release.yml) | App news |
-| Admin message | Admin → Push: everyone (App news on) or one listener (only their master switch counts) | App news / — |
+## What gets sent (texts: `backend/services/push_texts.py`, simple Hinglish, 5–6 variants each, picked at random)
+Up to **5 a day** per listener (user decision 2026-12-27), in the phone's own time zone. Every daily song push plays
+its song on tap, comes from the listener's own taste (fallback: this week's most played song on Marrow), and is
+never a song any song push brought in the last 30 days (so never twice on one day). The server never calls YouTube.
+
+| Kind | When (local time) | Song / content | Setting |
+|---|---|---|---|
+| Subah (`song_morning`) | 08:30–10:29 | a calm song of their own (lofi / acoustic / unplugged… in the name), else their taste | Song of the day |
+| **Song of the day** (`song_of_day`) | 11:00–14:59, ALWAYS (every listener; exempt from the 2.5 h spacing) | loved but not played for 2 weeks; else this week's popular song | Song of the day |
+| Dopahar (`song_afternoon`) | 14:00–17:29 | a song from a playlist they made ("Road Trip se: …") | Song of the day |
+| Shaam (`song_evening`) | 18:00–20:59 | a song by their favourite artist (plays of 30 days + likes) | Song of the day |
+| Raat (`song_night`) | 21:00–21:59 ("sone se pehle") | a calm song, else an old liked song not played for a month | Song of the day |
+| Follow / Jam join / Bone Blend join / playlist saved | when it happens (once per person and thing; own cap) | — | Friends |
+| Weekly recap | Monday from 09:00 (≥ 10 min listened last week) | "Pichhle hafte aapne 6 ghante 30 minute gaane sune" | Weekly recap |
+| Come back | ≥ 48 h without a play, 18:00–21:59, at most every 3 days, stops after 3 unanswered until they play again | — | Come-back nudges |
+| New Marrow version | after a real release (android-release.yml) | — | App news |
+| Admin message | Admin → Push: everyone (App news on) or one listener (only their master switch counts) | admin's own text | App news / — |
+
+- Subah / dopahar / shaam / raat only go to listeners who played something in the last 14 days (someone who stopped
+  gets the song of the day and the come-back nudges, not 5 a day). They skip songs played in the last 3 days.
+- Daily song pushes are skipped (not held) in quiet hours; the next hourly run inside the window tries again.
+- A typical day in India (cron at :07 UTC = :37 IST): 08:37 subah · 11:37 song of the day · 14:37 dopahar · 18:37
+  shaam · 21:37 raat. On a Monday the recap takes one of these places (5 a day at most).

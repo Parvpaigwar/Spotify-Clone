@@ -5,7 +5,7 @@
                     quietHours{enabled, start "22:00", end "08:00"}, tz, tzOffset}
 - admin/push        GET stats (+ what admins sent) · admin/push/test POST · admin/push/search GET ?q= (listeners +
                     songs for the composer) · admin/push/broadcast POST {title, body, link, dryRun, userId?}
-- internal/push/run POST {job: all|recap|song|comeback|queued|app_release, version} with `X-Push-Token: <PUSH_CRON_TOKEN>`
+- internal/push/run POST {job: all|recap|song|slots|comeback|queued|app_release, version} with `X-Push-Token: <PUSH_CRON_TOKEN>`
   (404 when the server has no PUSH_CRON_TOKEN, 403 on a wrong one): the hourly GitHub Actions cron.
 """
 
@@ -135,6 +135,6 @@ def internal_run(request):
     job = str(body.get("job") or "all")
     if job == "app_release":
         return JsonResponse(push_triggers.app_release(str(body.get("version") or "")))
-    if job not in ("all", "recap", "song", "comeback", "queued"):
-        return error("BAD_REQUEST", "job = all | recap | song | comeback | queued | app_release", 400)
+    if job not in ("all", "recap", "song", "slots", "comeback", "queued"):
+        return error("BAD_REQUEST", "job = all | recap | song | slots | comeback | queued | app_release", 400)
     return JsonResponse(push_triggers.run_scheduled(job))

@@ -6,7 +6,8 @@ docs/PUSH_SETUP.md).
 - OAuth2: a JWT signed with the key (PyJWT + cryptography, RS256) is exchanged at Google's token endpoint for an
   access token (scope firebase.messaging), cached until a minute before it expires.
 - `notify(user, kind, ...)` is the ONE door every trigger goes through: the listener's devices, their settings
-  (master switch, category, quiet hours in the phone's time zone), dedupe keys, daily caps, then FCM. A dead token
+  (master switch, category, quiet hours in the phone's time zone), dedupe keys, daily caps (5 a local day + 2.5 h
+  apart; friend events 10 / 24 h on their own), then FCM. A dead token
   (UNREGISTERED / invalid registration token / sender mismatch) disables that device.
 - Sending happens on one background thread (`dispatch`), so a follow / Jam join never waits on Google; under
   `manage.py test` it runs inline.
@@ -45,6 +46,9 @@ CATEGORIES = ("song_of_day", "friends", "recap", "reminders", "news")
 KIND_CATEGORY = {
     "follow": "friends", "jam_join": "friends", "blend_join": "friends", "playlist_saved": "friends",
     "song_of_day": "song_of_day", "recap": "recap", "come_back": "reminders",
+    # the other daily song pushes (subah / dopahar / shaam / raat, push_triggers.SLOTS) use the same switch
+    "song_morning": "song_of_day", "song_afternoon": "song_of_day", "song_evening": "song_of_day",
+    "song_night": "song_of_day",
     "news": "news", "app_release": "news", "test": None, "admin_message": None,
 }
 FRIEND_KINDS = {k for k, c in KIND_CATEGORY.items() if c == "friends"}
@@ -55,7 +59,9 @@ CHANNEL = {"song_of_day": "marrow_song_of_day", "friends": "marrow_friends", "re
 ICON = "ic_stat_marrow"  # res/drawable/ic_stat_marrow.xml (monochrome skull)
 COLOR = "#9B6BFF"
 
-DAILY_CAP = 3  # non-friend pushes per listener per 24 h
+DAILY_CAP = 5  # non-friend pushes per listener per local calendar day (user decision 2026-12-27: up to 5 a day)
+SPACING = timedelta(hours=2, minutes=30)  # at least this long between two non-friend pushes
+SPACING_EXEMPT = {"song_of_day"}  # always goes out in its window (the others wait 2.5 h after it instead)
 FRIENDS_DAILY_CAP = 10  # friend events have their own, larger cap
 QUEUE_MAX_AGE = timedelta(hours=14)  # a held (quiet hours) push older than this is dropped
 COUNTED = ("sent", "queued")  # statuses that count for caps and dedupe
@@ -282,26 +288,38 @@ def active_devices(user):
 
 # ---------- the one door ----------
 
-def _blocked(user, kind: str, key: str, now: datetime) -> str | None:
+def local_day_start(prefs: NotificationPrefs, now: datetime) -> datetime:
+    """Midnight of the listener's current local day (the daily cap counts per local calendar day: a rolling 24 h
+    window would block today's 08:37 push because yesterday's ran at 08:45)."""
+    local = local_now(prefs, now)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _blocked(user, kind: str, key: str, now: datetime, day_start: datetime | None = None) -> str | None:
     logs = NotificationLog.objects.filter(user=user, status__in=COUNTED)
     if key and logs.filter(key=key).exists():
         return "duplicate"
     if kind in UNCAPPED:
         return None  # the admin's test / messages and app news: not capped (rare and deliberate)
-    day = logs.filter(sent_at__gt=now - timedelta(hours=24), sent_at__lte=now)
     if kind in FRIEND_KINDS:
+        day = logs.filter(sent_at__gt=now - timedelta(hours=24), sent_at__lte=now)
         return "capped" if day.filter(kind__in=FRIEND_KINDS).count() >= FRIENDS_DAILY_CAP else None
     # one per kind per day: a 20 h window, so a daily push that ran a little later yesterday still goes out today
     if logs.filter(kind=kind, sent_at__gt=now - timedelta(hours=20)).exists():
         return "capped"
-    others = day.exclude(kind__in=FRIEND_KINDS | UNCAPPED)
-    return "capped" if others.count() >= DAILY_CAP else None
+    others = logs.exclude(kind__in=FRIEND_KINDS | UNCAPPED)
+    since = day_start if day_start is not None else now - timedelta(hours=24)
+    if others.filter(sent_at__gte=since, sent_at__lte=now).count() >= DAILY_CAP:
+        return "capped"
+    if kind not in SPACING_EXEMPT and others.filter(sent_at__gt=now - SPACING, sent_at__lte=now).exists():
+        return "too_soon"
+    return None
 
 
 def notify(user, kind: str, title: str, body: str, data: dict | None = None, key: str = "", image: str = "",
            now: datetime | None = None) -> str:
     """Decide and send one push. Returns what happened: sent | queued | failed | unconfigured | no_devices |
-    off | duplicate | capped."""
+    off | duplicate | capped | too_soon."""
     now = now or timezone.now()
     category = KIND_CATEGORY.get(kind, "news")
     devices = list(active_devices(user))
@@ -310,7 +328,7 @@ def notify(user, kind: str, title: str, body: str, data: dict | None = None, key
     prefs = prefs_for(user)
     if (kind != "test" and not prefs.enabled) or (category is not None and not prefs.categories.get(category, True)):
         return "off"
-    reason = _blocked(user, kind, key, now)
+    reason = _blocked(user, kind, key, now, local_day_start(prefs, now))
     if reason:
         return reason
     data = {"type": "home", **(data or {})}

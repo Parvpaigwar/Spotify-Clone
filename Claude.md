@@ -1829,7 +1829,7 @@ Firebase Cloud Messaging for the Android app, everything built and tested; push 
 developer does the Firebase console steps. No keys / `google-services.json` in the repo, ever.
 User decisions 2026-12-14: NO new-release pushes (also not crowd-reported by phones; removed, `KnownRelease` dropped in
 migration 0015); a daily **Song of the day** instead; come-back nudge after 2 days (replaces "we miss you" after 14);
-every text in Marrow's voice with 4–5 random variants (`backend/services/push_texts.py`); admin composer to everyone
+every text in Marrow's voice with 4–5 random variants (`backend/services/push_texts.py`; Hinglish since 2026-12-27, below); admin composer to everyone
 or one listener.
 - **Native (APK 1.3.0)**: `@capacitor/push-notifications` 7.0.7 (capacitor.settings.gradle / capacitor.build.gradle);
   `google-services.json` written by `android-release.yml` from the repo secret `GOOGLE_SERVICES_JSON` (raw or base64;
@@ -1857,7 +1857,7 @@ or one listener.
   `api/views/push.py`; models `PushDevice`, `NotificationPrefs`, `NotificationLog` (`sent_at` = the `now` notify was
   given), migrations 0014 + 0015): FCM HTTP v1 with an OAuth2 token from the service account in env
   `FIREBASE_SERVICE_ACCOUNT` (raw/base64; JWT RS256 via PyJWT + cryptography, cached), dead tokens (UNREGISTERED /
-  invalid token / sender mismatch) disable the device; caps 3/24 h + 1 per kind per 20 h (friends: 10/24 h; test /
+  invalid token / sender mismatch) disable the device; caps 3/24 h (5 per local day + 2.5 h apart since 2026-12-27, below) + 1 per kind per 20 h (friends: 10/24 h; test /
   admin messages / app news uncapped), dedupe keys, quiet hours → `queued`, sent by the hourly run when over (dropped
   after 14 h); unset key → `unconfigured` + one log line. Categories: song_of_day, friends, recap, reminders, news.
   Sending runs on its own background thread (inline in tests).
@@ -1874,6 +1874,23 @@ or one listener.
   comeback | queued) with `X-Push-Token` = secret `PUSH_CRON_TOKEN` (also a Fly secret; unset → 404 and the job is a
   no-op); `manage.py send_scheduled_push` does the same by hand. `android-release.yml` posts `{job: app_release}`
   after a real release.
-- Tests: backend `ytmusic/tests/test_push.py` (23), `frontend/test/push.mjs` (48 desktop + 48 `MOBILE=1`; needs
+- **5 a day + Hinglish (2026-12-27, branch f1227-push5, BACKEND ONLY: no app update needed)**: user: "ek din me 5-6
+  notification, alag alag time pe, song of the day to bhejna hi hai agar user ne suna hai, sab Hinglish mein".
+  `push_service`: `DAILY_CAP` 5 per LOCAL calendar day (was 3 / rolling 24 h), `SPACING` 2.5 h between non-friend
+  pushes (`too_soon`; the song of the day is exempt), friend events unchanged (10 / 24 h). New kinds `song_morning`
+  (subah 08:30–10:29, calm pick), `song_afternoon` (dopahar 14:00–17:29, from a playlist they made), `song_evening`
+  (shaam 18:00–20:59, favourite artist), `song_night` (raat 21:00–21:59, calm / old liked song) = `push_triggers.SLOTS`,
+  all in category `song_of_day` (the app's existing "Song of the day" switch turns all 5 off; channel
+  `marrow_song_of_day`), data `{type: song, …}` like the song of the day. Each: own taste → this week's popular song;
+  never a song any song push (or admin song message) brought in 30 days; skips songs played in 3 days; only for
+  listeners with a play in the last 14 days; skipped (not queued) in quiet hours. Song of the day: every listener,
+  11:00–14:59. `run_scheduled` order: song of the day, recap, come back, then the slots (new cron job name `slots`).
+  ALL texts in simple Hinglish, 5–6 variants (`push_texts.py`; extra text kinds `song_playlist` / `song_artist` /
+  `song_old_favourite` / `song_popular` for where the song came from; `duration_text` → "6 ghante 30 minute").
+  Not changed (frontend, needs OTA): the Settings note still says "Around 11:00: …", the admin Push tab shows the new
+  kinds by their raw names. Tests: `test_push.py` 32 (DailySlotTests: the IST day 08:37 / 11:37 / 14:37 / 18:37 /
+  21:37, no repeats over 3 days, time zones, Monday recap inside the 5, quiet hours, song of the day for every
+  listener with history, popular fallback; HinglishTextTests), all backend 319.
+- Tests: backend `ytmusic/tests/test_push.py` (23; 32 since 2026-12-27), `frontend/test/push.mjs` (48 desktop + 48 `MOBILE=1`; needs
   `PYTHON` + `SQLITE_PATH` for its manage.py calls). Untested without Firebase + a phone: real delivery, the
   notification icon / channels, cold-start taps through Android.
