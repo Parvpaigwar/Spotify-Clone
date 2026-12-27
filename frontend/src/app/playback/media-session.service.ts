@@ -6,31 +6,21 @@
 //  - Website and iOS: the web Media Session API (navigator.mediaSession), unchanged.
 // Note: while a web-mode video song plays, the video player (its own frame) may show its own info there instead.
 import { DestroyRef, Injectable, effect, inject } from '@angular/core';
-import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { PluginListenerHandle } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import { StoredSong } from '../core/models';
 import { AccountService } from '../core/account.service';
 import { MODE_SWITCH } from '../core/mode';
 import { PlayerService } from './player.service';
 
-// playpause = the earbuds / headset play-pause key (APKs after 1.2.0): decided here from what really plays
-type NativeAction = 'play' | 'pause' | 'playpause' | 'stop' | 'nexttrack' | 'previoustrack' | 'seekto';
-interface MarrowMediaPlugin {
-  setMetadata(options: { title: string; artist: string; album: string; artwork?: string }): Promise<void>;
-  setPlaybackState(options: { state: 'playing' | 'paused' | 'none'; position?: number; duration?: number }): Promise<void>;
-  setPositionState(options: { position: number; duration: number; playbackRate?: number }): Promise<void>;
-  addListener(event: 'action', cb: (e: { action: NativeAction; seekTime?: number; at?: number }) => void): Promise<PluginListenerHandle>;
-  addListener(event: 'becomingNoisy', cb: () => void): Promise<PluginListenerHandle>;
-}
+import { MarrowMedia, MOCK, NativeAction } from './marrow-media';
+import { BackgroundPlayService } from './background-play.service';
+import { playLog } from './playback-log';
+
 interface MediaActions {
   next: () => void;
   previous: () => void;
   playPause: () => void;
 }
-// Only a proxy; nothing is called on the website (isPluginAvailable is false there). Dev builds: a test can stand in
-// for the Android plugin with window.__marrowMediaMock (set before the app starts; test/resume-remote.mjs).
-const MOCK: MarrowMediaPlugin | null = MODE_SWITCH ? (window as any).__marrowMediaMock || null : null;
-const MarrowMedia: MarrowMediaPlugin = MOCK ?? registerPlugin<MarrowMediaPlugin>('MarrowMedia');
 
 const LOGO_PATH = '/icons/marrow-artwork-512.png';
 // Paused this long → the notification / lock-screen player goes away. While it shows, Android routes the earbuds' Play to
@@ -39,6 +29,16 @@ const LOGO_PATH = '/icons/marrow-artwork-512.png';
 const PAUSED_KEEP_MS = 60 * 60_000;
 // A system-control press older than this (kept by the plugin while the page reloaded) is not acted on any more
 const STALE_ACTION_MS = 30_000;
+// ...unless it is late because the phone had Marrow asleep (paused for minutes: Android / the maker's battery manager
+// freezes the app and its WebView; the press waits in the queue until it wakes, often only when the app is opened).
+// The listener asked for music, so it still plays, if the press is not older than this.
+const LATE_PRESS_MAX_MS = 5 * 60_000;
+// Several presses that waited together (Play, Play again…) count once
+const LATE_BURST_MS = 3_000;
+// Asleep = no timer ran for this long. A hidden, silent page still runs timers at least once a minute (Chrome's
+// intensive throttling), so a longer gap means the page (or the whole app) was frozen.
+const BEAT_MS = 15_000;
+const ASLEEP_MS = 90_000;
 const POSITION_EVERY_MS = 5_000; // the system moves the progress bar by itself in between
 const NOISY_DEDUPE_MS = 3_000; // the native event and a device change for the same unplug count once
 
@@ -47,6 +47,9 @@ export const largestCover = (src: string): string =>
   src
     .replace(/=w\d+-h\d+/, '=w544-h544') // catalog covers (googleusercontent)
     .replace(/\/\d+x\d+bb\./, '/600x600bb.'); // iTunes artwork
+
+// Presses that still count when they arrive late after the page slept (they start music; see LATE_PRESS_MAX_MS)
+const LATE_ACTIONS = new Set<NativeAction>(['play', 'playpause', 'nexttrack', 'previoustrack']);
 
 @Injectable({ providedIn: 'root' })
 export class MediaSessionService {
@@ -59,6 +62,11 @@ export class MediaSessionService {
   private playing = false;
   private loading = false; // a song is being found / buffered (the player bar's ring spins)
   private lastNoisy = 0;
+  private readonly background = inject(BackgroundPlayService);
+  // Native only: when did this page last run (heartbeat), and the recent stretches it was asleep [from, to]
+  private lastBeat = Date.now();
+  private readonly asleep: [number, number][] = [];
+  private lastLate = 0;
   /** Dev builds: the last system-control presses and what was done with them (window.__marrowMediaLog, tests). */
   private readonly log: { t: number; action: string; playing: boolean; loading: boolean; did: string }[] = [];
 
@@ -170,13 +178,28 @@ export class MediaSessionService {
     // events and could say "playing" for a play() that never started, which made a Play press do nothing.
     const playing = this.player.getPlaybackTime().playing;
     const loading = this.loading;
-    const age = at ? Date.now() - at : 0;
+    const now = Date.now();
+    this.noteAwake(now);
+    const age = at ? now - at : 0;
+    const pressed = action;
     let did = '';
-    if (age > STALE_ACTION_MS) did = 'stale';
-    else if (action === 'playpause') action = playing || loading ? 'pause' : 'play';
-    console.info(`[media] ${action} from the system controls (playing ${playing}, loading ${loading}${age > 1000 ? `, ${Math.round(age / 1000)} s old` : ''})`);
-    if (!did) did = this.runAction(action, seekTime, a, playing, loading);
-    this.log.push({ t: Date.now(), action, playing, loading, did });
+    // Late because this page was asleep when it was pressed (not a press kept across a reload): still wanted
+    const late = age > STALE_ACTION_MS && !!at && this.wasAsleepAt(at);
+    if (late && LATE_ACTIONS.has(action) && age <= LATE_PRESS_MAX_MS) {
+      if (now - this.lastLate < LATE_BURST_MS) did = 'late: same burst';
+      else {
+        this.lastLate = now;
+        // Asleep = nothing was playing then: the earbuds' play-pause key meant Play
+        if (action === 'playpause') action = 'play';
+        this.background.sleptThroughPress(age / 60_000);
+      }
+    } else if (age > STALE_ACTION_MS) did = late ? 'late: too old' : 'stale';
+    if (!did && action === 'playpause') action = playing || loading ? 'pause' : 'play';
+    console.info(`[media] ${action} from the system controls (playing ${playing}, loading ${loading}${age > 1000 ? `, ${Math.round(age / 1000)} s old` : ''}${late ? ', page was asleep' : ''})`);
+    if (!did) did = (late ? 'late: ' : '') + this.runAction(action, seekTime, a, playing, loading);
+    // The phone's playback log (admins: Profile → Settings → Playback log): shows whether presses arrive, how late
+    if (this.native) playLog('media', `press ${pressed}${age > 1000 ? ` ${Math.round(age / 1000)} s late` : ''}${late ? ' (page was asleep)' : ''} → ${did} (playing ${playing}, loading ${loading}, ${document.visibilityState})`);
+    this.log.push({ t: now, action, playing, loading, did });
     if (this.log.length > 50) this.log.shift();
   }
 
@@ -253,6 +276,11 @@ export class MediaSessionService {
     const { onPlayStateChange, onTimeUpdate } = this.player;
     let last = { current: 0, duration: 0 };
 
+    // Heartbeat: notices when the phone had this page asleep (a gap with no timers), so a press that waited through
+    // that sleep is recognised as late rather than stale (handleNativeAction), and the playback log says how long.
+    setInterval(() => this.noteAwake(Date.now()), BEAT_MS);
+    document.addEventListener('resume', () => this.noteAwake(Date.now())); // Page Lifecycle: thawed
+
     // Headphones unplugged / Bluetooth audio gone (Android's ACTION_AUDIO_BECOMING_NOISY; APKs after 1.1.1)
     void MarrowMedia.addListener('becomingNoisy', () => this.becomingNoisy('native', a)).catch(() => {});
     void MarrowMedia.addListener('action', ({ action, seekTime, at }) => this.handleNativeAction(action, seekTime, a, at)).catch((e) =>
@@ -289,6 +317,23 @@ export class MediaSessionService {
       lastPos = current;
       MarrowMedia.setPositionState({ position: Math.min(current, duration), duration, playbackRate: 1 }).catch(() => {});
     });
+  }
+
+  /** Called by the heartbeat and by every press: a long gap since the last beat = the page was asleep until now. */
+  private noteAwake(now: number) {
+    const gap = now - this.lastBeat;
+    if (gap > ASLEEP_MS) {
+      this.asleep.push([this.lastBeat, now]);
+      if (this.asleep.length > 8) this.asleep.shift();
+      playLog('media', `page was asleep ${Math.round(gap / 1000)} s (${this.playing ? 'playing' : 'paused'}, ${document.visibilityState})`);
+    }
+    this.lastBeat = now;
+  }
+
+  /** Was this page asleep at `t` (unix ms)? Only a page that existed then counts (a reload's kept press is stale). */
+  private wasAsleepAt(t: number): boolean {
+    if (t < performance.timeOrigin) return false;
+    return this.asleep.some(([from, to]) => t >= from && t <= to);
   }
 
   private hideNative() {

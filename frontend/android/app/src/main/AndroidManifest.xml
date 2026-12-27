@@ -168,6 +168,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- "Play after a long pause" (media/MarrowMediaPlugin.java requestBatteryExemption): Android's one-tap dialog that
+         lets Marrow run in the background without battery limits. Asked only when the listener taps Allow. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- In-app updates: open the system installer for Marrow's own downloaded update (Android 8+ asks the user once) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- "Your picture" home-screen shortcut on Android 7.1 and older launchers (legacy INSTALL_SHORTCUT broadcast;

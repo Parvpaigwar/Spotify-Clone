@@ -2,22 +2,28 @@ package com.parvpaigwar.marrow.media;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.WebView;
+import androidx.activity.result.ActivityResult;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -38,6 +44,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  *        at = System.currentTimeMillis() of the press. play / playpause / nexttrack / previoustrack are kept until the
  *        web app listens (a reload / a WebView that was busy) and then delivered; the web app ignores stale ones.
  *   event "becomingNoisy" {}   headphones unplugged / Bluetooth audio disconnected (ACTION_AUDIO_BECOMING_NOISY)
+ *   batteryStatus() → {ignoring}            may Marrow run in the background without battery limits?
+ *   requestBatteryExemption() → {ignoring}  Android's own "let it always run in the background?" dialog
+ *        (APKs after 1.3.1; the web app falls back to the App info page without them). Why: some phones freeze a
+ *        paused app after a few minutes, and then the earbuds' / notification's Play waits until the app is opened.
  */
 @CapacitorPlugin(name = "MarrowMedia")
 public class MarrowMediaPlugin extends Plugin {
@@ -141,6 +151,49 @@ public class MarrowMediaPlugin extends Plugin {
             MediaPlaybackService.touch();
         });
         call.resolve();
+    }
+
+    // ---- battery limits (2026-12-27: Play after a long pause on a Realme / Android 14 phone) ----
+
+    @PluginMethod
+    public void batteryStatus(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("ignoring", ignoringBatteryLimits());
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestBatteryExemption(PluginCall call) {
+        if (ignoringBatteryLimits()) {
+            batteryStatus(call);
+            return;
+        }
+        Context context = getContext();
+        Intent ask = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.getPackageName()));
+        try {
+            startActivityForResult(call, ask, "batteryAnswered");
+            return;
+        } catch (Exception e) {
+            Log.w(TAG, "battery dialog not available; opening the list instead", e);
+        }
+        try {
+            // Phones without the dialog: the battery optimisation list (the listener picks Marrow there)
+            startActivityForResult(call, new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), "batteryAnswered");
+        } catch (Exception e) {
+            call.reject("No battery settings on this phone", "NO_SETTINGS");
+        }
+    }
+
+    @ActivityCallback
+    private void batteryAnswered(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        batteryStatus(call); // whatever the dialog answered: read the real state
+    }
+
+    private boolean ignoringBatteryLimits() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true; // no Doze / battery optimisation before Android 6
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
     }
 
     @Override

@@ -31,6 +31,9 @@ const init = `(() => {
       setPlaybackState: async (o) => { calls.push({ m: 'setPlaybackState', o }); },
       setPositionState: async (o) => { calls.push({ m: 'setPositionState', o }); },
       addListener: async (ev, cb) => { (cbs[ev] = cbs[ev] || []).push(cb); return { remove: async () => {} }; },
+      // APKs after 1.3.1: battery status + Android's "let it run in the background" dialog (here: always says yes)
+      batteryStatus: async () => { calls.push({ m: 'batteryStatus' }); return { ignoring: !!window.__mmIgnoring }; },
+      requestBatteryExemption: async () => { calls.push({ m: 'requestBatteryExemption' }); window.__mmIgnoring = true; return { ignoring: true }; },
     };
   }
 })()`;
@@ -145,16 +148,70 @@ async function phase(kind) {
   await page.evaluate(`window.__clockShift = 7 * 3600e3`);
   await resumeCheck("7", paused, "play", 30000, true);
 
-  // 8. a press kept by the plugin while the page reloaded, delivered 60 s late: ignored (native only)
+  // 8. a press kept by the plugin while the page reloaded (pressed before this page started), delivered late: ignored
+  //    (native only). Pressed before the page existed = not a press that waited through a sleep (see 10).
+  await page.evaluate(`window.__clockShift = 0`);
   if (kind === "native") {
     paused = await pauseHere("8");
-    await press("play", ", at: Date.now() - 60000");
+    await press("play", ", at: Math.min(Date.now() - 60000, performance.timeOrigin - 1000)");
     await sleep(2500);
     const s8 = await page.evaluate(STATE);
-    check(`${P}8: a 60 s old Play is ignored`, s8.paused && !s8.bar, short(s8));
+    check(`${P}8: a Play kept across a reload (60 s+ old) is ignored`, s8.paused && !s8.bar, short(s8));
     await resumeCheck("8", paused);
   }
-  await page.evaluate(`window.__clockShift = 0`);
+
+  // 10–12 (native only): the phone put the app to sleep while paused (2026-12-27 report: Play on the earbuds after
+  // 5–10 min paused did nothing until the app was opened). Simulated: the clock jumps minutes ahead while the page is
+  // frozen (CDP), then the press that waited arrives with its real (old) press time.
+  if (kind === "native") {
+    const sleepFor = async (ms) => {
+      await page.evaluate(`window.__clockShift += ${ms}`);
+      await page.send("Page.setWebLifecycleState", { state: "frozen" }).catch((e) => console.log("freeze:", e.message));
+      await sleep(1500);
+      await page.send("Page.setWebLifecycleState", { state: "active" }).catch(() => {});
+    };
+    const lastDid = () => page.evaluate(`(window.__marrowMediaLog || []).slice(-1).map((e) => e.did)[0] || ''`);
+    // 10. asleep 4 min, the earbuds' play-pause pressed 2 min ago, twice (both waited): plays once, at the same second
+    paused = await pauseHere("10");
+    await sleepFor(4 * 60e3);
+    const t0 = Date.now();
+    await page.evaluate(`(() => { const at = Date.now() - 120000; window.__mm.emit('action', { action: 'playpause', at }); window.__mm.emit('action', { action: 'playpause', at: at + 400 }); })()`);
+    const r10 = await waitFor(playingFrom(song, paused.t - 0.5), 15000);
+    check(`${P}10: a Play that waited 2 min while the app slept still plays (same second)`, !!r10 && Math.abs(r10.t - paused.t) < 4,
+      `paused ${paused.t} → ${short(r10 || (await page.evaluate(STATE)))} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    const dids = await page.evaluate(`(window.__marrowMediaLog || []).slice(-2).map((e) => e.did)`);
+    check(`${P}10: the second waiting press counts as the same burst (no pause)`, dids[0]?.startsWith('late: ') && dids[1] === 'late: same burst', JSON.stringify(dids));
+    await sleep(1500); // the playback log is saved to localStorage once a second
+    const plog = await page.evaluate(`JSON.parse(localStorage.getItem('marrowPlayLogLS') || '[]').filter((e) => e.k === 'media').map((e) => e.m).slice(-6)`);
+    check(`${P}10: playback log shows the sleep and the late press`, plog.some((m) => /page was asleep \d+ s/.test(m)) && plog.some((m) => /press playpause 120 s late \(page was asleep\)/.test(m)), JSON.stringify(plog));
+    // the one-time hint (toast with "Allow" → Android's dialog; mocked: allowed)
+    const hint = await waitFor(`(() => { const t = document.querySelector('body > .toast'); return t && /put Marrow to sleep/.test(t.innerText) && t.innerText; })()`, 6000);
+    check(`${P}10: one hint "Your phone put Marrow to sleep" with Allow`, !!hint && /Allow/.test(hint), hint || "");
+    if (hint) {
+      await page.evaluate(`document.querySelector('body > .toast .toast__action').click()`);
+      check(`${P}10: Allow asks Android (battery dialog) → allowed`, !!(await waitFor(`window.__mm.calls.some((c) => c.m === 'requestBatteryExemption') && window.__marrowBackgroundPlay.status() === 'allowed'`, 4000)));
+    }
+
+    // 11. asleep 10 min, a Play pressed 6 min ago: too old, nothing starts by surprise
+    paused = await pauseHere("11");
+    await sleepFor(10 * 60e3);
+    await press("play", ", at: Date.now() - 6 * 60e3");
+    await sleep(2500);
+    const s11 = await page.evaluate(STATE);
+    check(`${P}11: a Play that waited 6 min is not acted on`, s11.paused && !s11.bar && (await lastDid()) === 'late: too old', `${short(s11)} ${await lastDid()}`);
+    await resumeCheck("11", paused);
+
+    // 12. a fresh press after waking up works as always; no second hint once allowed
+    paused = await pauseHere("12");
+    await sleepFor(3 * 60e3);
+    await page.evaluate(`document.querySelectorAll('body > .toast').forEach((t) => t.remove())`);
+    await press("play", ", at: Date.now() - 45000");
+    const r12 = await waitFor(playingFrom(song, paused.t - 0.5), 15000);
+    check(`${P}12: a 45 s late Play after a sleep plays`, !!r12, short(r12 || (await page.evaluate(STATE))));
+    await sleep(3000);
+    check(`${P}12: no hint again once background play is allowed`, !(await page.evaluate(`[...document.querySelectorAll('body > .toast')].some((t) => /put Marrow to sleep/.test(t.innerText))`)));
+    await page.evaluate(`window.__clockShift = 0`);
+  }
 
   // 9. Next, then Play while the next song is still loading: the next song starts (Play must not cancel it)
   if (kind === "native") {
@@ -164,6 +221,12 @@ async function phase(kind) {
     const next = await waitFor(`(() => { const s = ${STATE}; return s.id !== ${JSON.stringify(song)} && !s.paused && s.t > 1 && s; })()`, 40000);
     check(`${P}9: Play during the next song's lookup doesn't cancel it`, !!next, short(next || (await page.evaluate(STATE))));
   }
+
+  // Profile → Settings row (Android app only: the mocked plugin here; the website (B) has none)
+  await page.evaluate(`document.querySelector('.App__user')?.click()`);
+  const row = await waitFor(`(() => { const r = document.querySelector('#backgroundPlayRow'); return r ? r.innerText.replace(/\\s+/g, ' ') : (document.querySelector('#dataSaverSetting') ? 'none' : ''); })()`, 15000);
+  if (kind === "native") check(`${P}: Settings has "Play after a long pause" (allowed ✓)`, !!row && /Play after a long pause/.test(row) && /may run in the background/.test(row), row || "");
+  else check(`${P}: the website has no "Play after a long pause" row`, row === "none", row || "");
 
   const log = await page.evaluate(`(window.__marrowMediaLog || []).map((e) => e.action + ':' + e.did).join(' ')`);
   console.log(`   ${P} actions: ${log}`);
