@@ -1682,6 +1682,50 @@ Test: `test/native-playback.mjs` (CapacitorHttp-like base64 + delay, CDP fails r
 test replace the native transport). Untested on the phone itself (release WebView not debuggable): the admin log is
 the way to read the next report.
 
+## Next song slow on phones + sound breaking up in the background (2026-12-27, branch f1227-nextsong, OTA only)
+**Report 1** (APK 1.3.1 + OTA, App mode): "when the song changes it doesn't play at once — the next song takes 10–18 s"
+(0:00 / 0:00 with the loading ring, Up next from a playlist). Desktop Next was ~0.2 s.
+**Root cause:** CapacitorHttp can't be cancelled. When the song changes, every audio range the old song (and the
+next-song prefetch) already asked for still downloads to its end, and the new song's first range shares the
+network with them. On Wi-Fi a song had up to 3 × 512 KB–1 MB in flight, plus the prefetch's 1 MB ranges: 2–4 MB of
+leftovers, 10–20 s on weak Wi-Fi / one bar (1–2 Mbps). The next song's first bytes came only after the WHOLE read-ahead
+of the current song (on Wi-Fi = the whole song), so on a slow network Next usually had nothing ready. A hedge (second
+copy of a slow first range) after 2.5 s split the busy network further. Link lookups were not the cause (warmNext
+already resolves the next queued song's link). Resolving links of songs further down was tried and dropped: the extra
+/player calls got this Mac's IP bot-checked ("Sign in to confirm you're not a bot") within minutes.
+**Fix (`playback/equalizer/byte-stream.ts`, `equalizer.service.ts`)**, only on the uncancellable transport
+(CapacitorHttp, or a test's `__marrowNativeHttp`): ranges sized to ~2.5 s of the measured throughput (`netRate`,
+`fitSize`, min 128 KB, max the usual size); ONE range in flight once 20 s is buffered (2 below that and while hidden);
+first range 64 KB instead of 128 KB on a slow network (< 200 KB/s); no hedge while other ranges download (`inflight`).
+The next song's head (512 KB, Data saver 256 KB) comes once the current song is 30 s ahead (`ByteStream.headReady`), in
+network-sized pieces, and gives way while the playing song has < 30 s buffered (`Prefetch.yieldToStream`); the rest of
+the next song (Wi-Fi only) still waits for `settledAhead`. A new song that isn't the prefetched one stops that prefetch
+(`mapSource`). Sound and Data saver unchanged (same links, same bytes; a head may come for a song that then gets
+skipped: ≤ 512 KB). Browser fetches (website, dev) are cancellable and behave as before.
+**Numbers** (`test/next-song.mjs`, MOBILE=1, CPU 4×, CapacitorHttp-like 150–300 ms bridge + base64; ms to first sound,
+before → after): weak Wi-Fi 1 Mbps / 300 ms: Next 8638 → 324–491, quick Next (4 s in) 4282 → 3036–3134, tap the 4th Up
+next row 6369 → 3451–4372, autoplay 4508 → 323–417; slow 1.6 Mbps Wi-Fi: Next 4230 → 336, quick Next 4066 → 2378, Up
+next tap 5935 → 2522; 4g, connection type unknown: Next 351 → 309–377, quick 332 → 303–455, Up next 2805 → 1698–1964,
+autoplay 286 → 251–465. What is left on slow networks is the /player lookup (~1 s) + the first 64 KB.
+**Report 2** ("while a song plays in the background and I switch apps the sound breaks up; pause + play fixes it for a
+while"; the developer's phone had the EQUALIZER on). Not reproducible in Chrome (it can't starve an audio thread the
+way Android starves a backgrounded app). `test/bg-audio.mjs` (page hidden, CPU 6×, native-like ranges, EQ on): the
+byte feed is fine while hidden, before and after (0 'waiting', 145–184 s buffered ahead, playhead = wall clock,
+context running). So the likely cause is the routed Web Audio chain's work on a starved audio thread.
+**Fix:** `eq-graph.ts` computes only what changes the sound: silent branches disconnected (limiter's dry or compressed
+side, virtualizer side path, balance guard compressor + clipper) and neutral stages bypassed (bands all 0 dB, bass 0,
+balance 100 / 100), swapped only while both ways sound the same (bypassed SETTLE_MS = 250 ms after the ramp to
+neutral; put back before the gains move). `test/eq-cost.mjs` (OfflineAudioContext, 60 s, output identical to the
+sample): default (limiter, flat) −49…57 % render work, preset bands + limiter −23…32 %, everything on −24 %, balance
+only −67…75 %, master off −86 %, an ear above 100 % −7 %. `core/audio-route.ts`: the app's AudioContext asks for a
+0.15 s output buffer (was 'playback'); context state changes while playing and the output's dropouts
+(`AudioContext.playoutStats`, where the WebView has it) go to the Playback log (`[audio]`, on going to / coming back
+from the background and every 30 s while playing), so the next report shows whether the phone drops samples.
+Untested on a phone: whether this is enough. If the log still shows dropouts, the next step is native (a native player
++ native EQ) = a new APK. `window.__marrowEq.graph().edges` / `.context()` (dev builds) show the wiring.
+Tests: `next-song.mjs` (NET=4g|slow|weak, NETTYPE=unknown|cellular|wifi), `bg-audio.mjs` (EQ=on|off), `eq-cost.mjs`
+(BASE=<git ref>); native-playback 13/13 (wifi + cellular), production build pass.
+
 ## Data use + Data saver (2026-12-14, branch f1214-data, all OTA)
 User (Android app): "the app eats too much internet; use as little as possible, add a Data saver; audio quality must
 NOT get worse". Lead rules: playback must stay as smooth as before (Next / autoplay start at once, start-stutter 0
