@@ -13,11 +13,9 @@
     <meta name="apple-mobile-web-app-title" content="Marrow Music" />
     <meta name="description" content="Marrow Music: music you feel in your bones." />
     <meta property="og:title" content="Marrow Music" />
-    <!-- Icon font from the CDN, NOT render-blocking (2026-12-02 startup perf): a blocking stylesheet also holds back
-         the app's module scripts, so a slow CDN on a phone delayed the whole app's start. Icons appear when it lands. -->
-    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
-    <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" onload="this.onload = null; this.rel = 'stylesheet'" />
-    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" /></noscript>
+    <!-- Icons (Font Awesome) and the text font (Figtree) are bundled with the app (src/fonts/, angular.json "styles"),
+         2026-12-27: offline at a cold start the CDN copies were missing and every icon button drew empty. No network
+         is needed to draw the UI. -->
   </head>
   <body>
     <app-root></app-root>

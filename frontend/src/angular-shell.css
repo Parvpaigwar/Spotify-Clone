@@ -56,3 +56,19 @@ app-root,
 ion-app {
   display: contents;
 }
+
+/* ---------- icon buttons keep their size without a glyph (2026-12-27, offline cold start) ----------
+   The icon fonts are bundled now (src/fonts/), but a button must never collapse if a glyph is ever missing.
+   Player bar, tab bar and Now Playing buttons already have fixed sizes (test/offline-ui.mjs checks every icon-only
+   button with all glyphs removed); the Browse button was sized by its glyph: same size, now as a minimum. */
+.App__browse-button { min-width: 45px; }
+@media (max-width: 768px) {
+  .App__top-bar .App__browse-button { min-width: 35px; }
+}
+/* Offline the bar's cover can't load and becomes the skeleton record (img.is-cover-fallback, padding 12%). A % padding
+   is taken from the WIDE .music row, not the 56 px cover: the cover grew to ~100 px and pushed the whole player bar
+   down (times cut off). Fixed padding ≈ 12% of the cover instead. */
+.function .music img.is-cover-fallback { padding: 7px; }
+@media (max-width: 768px) {
+  .function .music img.is-cover-fallback { padding: 6px; }
+}

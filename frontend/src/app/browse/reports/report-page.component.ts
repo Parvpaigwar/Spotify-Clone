@@ -53,7 +53,7 @@ const KIND_ICON: Record<string, string> = { bug: 'fa-solid fa-bug', suggestion: 
             }
             @if (r.shots().length < max) {
               <label class="rp-add"><input id="rpFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple (change)="pick($any($event.target))" /><i class="fa-regular fa-image" aria-hidden="true"></i><span>Add picture</span></label>
-              @if (r.canCapture) {<button type="button" class="rp-add" id="rpCapture" (click)="capture()"><i class="fa-solid fa-display" aria-hidden="true"></i><span>Attach this screen</span></button>}
+              @if (r.canCapture) {<button type="button" class="rp-add" id="rpCapture" (click)="capture()"><i class="fa-solid fa-desktop" aria-hidden="true"></i><span>Attach this screen</span></button>}
             }
           </div>
         </div>

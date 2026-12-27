@@ -48,9 +48,16 @@
                 "glob": "**/*",
                 "input": "../public",
                 "output": "/"
+              },
+              {
+                "glob": "NOTICES.txt",
+                "input": "src/fonts",
+                "output": "/fonts"
               }
             ],
             "styles": [
+              "src/fonts/figtree.css",
+              "src/fonts/fontawesome.css",
               "src/styles.css",
               "src/angular-shell.css"
             ]
