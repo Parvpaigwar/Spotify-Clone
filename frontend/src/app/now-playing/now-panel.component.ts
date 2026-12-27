@@ -124,8 +124,8 @@ import { SleepTimerService } from '../playback/sleep-timer/sleep-timer.service';
     </p>
     @if (links().artists.length || links().album) {
       <p class="ytm-now-links">
-        @for (a of links().artists; track $index) {<button class="ytm-link" (click)="views.open({ kind: 'artist', id: a.browseId })">{{ a.name }}</button>}
-        @if (links().album) {<span aria-hidden="true">·</span><button class="ytm-link" (click)="views.open({ kind: 'album', id: links().album.browseId })">{{ links().album.name }}</button>}
+        @for (a of links().artists; track $index) {<button class="ytm-link" (click)="openPage({ kind: 'artist', id: a.browseId })">{{ a.name }}</button>}
+        @if (links().album) {<span aria-hidden="true">·</span><button class="ytm-link" (click)="openPage({ kind: 'album', id: links().album.browseId })">{{ links().album.name }}</button>}
       </p>
     }
     <div class="App__now-pills">
@@ -353,7 +353,14 @@ export class NowPanelComponent {
     this.menuOpen.set(false);
     if (!view) return;
     this.view.setSize('half');
+    this.leavePhoneSheet();
     this.views.open(view);
+  }
+
+  /** Phones: the full-screen Now Playing page covers the main view, so a page opened from it (Go to album / artist,
+   *  Jam) was opened underneath and nothing seemed to happen (user 2026-12-27). Drop to the small player first. */
+  private leavePhoneSheet(): void {
+    if (matchMedia('(max-width: 768px)').matches && this.ui.panelExpanded()) this.ui.panelExpanded.set(false);
   }
 
   protected readonly jam = inject(JamService);
@@ -361,6 +368,7 @@ export class NowPanelComponent {
   protected openJam(): void {
     this.menuOpen.set(false);
     this.view.setSize('half');
+    this.leavePhoneSheet();
     this.jam.start();
   }
 
