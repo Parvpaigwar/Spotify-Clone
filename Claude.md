@@ -1276,6 +1276,12 @@ the top. "Everything plays through <audio>" holds for App mode, not Web mode.)
 - Backend: `ytmusic.ShareLink`, `Blend`, `BlendMember` (migration 0011, depends on 0010_merge_0009_search_recent_items_0009_taste_profile); endpoints in `backend/README.md`. Tests:
   `ytmusic/tests/test_share_blend.py`, e2e `frontend/test/share-blend.mjs` (two throwaway `e2e_sb_*` accounts).
 
+## Updates = OTA first, hard update only in rare cases (user decision 2026-12-27, MANDATORY)
+- Every change ships by OTA (web bundle) or the server. Listeners must not have to do anything.
+- A hard update (new APK + raising MIN_APP_VERSION) only when it is truly needed (rare: native code that can't
+  wait). Ask the user first. Native-only parts should stay dormant / optional so the OTA works on the current APK.
+- Today: package version and MIN_APP_VERSION stay 1.3.1 until such a rare case.
+
 ## Live (OTA) web updates for the Android app (2026-11-30, user decision)
 Listeners never update by hand for web changes. `.github/workflows/web-bundle.yml`: every push to main touching
 `frontend/` or `public/` builds the phone web app (same env as android-release.yml) and uploads `bundle-<ver>.zip` +
