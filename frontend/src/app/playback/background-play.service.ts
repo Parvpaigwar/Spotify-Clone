@@ -4,7 +4,7 @@
 // code live) to sleep while nothing played; the press only reaches the web app once it wakes up again. The JS side
 // (media-session.service.ts) now acts on such a late press when it does wake up, and this service helps the listener
 // stop the phone from doing it: Profile → Settings → "Play after a long pause" (browse/background-play-setting.component.ts)
-// and ONE gentle hint (toast) right after a press was seen arriving late.
+// and, on an APK that can ask, ONE automatic Android battery prompt at the first play (no message, no setting).
 //  - APKs after 1.3.1: MarrowMedia.batteryStatus() / requestBatteryExemption() (Android's own one-tap dialog).
 //  - APK 1.3.0 / 1.3.1: no such call; "Open settings" opens Marrow's App info page (MarrowLocalMusic.openSettings),
 //    where Battery → "Allow background activity" / "Unrestricted" lives.
@@ -12,11 +12,11 @@
 import { Injectable, NgZone, inject, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { MODE_SWITCH } from '../core/mode';
-import { ToastService } from '../ui/toast.service';
 import { localMusicPlugin } from '../browse/local-music/local-music.plugin';
 import { MarrowMedia, MOCK } from './marrow-media';
 import { playLog } from './playback-log';
 
+const ASKED_LS = 'marrowBgAskedLS'; // the one automatic Android ask happened
 const HINT_LS = 'marrowBgHintLS'; // {n: hints shown, at: last one (unix ms), late: late presses seen}
 const HINT_EVERY_MS = 3 * 24 * 3600_000;
 const HINT_MAX = 3;
@@ -25,7 +25,6 @@ export type BackgroundStatus = 'unknown' | 'allowed' | 'limited';
 
 @Injectable({ providedIn: 'root' })
 export class BackgroundPlayService {
-  private readonly toast = inject(ToastService);
   private readonly zone = inject(NgZone);
 
   /** The Android app (or a test's plugin mock): the only place where this matters. */
@@ -90,21 +89,32 @@ export class BackgroundPlayService {
       h.at = now;
     }
     this.writeHint(h);
-    if (!show) return;
-    // after the song had a moment to start (its own toasts / the bar first)
-    setTimeout(
-      () =>
-        this.zone.run(() =>
-          this.toast.showToast('repeat', '', {
-            title: 'Your phone put Marrow to sleep',
-            text: `So your Play waited${minutes >= 1 ? ` ${Math.round(minutes)} min` : ''}. Let Marrow run in the background to fix it.`,
-            action: this.canRequest() ? 'Allow' : 'Settings',
-            onClick: () => void this.fix(),
-          }),
-        ),
-      2500,
-    );
+    // (user decision 2026-12-27: Marrow handles it by itself — no message, no setting; see autoAsk)
   }
+
+  /** Once ever, at the first play: on an APK with the battery call, ask Android to let Marrow run in the background
+   *  (Android shows its own one-tap Allow; an app can't grant this to itself silently). Older APKs: nothing. */
+  autoAsk(): void {
+    if (!this.available || this.asked) return;
+    this.asked = true;
+    let done = false;
+    try {
+      done = localStorage.getItem(ASKED_LS) === '1';
+    } catch {}
+    if (done || !this.canRequest() || this.status() === 'allowed' || !MarrowMedia.requestBatteryExemption) return;
+    try {
+      localStorage.setItem(ASKED_LS, '1');
+    } catch {}
+    setTimeout(() => {
+      MarrowMedia.requestBatteryExemption!()
+        .then(({ ignoring }) => {
+          this.status.set(ignoring ? 'allowed' : 'limited');
+          playLog('media', `background: asked once at first play → ${ignoring ? 'allowed' : 'still limited'}`);
+        })
+        .catch(() => {});
+    }, 4000);
+  }
+  private asked = false;
 
   private readHint(): { n: number; at: number; late: number } {
     try {

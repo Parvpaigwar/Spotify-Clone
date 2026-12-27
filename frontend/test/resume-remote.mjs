@@ -184,13 +184,11 @@ async function phase(kind) {
     await sleep(1500); // the playback log is saved to localStorage once a second
     const plog = await page.evaluate(`JSON.parse(localStorage.getItem('marrowPlayLogLS') || '[]').filter((e) => e.k === 'media').map((e) => e.m).slice(-6)`);
     check(`${P}10: playback log shows the sleep and the late press`, plog.some((m) => /page was asleep \d+ s/.test(m)) && plog.some((m) => /press playpause 120 s late \(page was asleep\)/.test(m)), JSON.stringify(plog));
-    // the one-time hint (toast with "Allow" → Android's dialog; mocked: allowed)
-    const hint = await waitFor(`(() => { const t = document.querySelector('body > .toast'); return t && /put Marrow to sleep/.test(t.innerText) && t.innerText; })()`, 6000);
-    check(`${P}10: one hint "Your phone put Marrow to sleep" with Allow`, !!hint && /Allow/.test(hint), hint || "");
-    if (hint) {
-      await page.evaluate(`document.querySelector('body > .toast .toast__action').click()`);
-      check(`${P}10: Allow asks Android (battery dialog) → allowed`, !!(await waitFor(`window.__mm.calls.some((c) => c.m === 'requestBatteryExemption') && window.__marrowBackgroundPlay.status() === 'allowed'`, 4000)));
-    }
+    // no message after a late press (user decision 2026-12-27); on an APK that can ask, Android's battery prompt was
+    // requested once, automatically, at the first play (mocked: allowed)
+    await sleep(3000);
+    check(`${P}10: no "put Marrow to sleep" message`, !(await page.evaluate(`[...document.querySelectorAll('body > .toast')].some((t) => /put Marrow to sleep/.test(t.innerText))`)));
+    check(`${P}10: Android battery prompt asked once, automatically`, (await page.evaluate(`window.__mm.calls.filter((c) => c.m === 'requestBatteryExemption').length`)) === 1);
 
     // 11. asleep 10 min, a Play pressed 6 min ago: too old, nothing starts by surprise
     paused = await pauseHere("11");
@@ -209,7 +207,7 @@ async function phase(kind) {
     const r12 = await waitFor(playingFrom(song, paused.t - 0.5), 15000);
     check(`${P}12: a 45 s late Play after a sleep plays`, !!r12, short(r12 || (await page.evaluate(STATE))));
     await sleep(3000);
-    check(`${P}12: no hint again once background play is allowed`, !(await page.evaluate(`[...document.querySelectorAll('body > .toast')].some((t) => /put Marrow to sleep/.test(t.innerText))`)));
+    check(`${P}12: still no message, and no second battery prompt`, !(await page.evaluate(`[...document.querySelectorAll('body > .toast')].some((t) => /put Marrow to sleep/.test(t.innerText))`)) && (await page.evaluate(`window.__mm.calls.filter((c) => c.m === 'requestBatteryExemption').length`)) <= 1);
     await page.evaluate(`window.__clockShift = 0`);
   }
 
@@ -225,8 +223,7 @@ async function phase(kind) {
   // Profile → Settings row (Android app only: the mocked plugin here; the website (B) has none)
   await page.evaluate(`document.querySelector('.App__user')?.click()`);
   const row = await waitFor(`(() => { const r = document.querySelector('#backgroundPlayRow'); return r ? r.innerText.replace(/\\s+/g, ' ') : (document.querySelector('#dataSaverSetting') ? 'none' : ''); })()`, 15000);
-  if (kind === "native") check(`${P}: Settings has "Play after a long pause" (allowed ✓)`, !!row && /Play after a long pause/.test(row) && /may run in the background/.test(row), row || "");
-  else check(`${P}: the website has no "Play after a long pause" row`, row === "none", row || "");
+  check(`${P}: no "Play after a long pause" setting on the profile`, row === "none", row || "");
 
   const log = await page.evaluate(`(window.__marrowMediaLog || []).map((e) => e.action + ':' + e.did).join(' ')`);
   console.log(`   ${P} actions: ${log}`);

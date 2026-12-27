@@ -291,6 +291,7 @@ export class MediaSessionService {
       const { current, duration } = last;
       const times = duration && Number.isFinite(duration) ? { position: Math.min(current, duration), duration } : {};
       MarrowMedia.setPlaybackState({ state: isPlaying ? 'playing' : 'paused', ...times }).catch(() => {});
+      if (isPlaying) this.background.autoAsk(); // once ever, on an APK that can ask (no message, no setting)
     };
 
     onPlayStateChange((isPlaying) => {
