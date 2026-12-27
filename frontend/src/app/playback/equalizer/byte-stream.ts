@@ -59,6 +59,42 @@ const HEADS = 3;
 const RANGE_RETRIES = 3; // a range that fails for a network reason (timeout, reset, 5xx, 429) is asked for again
 const MAX_AHEAD_BYTES = 6 * 1024 * 1024; // never more than this ahead of the playhead (SourceBuffer quota ≈ 12 MB)
 const STALL_MS = 12_000; // playing, nothing buffered and no byte arrived for this long → the stream gave up
+// Next song on a phone (2026-12-27, "the next song takes 10–18 s", see Claude.md): CapacitorHttp can't be cancelled,
+// so every range already asked for downloads to its end even after a skip, and the new song's first range shares
+// the network with them (2–4 MB of leftovers on weak 1–2 Mbps Wi-Fi = 10–20 s). On that transport:
+//  - ranges are sized to ~RANGE_TARGET_MS of the measured throughput (min MIN_RANGE, max the usual size), and only
+//    ONE is in flight once START_AHEAD_S is buffered (2 below that, and while the app is hidden), so a skip leaves
+//    at most a couple of seconds of download behind; the first range is SLOW_FIRST on a slow network;
+//  - the next song's prefetch gives way while the playing song has little buffered, and a hedge (second copy of a
+//    slow range) isn't sent while other ranges are still downloading (it would only split the network);
+//  - the next song's first NEXT_HEAD bytes come early (once HEAD_AFTER_S is buffered), not after the whole read-ahead.
+const RANGE_TARGET_MS = 2500;
+const MIN_RANGE = 128 * 1024;
+const HEAD_AFTER_S = 30;
+const SLOW_BPS = 200 * 1024;
+const SLOW_FIRST = 64 * 1024;
+
+/** CapacitorHttp (the app), or a test's stand-in for it: requests can't be cancelled. */
+const uncancellable = (): boolean => isNative || !!(window as any).__marrowNativeHttp;
+/** Audio ranges downloading over the uncancellable transport right now (stream = any song's own stream). */
+export const inflight = { stream: 0, prefetch: 0 };
+/** Measured audio throughput (bytes/s, smoothed) over the uncancellable transport, bridge cost included. */
+export const netRate = {
+  bps: 0,
+  add(bytes: number, ms: number): void {
+    if (bytes < 64 * 1024 || ms <= 0) return;
+    const v = (bytes * 1000) / ms;
+    this.bps = this.bps ? this.bps * 0.6 + v * 0.4 : v;
+  },
+};
+/** The playing song's stream (Prefetch gives way to it while it has little buffered). */
+let playing: ByteStream | null = null;
+/** A range size that downloads in ~RANGE_TARGET_MS on this network (uncancellable transport only). */
+function fitSize(cap: number): number {
+  if (!uncancellable() || !netRate.bps) return cap;
+  const want = Math.round((netRate.bps * RANGE_TARGET_MS) / 1000 / 16384) * 16384;
+  return Math.max(MIN_RANGE, Math.min(cap, want));
+}
 
 /** Native-path fallback (play-song / player recovery, see EqualizerService.streamFailed): songs whose byte stream
  *  failed in this session play from their direct link; after FALLBACK_ALL failures every song does. */
@@ -180,7 +216,7 @@ function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 }
 
 /** One byte range (inclusive). Resolves { bytes, total }. */
-export async function fetchRange(url: string, from: number, to: number, signal?: AbortSignal): Promise<{ bytes: Uint8Array<ArrayBuffer>; total: number }> {
+export async function fetchRange(url: string, from: number, to: number, signal?: AbortSignal, kind: 'stream' | 'prefetch' | null = null): Promise<{ bytes: Uint8Array<ArrayBuffer>; total: number }> {
   const range = `bytes=${from}-${to}`;
   let status: number;
   let cr: string;
@@ -189,13 +225,21 @@ export async function fetchRange(url: string, from: number, to: number, signal?:
   const sim = (window as any).__marrowNativeHttp as ((o: any) => Promise<any>) | undefined;
   if (sim || (isNative && new URL(url, location.href).origin !== location.origin)) {
     const req = { url, method: 'GET', headers: { Range: range }, responseType: 'arraybuffer' as const, connectTimeout: 15000, readTimeout: 30000 };
-    const res = sim ? await sim(req) : await CapacitorHttp.request(req);
+    const t0 = performance.now();
+    if (kind) inflight[kind]++;
+    let res: any;
+    try {
+      res = sim ? await sim(req) : await CapacitorHttp.request(req);
+    } finally {
+      if (kind) inflight[kind]--;
+    }
     status = Number(res.status) || 0;
     if (status >= 400 || status === 0) throw Object.assign(new Error(`HTTP ${status}`), { status });
     const h = Object.entries(res.headers || {}).find(([k]) => k.toLowerCase() === 'content-range')?.[1] as any;
     cr = String(Array.isArray(h) ? h[0] : h || '');
     bytes = res.data instanceof ArrayBuffer ? new Uint8Array(res.data) : b64ToBytes(String(res.data || ''));
     countBytes('audio', bytes.byteLength); // (CapacitorHttp isn't in the WebView's resource timing)
+    netRate.add(bytes.byteLength, performance.now() - t0);
   } else {
     const res = await fetch(url, { credentials: 'omit', headers: { Range: range }, signal });
     if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
@@ -285,6 +329,9 @@ export class ByteStream {
    *  current song still needs the bandwidth). false = stopped / failed first. */
   readonly settledAhead: Promise<boolean>;
   private settleAhead!: (ok: boolean) => void;
+  /** Resolves when the next song's first bytes may be fetched: HEAD_AFTER_S buffered ahead (or settledAhead). */
+  readonly headReady: Promise<boolean>;
+  private settleHead!: (ok: boolean) => void;
   private readonly ms: MediaSource;
   private sb: SourceBuffer | null = null;
   private stopped = false;
@@ -308,10 +355,14 @@ export class ByteStream {
   private readonly key: string;
   private parts: Uint8Array<ArrayBuffer>[] | null = []; // the song in order, for byteCache (null after a jump)
   private readonly onSeeking = () => this.seeking();
-  private readonly onTime = () => this.pump();
+  private readonly onTime = () => {
+    if (!this.stopped && this.bufferedAhead() >= HEAD_AFTER_S) this.settleHead(true);
+    this.pump();
+  };
 
   private relinks = 0;
   private headAppending = false;
+  private firstSize = SIZES[0];
 
   constructor(private readonly el: HTMLMediaElement, private url: string, private readonly type: string, private readonly duration = 0) {
     const MS: any = (window as any).MediaSource || (window as any).ManagedMediaSource;
@@ -321,7 +372,9 @@ export class ByteStream {
     this.info = { url: url.slice(0, 80), id: /[?&]id=([^&]+)/.exec(url)?.[1] || '', mime: type, bytes: 0, appended: 0, fetchMs: [], state: 'opening', seeksJumped: 0 };
     this.done = new Promise<boolean>((resolve) => (this.settle = resolve));
     this.settledAhead = new Promise<boolean>((resolve) => (this.settleAhead = resolve));
+    this.headReady = new Promise<boolean>((resolve) => (this.settleHead = resolve));
     this.done.then((ok) => this.settleAhead(ok));
+    this.settledAhead.then((ok) => this.settleHead(ok));
     if (!byteCache.songs.has(this.key)) {
       const whole = this.done.then((ok) => (ok && this.complete) || null);
       byteCache.loading.set(this.key, whole);
@@ -370,6 +423,7 @@ export class ByteStream {
 
   private open(): void {
     if (this.stopped) return;
+    playing = this;
     try {
       this.sb = this.ms.addSourceBuffer(this.type);
       if (this.duration > 0) this.ms.duration = this.duration;
@@ -410,6 +464,11 @@ export class ByteStream {
     }
     this.info.state = 'loading';
     this.pump();
+  }
+
+  /** The playing song still needs the network first (Prefetch waits): little buffered ahead and not complete. */
+  get needy(): boolean {
+    return !this.stopped && this.info.state !== 'complete' && !this.info.cached && this.bufferedAhead() < HEAD_AFTER_S;
   }
 
   /** How far ahead of the playhead to fetch (seconds). */
@@ -510,10 +569,17 @@ export class ByteStream {
         // paused on screen (the launch song): one range at a time, so it stops right after ~20 s instead of with
         // two more ranges in flight
         const idle = this.el.paused && document.visibilityState !== 'hidden';
-        const limit = idle ? 1 : ahead < START_AHEAD_S || carefulWithData() ? 2 : PREFETCH;
+        let limit = idle ? 1 : ahead < START_AHEAD_S || carefulWithData() ? 2 : PREFETCH;
+        // uncancellable transport: little in flight, so a skip leaves little behind (see RANGE_TARGET_MS)
+        if (uncancellable()) limit = Math.min(limit, ahead < START_AHEAD_S || document.visibilityState === 'hidden' ? 2 : 1);
+        if (ahead >= HEAD_AFTER_S) this.settleHead(true);
         while (!done && !far && this.queue.length < limit && (this.total === 0 ? this.queue.length === 0 : this.next < this.total)) {
           const from = this.next;
-          const size = SIZES[this.ranges] ?? (this.aheadLimit() < AHEAD_S ? CAREFUL_CHUNK : CHUNK);
+          const base = SIZES[this.ranges] ?? (this.aheadLimit() < AHEAD_S ? CAREFUL_CHUNK : CHUNK);
+          // first range: SIZES[0] (≈ 8 s of audio), half that on a slow phone network (≈ 4 s, sound sooner)
+          const slow = this.ranges === 0 && uncancellable() && netRate.bps > 0 && netRate.bps < SLOW_BPS;
+          const size = this.ranges === 0 ? (slow ? SLOW_FIRST : base) : fitSize(base);
+          if (this.ranges === 0) this.firstSize = size;
           this.ranges++;
           const to = this.total ? Math.min(this.total, from + size) - 1 : from + size - 1;
           const t0 = performance.now();
@@ -580,7 +646,7 @@ export class ByteStream {
         if (this.queue[0] === head) this.queue.shift();
         if (head.gen !== this.generation) continue; // a seek jumped elsewhere meanwhile
         if (!this.total) {
-          this.total = res.total || (res.bytes.length < (SIZES[0] ?? CHUNK) ? res.bytes.length : 0);
+          this.total = res.total || (res.bytes.length < this.firstSize ? res.bytes.length : 0);
           this.info.bytes = this.total;
           if (!this.total) return this.fail('size unknown');
           if (this.type.startsWith('audio/mp4')) this.segments = parseSidx(res.bytes);
@@ -684,7 +750,7 @@ export class ByteStream {
 
   private timedFetch(from: number, to: number, ctrl: AbortController, t0: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; total: number }> {
     const gen = this.generation;
-    const p = fetchRange(this.url, from, to, ctrl.signal).then((r) => {
+    const p = fetchRange(this.url, from, to, ctrl.signal, 'stream').then((r) => {
       const ms = Math.round(performance.now() - t0);
       this.info.fetchMs.push(ms);
       if (this.info.fetchMs.length > 40) this.info.fetchMs.shift();
@@ -742,12 +808,17 @@ export class ByteStream {
         loser?.abort();
         resolve(r);
       };
-      const timer = setTimeout(() => {
+      let timer: any;
+      const hedge = () => {
         if (settled || this.stopped || head.gen !== this.generation) return;
+        // CapacitorHttp: other ranges (an earlier song's leftovers, the prefetch) still downloading = the network is
+        // busy, not this request stuck; a twin would only split it further. Look again a bit later.
+        if (uncancellable() && inflight.stream + inflight.prefetch > this.queue.length) return void (timer = setTimeout(hedge, 1000));
         twin = new AbortController();
         this.info.hedged = (this.info.hedged || 0) + 1;
-        fetchRange(this.url, head.from, head.to, twin.signal).then((r) => win(r, head.ctrl), () => {});
-      }, HEDGE_MS);
+        fetchRange(this.url, head.from, head.to, twin.signal, 'stream').then((r) => win(r, head.ctrl), () => {});
+      };
+      timer = setTimeout(hedge, HEDGE_MS);
       head.p.then(
         (r) => win(r, twin),
         (e) => {
@@ -794,10 +865,12 @@ export class ByteStream {
   }
 }
 
-/** The next song, fetched ahead in 1 MB ranges one after another (low priority: it starts only after the current
- *  song is complete or its read-ahead is full, and stop() drops it when another song starts). Wi-Fi: the whole song
- *  into byteCache (each finished range also kept as a head, so a song that starts mid-prefetch uses what came).
- *  Not on Wi-Fi: only its first NEXT_HEAD bytes (Data saver: SAVER_NEXT_HEAD), enough to start at once. */
+/** The next song, fetched ahead (low priority: stop() drops it when another song starts). First its head (NEXT_HEAD,
+ *  Data saver SAVER_NEXT_HEAD) into byteCache.heads, as soon as the playing song is HEAD_AFTER_S ahead, so Next starts
+ *  at once even while the current song is still loading. Not on Wi-Fi that's all. Wi-Fi: the rest of the song too,
+ *  once `rest` resolves (the current song is complete / its read-ahead is full), into byteCache (each finished range
+ *  also kept as a head, so a song that starts mid-prefetch uses what came). CapacitorHttp: pieces sized to the
+ *  network, and it gives way while the playing song has little buffered. */
 export class Prefetch {
   private stopped = false;
   started = false;
@@ -808,35 +881,52 @@ export class Prefetch {
   stop(): void {
     this.stopped = true;
   }
-  async run(): Promise<void> {
+  /** CapacitorHttp: wait while the playing song has little buffered and a range downloading (it goes first). */
+  private async yieldToStream(): Promise<void> {
+    while (!this.stopped && uncancellable() && inflight.stream > 0 && playing?.needy) await new Promise((r) => setTimeout(r, 250));
+  }
+  async run(rest?: Promise<boolean>): Promise<void> {
     this.started = true;
     if (byteCache.songs.has(this.key) || byteCache.loading.has(this.key)) return;
-    const headOnly = carefulWithData();
-    const want = headOnly ? (dataSaverOn() ? SAVER_NEXT_HEAD : NEXT_HEAD) : CHUNK;
-    if (headOnly && (byteCache.heads.get(this.key)?.bytes.byteLength ?? 0) >= want) return;
+    const want = carefulWithData() && dataSaverOn() ? SAVER_NEXT_HEAD : NEXT_HEAD;
     try {
-      const first = await fetchRange(this.url, 0, want - 1);
-      const total = first.total || first.bytes.byteLength;
-      if (this.stopped) return;
-      if (headOnly || total > CACHE_MAX_SONG) {
-        if (first.bytes.byteLength >= total) byteCache.put(this.key, first.bytes.subarray(0, total).slice());
-        else byteCache.putHead(this.key, first.bytes, total);
-        return;
+      const old = byteCache.heads.get(this.key);
+      let total = old?.total || 0;
+      let all: Uint8Array<ArrayBuffer> | null = null;
+      let have = 0;
+      if (old) {
+        all = new Uint8Array(total);
+        have = Math.min(total, old.bytes.byteLength);
+        all.set(old.bytes.subarray(0, have), 0);
       }
-      const all = new Uint8Array(total);
-      all.set(first.bytes.subarray(0, total), 0);
-      let have = first.bytes.byteLength;
-      byteCache.putHead(this.key, all.subarray(0, have), total);
-      for (let at = have; at < total; at += CHUNK) {
-        if (this.stopped) return void byteCache.putHead(this.key, all.subarray(0, have), total);
-        const part = await fetchRange(this.url, at, Math.min(total, at + CHUNK) - 1);
-        all.set(part.bytes.subarray(0, total - at), at);
-        have = Math.min(total, at + part.bytes.byteLength);
+      // the head first, then (Wi-Fi only) the rest once the playing song is complete / its read-ahead full
+      let waited = false;
+      while (!this.stopped && (!total || have < total)) {
+        const target = have < want ? want : total;
+        if (target === total && !waited) {
+          if (carefulWithData() || total > CACHE_MAX_SONG) return;
+          waited = true;
+          if (rest && !(await rest)) return;
+          if (this.stopped || byteCache.songs.has(this.key)) return;
+        }
+        await this.yieldToStream();
+        if (this.stopped) break;
+        const size = Math.min(target - have, fitSize(have < want ? want : CHUNK));
+        const part = await fetchRange(this.url, have, have + size - 1, undefined, 'prefetch');
+        if (!part.bytes.byteLength) throw new Error('empty range');
+        if (this.stopped) break; // (the song may be playing from its head already: no stale head)
+        if (!all) {
+          total = part.total || part.bytes.byteLength;
+          all = new Uint8Array(total);
+        }
+        all.set(part.bytes.subarray(0, total - have), have);
+        have = Math.min(total, have + part.bytes.byteLength);
+        if (have < total) byteCache.putHead(this.key, all.subarray(0, have), total);
       }
-      if (!this.stopped) {
+      if (all && have >= total) {
         byteCache.put(this.key, all);
         byteCache.heads.delete(this.key);
-      } else byteCache.putHead(this.key, all.subarray(0, have), total);
+      }
     } catch {} // a broken / expired link: the song loads normally when it plays
   }
 }
