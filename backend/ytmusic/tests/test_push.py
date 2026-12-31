@@ -491,6 +491,8 @@ class AdminPushTests(Base):
         self.assertEqual(post(self.client, f"{API}/admin/push/broadcast", {**body, "userId": "ben"}, self.tok).status_code, 400)
         # history: one row per send with its counts
         NotificationPrefs.objects.filter(user=self.ben).update(enabled=True, categories={}, quiet_enabled=False)
+        # everyone outside quiet hours, whatever time the test runs (the default quiet hours made this flaky at night)
+        self.no_quiet(self.admin)
         post(self.client, f"{API}/admin/push/broadcast", {"title": "Hello all", "body": "", "dryRun": False}, self.tok)
         sends = get(self.client, f"{API}/admin/push", self.tok).json()["sends"]
         self.assertEqual([(x["title"], x["audience"], x["sent"]) for x in sends],
