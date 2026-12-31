@@ -262,7 +262,7 @@ export class EqGraph {
     this.stage('bands', this.filters.some((_, i) => Math.abs(eq ? s.gains[i] ?? 0 : 0) >= 0.01), this.head, this.filters[0], this.bandsOut);
     this.stage('bass', bass > 0, this.bandsOut, this.bassShelf, this.split);
     set(this.post.gain, dbToGain(l.on ? l.postGain : 0));
-    this.applyE8(s.e8, s.on && s.e8.on);
+    this.applyE8(s.e8, !!(s.on && s.e8?.on)); // (settings from before 8D have no e8)
     this.ears = { left: s.balance.left / 100, right: s.balance.right / 100 };
     this.applyEars();
   }

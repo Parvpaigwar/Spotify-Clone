@@ -1929,6 +1929,58 @@ is missing, the app behaves as "not Wi-Fi": smaller read-ahead, next song head o
   touch drag, no horizontal scroll; screenshots `test/out/eq-balance/`). `test/equalizer.mjs` still 56/56.
 - Untested without a phone: how Android Bluetooth earbuds react (should be identical: plain stereo gains), the tone
   with the screen off.
+## 8D sound in the equalizer (2026-12-31, branch f1231-8d, OTA only)
+User: "more customization in the equalizer, like 8D sound (the 8D songs on YouTube): set 8D and EVERY song plays in 8D".
+- **What 8D is** (research, no video downloaded): not a format, a mixing trick. The finished stereo mix goes through a
+  binaural / 3D panner whose position is automated in a slow circle around the head (one turn every ~4–15 s), plus
+  reverb for a room, best on headphones. The ear uses: level difference between the ears (much bigger for highs: the
+  head shadows them), time difference (far ear up to ~0.65 ms later), duller highs when the sound is behind (outer
+  ear), and a steady room around the moving source.
+- **How it's built** (`playback/equalizer/eight-d.ts`, a stage of `eq-graph.ts` after the virtualizer, before volume
+  boost / limiter; needs the master switch, like every effect): stereo → mono (1-channel 'speakers' node) → per ear
+  a direct gain (highs) + a gain after a shared 1.5 kHz lowpass (lows) → a delay per ear (ITD) → merger → dry level →
+  makeup 1.62 → out; room = lowpass → 4 feedback combs (2 per ear) → room level. Per ear, far side: highs −22 dB, lows
+  −10 dB, delay 0.65 ms; behind: highs up to −6 dB; the lows keep constant power over both ears. The six moving values
+  are **AudioParam automation curves** (`setValueCurveAtTime`, 40 points/s) computed in JS for the next 15 min (60 s
+  right after a change, 15 min a second later) and topped up every minute / on visibilitychange: the audio thread runs
+  them, so it keeps turning with the screen off even with throttled timers (if they ever ran out, the sound just stays
+  where it is). Changes (speed / width / shape) restart the curves 30 ms ahead from exactly where the sound is
+  (position integrated in JS) and glide (speed / width τ 80 ms, shape crossfade τ 120 ms): no clicks. Room = smoothed
+  params. Switching 8D on / off = 0.2 s linear crossfade with the dry path (`EqGraph.applyE8`); off = the stage is
+  stopped and dropped (no 8D nodes at all, only one extra pass-through gain pair in the chain); the room's combs and
+  filter are disconnected while the room is 0 (feedback loops are computed whenever their output is pulled, even on
+  silence: that was half the stage's cost before). Web mode's video player: no 8D, like the other effects.
+- **Why this and not PannerNode('HRTF') / a ConvolverNode** (`test/eight-d.mjs` cost section; OfflineAudioContext in
+  headless Chrome, fastest of N interleaved runs because other sessions loaded this Mac): COSTNUMBERS
+  First version used 6 OscillatorNodes (custom PeriodicWaves) for the movement: as costly as the HRTF panner; an
+  automation curve on a gain is ~5× cheaper than an oscillator driving it, so curves won. The app had crackling on
+  starved phones (see "Next song slow…"), so the cheapest stage that still has all the 8D cues was chosen.
+- **Level / clipping**: measured on a music-like signal (mostly centred stereo, pinkish), 8D on vs off: room 0 −0.1 dB,
+  room 35 −0.05, room 100 +0.3, figure eight −0.05. Peaks ≤ 1 with the limiter (0.97 for a 0.98-peak song + room 60).
+  Limiter off + volume boost 100 % already overshoots 1 a little without 8D (the soft clipper's 2× oversampling
+  filters; 1.20 without 8D, 1.12 with): not new.
+- **Sheet** (`equalizer-sheet.component.ts`, `src/equalizer.css` "8D sound"): card `#eq8d` between Bass & effects /
+  Limiter and Left & right balance: "8D sound" + "The song circles around your head · best with headphones" + switch
+  `#eq8dOn` (on also switches the equalizer on); orbit picture (skull in the middle, the path of the movement, a note
+  dot that follows the REAL position via `EqualizerService.e8Phase()`, rAF outside Angular, transform / opacity only,
+  only while the sheet is open; front = up, behind = smaller + dimmer); presets Classic 8D (8 s, width 100, room 35),
+  Slow orbit (14 s, 85, 50), Fast spin (4 s, 100, 20), Side to side (6 s, 90, 25, swing), Figure eight (10 s, 100,
+  35); movement Circle / Side to side (an arc in front, no "behind") / Figure eight (a loop round each ear, crossing in
+  the middle); sliders Speed (`e8:pace`, slow → fast, shows "8 s a turn"), Width (`e8:depth` %), Room (`e8:room`,
+  0 = "Dry"). Desktop: orbit left of the controls; phones: orbit on top. Status line "On · Flat · 8D".
+- **Settings**: `marrowEqLS` / preferences key `eq`, new field `e8: {on, speed 3–20 s, depth 0–100, room 0–100,
+  shape circle|swing|eight}` (default off, 8 s, 100, 35, circle; old saved settings without it = off). Own presets
+  save the 8D settings too (`CustomPreset.e8`, applied as saved). Reset all = 8D off. Backup / restore carry it.
+- Tests: `frontend/test/eight-d.mjs` part 1 (no servers): L/R energy turns at 8 s / 4 s / swing 6 s (±0.25 s, swing
+  ±11 dB), width 40 % swings less, behind duller with constant lows, level match ±1.5 dB, no clipping, off / off-again
+  = no stage, live changes never drop out, cost table; part 2 (`APP` + `API`, App mode, FAKE_AUDIO=1): card, switch →
+  routed + stage running + dry path dropped, preset, live L/R swing of the routed output, turn speed from
+  `e8Phase()`, orbit moves, shape, Speed by keyboard, Room by mouse drag, account copy, reload, next song, own preset
+  with 8D, off → stage dropped + music goes on; phones 390 / 360: tap switch + shape, touch targets, fits, no
+  horizontal scroll; screenshots `test/out/eight-d/`. RESULTS
+- Untested without a phone + headphones: how convincing it sounds (tuned from the published cues, not by ear), the
+  cost on a real phone's audio thread in the background, AudioParam curves over hours with the screen off.
+
 ## Share sheet: every app, not just "copy link" (2026-12-10, branch f1210-share)
 User (Android app): "Share only copies the link; I want a share UI like other apps: WhatsApp, Instagram, Telegram…".
 ONE API for every Share button: `ShareService.open({url, title, text?, subtitle?, image?, heading?})`
