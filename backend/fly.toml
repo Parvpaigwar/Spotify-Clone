@@ -35,8 +35,10 @@ primary_region = "sin"   # Singapore: closest to India (Mumbai "bom" no longer o
   auto_start_machines = true
   min_machines_running = 1
 
-  # Jam long-polls (services/jam_service.py) are held open up to 25 s each: Fly's default limit (25 connections)
-  # would make one machine look "full" with a few Jams going. The app itself caps waiting polls at 20.
+  # Jam WebSockets (services/jam_socket.py, one per member while in a Jam) and the long-poll fallback (held up to
+  # 25 s) each count as one request here: Fly's default limit (25 connections) would make one machine look "full"
+  # with a few Jams going. The app itself caps waiting polls at 20 and sockets at 400. Fly's proxy passes WebSocket
+  # upgrades on this same service / port.
   [http_service.concurrency]
     type = "requests"
     soft_limit = 150

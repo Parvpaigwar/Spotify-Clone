@@ -1329,18 +1329,37 @@ endpoint table, transport choice and research notes in `backend/README.md` "Jam"
 - **Model = one shared timeline, never audio**: `{song record, positionMs at positionAt (server epoch ms), playing}` +
   Jam queue + `version`. Each member's device plays the song itself through `PlaySongService.playSong` (app = the
   on-device link, web = the video player) and steers its own player onto `positionMs + (serverNow − positionAt)`.
-- **Clock**: NTP-style pings to `GET jams/time` (5 at join, again every minute; smallest round trip wins).
-- **Transport = long-polling** `GET jams/<token>?since=<version>&wait=25` (Fly = one gunicorn gthread WSGI process +
-  SQLite: no Channels / Redis needed; in-process Condition wakes waiters at once, a 1 s DB re-check covers other
-  processes; ≤ 20 waiting polls, gunicorn threads 8 → 32 in `start.sh`, `fly.toml` concurrency = requests 150 / 200).
+- **Clock**: NTP-style samples, smallest round trip of the last 5 min wins: socket pings (5 after hello, then the
+  20 s heartbeat) and HTTP `GET jams/time` (5 at join; every minute only while the socket is down).
+- **Transport (2026-12-31, developer approved the plan) = WebSocket while in a Jam + long-poll fallback.** Opened
+  on join / start / reload into a Jam, closed on leave / End / logout / app closed; no socket outside a Jam.
+  `wss://<api>/ws/jam/<token>`, first frame `{type:"hello", auth, version}` (token never in the URL), server pushes
+  `{type:"state", …}` (same JSON as `GET jams/<token>`) to every member on every change; own changes go up the
+  same socket (`{type:"state", id, …}` → `ack` with the state); ping / pong every 20 s (Fly closes quiet
+  connections; no pong in 10 s → reconnect), reconnect with backoff, immediately on `visibilitychange` → visible
+  (app resumed). Server: ONE uvicorn process (`backend/marrow/asgi_app.py`, `start.sh`): sockets in asyncio with
+  in-memory rooms (`services/jam_socket.py`), everything else = the unchanged Django WSGI app in 40 threads
+  (a2wsgi); after a commit `jam_service` listeners push the Jam to its room (HTTP-made changes too). Fallback /
+  old bundles: `GET jams/<token>?since=<version>&wait=25` + `POST …/state` as before (≤ 20 waiting polls, in-process
+  Condition), and mixed Jams (socket + old HTTP members) stay in step. No Redis, no new machine. **Rollback:**
+  `cd backend && ./fly.sh secrets set MARROW_SERVER=gunicorn` (old gunicorn command; apps fall back to polling).
+  Details, protocol, numbers: `backend/README.md` "Jam". Page indicator: `JamService.transport` ('socket' | 'poll').
+- **Play = start together**: the member who pressed Play keeps playing and shares a timeline anchored a moment
+  ahead (`startAt` = now + 1.2 × round trip + 80 ms, 180–500 ms); paused members seek to the spot and start on
+  their synced clock at `startAt` (late arrivals: normal formula + seek). **Pause** carries the exact position; all
+  snap to it (> 50 ms off). Measured (70 ms each way + phone-like reconnect costs, `test/jam-latency.mjs`): pause
+  ~650 → ~160 ms, seek ~220 → ~160 ms, song change ~680 → ~200 ms, play = ~250 ms by design with players 3–16 ms
+  apart (was 40–60 ms).
 - **Drift correction** every 250 ms outside Angular: < 40 ms nothing; ≤ 0.6 s → `PlayerService.setRate` (0.92–1.08,
   pitch kept); more → seek (+80 ms lead, 1.5 s cooldown). Web mode's video player only seeks (> 0.8 s).
-- **Sharing local actions** (host, or everyone when the host flips "Let everyone control"): a new song from any route
-  (`ui.nowSong` effect), play / pause (`PlayerService.onPlayStateChange`), seeks (new `PlayerService.onSeek`, emitted
-  by `seek` / `seekTo`; the Jam's own seeks are not shared). Changes go out ONE request at a time, merged while one is
-  on its way (else quick seeks could land out of order). The publisher re-anchors the timeline when its song really
-  starts (link lookup delay). Others: Next / Previous refused by `NavigationService.setJamGate` (toast "<host> is at
-  the controls"); their pause / seek / own song pick is pulled back onto the Jam.
+- **Sharing local actions**: play / pause (`PlayerService.onPlayStateChange`) and seeks (`PlayerService.onSeek`;
+  the Jam's own seeks are not shared) = EVERY member (developer's decision 2026-12-31; `canPlayPause` in the
+  state). A new song from any route (`ui.nowSong` effect) / Next / Previous = the host, or everyone when the host
+  flips "Let everyone control" (`canControl`). Over HTTP changes go out ONE request at a time, merged while one is
+  on its way; over the socket they go at once (one ordered connection). Positions carry `at` (server ms) so the
+  server anchors them where they were read. The publisher re-anchors the timeline when its song really starts
+  (link lookup delay). Others: Next / Previous refused by `NavigationService.setJamGate` (toast "<host> picks the
+  songs"); their own song pick is pulled back onto the Jam.
 - **Song end**: the driver (host, or the first active member when the host is away and everyone controls) takes the
   Jam queue's first song, else its own autoplay picks and shares one; others wait (gate 'ended'). Repeat one on the
   driver = timeline back to 0. "Play next" (`LibraryActionsService.playNext`) adds to the Jam queue while in a Jam.
@@ -1372,9 +1391,17 @@ endpoint table, transport choice and research notes in `backend/README.md` "Jam"
   More → "Start a Jam" (`#jamProfileRow`), invite link `/listen/jam/<token>` (dev: `<origin>/jam/<token>`;
   `JamService.startLinks`, opens after the login gate). Toast kinds `jam*` in `ui/toast.service.ts`.
 - Not handled yet: SponsorBlock skips on a follower look like a seek and get pulled back; a host who is away and
-  didn't allow everyone to control leaves the Jam stuck at a song's end; native-app (CapacitorHttp) long polls and
+  didn't allow everyone to control leaves the Jam stuck at a song's end; the socket on a real phone (screen off with
+  the MarrowMedia foreground service, network switches, carrier NAT timeouts shorter than the 20 s heartbeat) and
   screen-off following are untested without a phone.
-- Tests: backend `ytmusic/tests/test_jam.py` (14, incl. a threaded long-poll wake-up); e2e `frontend/test/jam.mjs`
+- Socket tests: backend `ytmusic/tests/test_jam_socket.py` (5, in-memory ASGI); e2e `frontend/test/jam-socket.mjs`
+  (26: A + B sockets, D with WebSockets blocked = poll, C = old bundle over HTTP from Node; guest pause/play, start
+  together < 50 ms, HTTP ↔ socket in both directions, dropped + stalled socket reconnect, guest song pick refused,
+  leave / End close the socket) and `frontend/test/jam-latency.mjs` (numbers; `test/latency-proxy.mjs <listen>
+  <target> 70 3 25` = phone-like network). Both need the backend under uvicorn (`MARROW_PORT=8070 sh start.sh`
+  with the venv on PATH, or the uvicorn command in `backend/README.md`), not `runserver` (no WebSockets there: the
+  app just long-polls).
+- Tests: backend `ytmusic/tests/test_jam.py` (16, incl. a threaded long-poll wake-up); e2e `frontend/test/jam.mjs`
   (two Chromes, two throwaway `e2e_jam_*` accounts, App mode: start from ⋯, invite link, join, follow play / pause /
   seek / song change / Jam queue, control rules, phone page, End; measured drift 10–120 ms, pause reaches the other
   browser in ~110 ms). Run on a COPY of the DB (Django `SQLITE_PATH=<copy> runserver 8012`, dev server

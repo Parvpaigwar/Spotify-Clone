@@ -397,15 +397,77 @@ pipeline (app = the on-device link, web = the video player) and steers its playe
 answer carries `serverTime`; the client pings `GET jams/time` a few times (NTP-style, the sample with the smallest
 round trip wins: `offset = serverTime − (sent + received) / 2`) and again every minute.
 
-**Transport = long-polling** (`GET jams/<token>?since=<version>&wait=25`): held until the version changes or 25 s
-pass. Chosen because Fly runs ONE gunicorn gthread worker (WSGI, SQLite): WebSockets would need Channels + ASGI
-(+ Redis for more than one process); SSE would also hold a thread per member and is awkward through CapacitorHttp /
-the WebView; plain 1–2 s polling would add up to that much delay to every pause. A long poll answers within one
-round trip of a change, holds one thread per member (gunicorn runs 32 threads; at most 20 polls wait at once, the
-rest answer immediately and the client retries after 1 s), passes every proxy, and needs no new dependency.
-Changes wake waiting threads through an in-process `threading.Condition` (after the commit); waiters also re-read
-the version from the database every second, so it keeps working (≤ 1 s) with a second process. `fly.toml` sets
-`http_service.concurrency` to requests 150 / 200 (the default 25 connections would count every held poll).
+**Transport (2026-12-31) = a WebSocket while the member is in a Jam, long-polling as the fallback.**
+Why the change: with a phone-like network (70 ms each way, a new connection costs 3 round trips, carriers drop quiet
+connections after ~25 s; `frontend/test/latency-proxy.mjs`) a pause took ~650 ms median / up to 1.1 s to reach the
+other member over HTTP (new request from the actor + the other member's long-poll answer; connections that went
+quiet have to be set up again), more on a real phone. Spotify does the same thing in principle: every Spotify
+client keeps a WebSocket to Spotify's "dealer" open and state changes are pushed down it (learned from the
+open-source librespot; Spotify hasn't published Jam's internals). We send our changes up the same socket too.
+
+- `wss://<api host>/ws/jam/<token>` (`services/jam_socket.py`), opened by the app only while in a Jam (join / start
+  stay HTTP; leave / End / logout / app closed close it). First frame `{type:"hello", auth:<Marrow token>,
+  version}` (the token is never in the URL: access logs) → `{type:"state", hello:true, …same JSON as GET
+  jams/<token>}`. Then the server pushes `{type:"state", …}` to every member after every change (HTTP-made ones
+  too). Client frames: `{type:"state", id, positionMs?, playing?, at?, startAt?, song?, queue?}` (short forms
+  `play` / `pause` / `seek` / `song {record}` / `queue_add {song}`) → `{type:"ack", id, state}` to the sender or
+  `{type:"error", id, code, message}`; `{type:"ping", t}` → `{type:"pong", t, serverTime}` (clock samples +
+  heartbeat every 20 s; also refreshes the member's "active" mark); `{type:"sync"}` → the current state. Errors
+  `JAM_ENDED` / `JAM_LEFT` are followed by a close (4404 / 4403); bad login 4401; a page from a foreign origin is
+  refused before the handshake (allowed: `CORS_ALLOWED_ORIGINS` = the website + the app WebView origins
+  `https://localhost` / `capacitor://localhost` / `http://localhost`, and any localhost port in DEBUG; no Origin
+  header = not a browser, allowed, the token is still required). Limits: 16 KB frames, 40 frames/s, 400 sockets,
+  75 s without a frame closes it.
+- Server: ONE uvicorn process (`marrow/asgi_app.py`, started by `start.sh`): `/ws/jam/*` = asyncio with the rooms
+  in memory (token → sockets); every other request = the unchanged Django WSGI app in a pool of 40 threads
+  (`a2wsgi`), so views, the long polls (≤ 20 waiting) and the 120 s imports behave as under gunicorn gthread
+  (Django's own ASGI handler is not used for views: it would run every sync view on one shared thread). Socket DB
+  work runs in its own 8-thread pool. After a commit `jam_service` calls its listeners with the Jam's token (the
+  same hook also wakes the long polls), the room reads the Jam once and pushes it to everyone; a version already
+  pushed is not sent twice. Still one process (SQLite writer, `services/writer.py`), no Redis, no extra machine.
+- Fallback: a page whose socket can't connect (or dropped) uses `GET jams/<token>?since=<version>&wait=25` +
+  `POST jams/<token>/state` exactly as before, and keeps retrying the socket (backoff 1 → 10 s, 30 s after 4
+  failures; at once when the app comes back to the foreground; a socket without a pong for 10 s is dropped).
+  Changes still on their way when a socket drops are resent over HTTP. Old app bundles (not yet updated by OTA)
+  only know the long poll: their changes reach socket members and vice versa (same hook), so mixed Jams work.
+- Timeline anchor: a Play anchors the timeline a moment AHEAD (`startAt` = now + 1.2 × round trip + 80 ms,
+  180–500 ms, sent by the client; the server keeps any `at` / `startAt` within ±2 s of its clock, else stamps now).
+  The member who pressed Play keeps playing; paused members get the state before `startAt`, seek to `positionMs`
+  and press play on their synced clock at `startAt`. Pause carries the exact position (paused timelines are
+  stamped now) and everyone snaps to it (> 50 ms off).
+- Permissions (developer's decision 2026-12-31): every member may Play / Pause / seek (`canPlayPause: true` in the
+  state); a new song / the queue order = the host, or everyone with `everyoneControls` (`canControl`).
+- Production: `start.sh` runs `uvicorn marrow.asgi_app:application --host 0.0.0.0 --port 8000 --workers 1
+  --proxy-headers --forwarded-allow-ips "*" --ws websockets-sansio --ws-max-size 65536 --ws-ping-interval 20
+  --ws-ping-timeout 20 --timeout-keep-alive 75 --timeout-graceful-shutdown 20 --no-server-header`; new pinned deps
+  `uvicorn`, `a2wsgi`, `websockets`, `h11`, `click` (gunicorn stays). Fly's `http_service` passes WebSockets as
+  they are (same port 8000); each open socket counts as one request toward `concurrency` (150 / 200 = room for
+  ~15 full Jams + normal traffic; raise it if Jams grow). **Rollback without a code change:**
+  `cd backend && ./fly.sh secrets set MARROW_SERVER=gunicorn` (restarts the machine on the old gunicorn command; no
+  sockets → every app falls back to long-polling by itself); `./fly.sh secrets unset MARROW_SERVER` goes back.
+- Run locally like production: `SQLITE_PATH=<copy> DEBUG=1 SECRET_KEY=x MARROW_PORT=8070 sh start.sh` (with the
+  venv on PATH; migrates, then uvicorn on 0.0.0.0:8070), or `venv/bin/uvicorn marrow.asgi_app:application --port
+  8070 --ws websockets-sansio` (`runserver` still works for everything except the socket: the app then long-polls).
+
+Measured (2026-12-31, two headless Chromes on this Mac through `test/latency-proxy.mjs` = 70 ms each way, new
+connection +3 round trips, quiet connections dropped after 25 s; `frontend/test/jam-latency.mjs`; ms from the
+actor's tap to the other member's `<audio>` event, median / p95):
+
+| Action | Long poll (before) | WebSocket (after) |
+|---|---|---|
+| Pause host → guest | 659 / 796 | 162 / 167 |
+| Pause guest → host | 649 / 1123 (only with "everyone controls"; else pulled back) | 163 / 173 |
+| Play host → guest | 218 / 223 | 251 / 251 (= the shared start, by design) |
+| Play guest → host | 214 / 259 | 252 / 253 |
+| Players apart 1.5 s after a Play | 39–42 / 49 | 3–6 / 16 |
+| Seek | 217–236 / 429 | 159–161 / 163 |
+| Song change (guest starts the new song) | 681 / 3736 | 196 / 217 |
+| Pause after 30 s quiet | 651 / 754 | 160 / 162 |
+| Play after 30 s quiet | 611 / 813 | 251 / 252 |
+
+With only the 70 ms delay (connections never dropped) the long poll was already ~185 ms for pause / play / seek
+(socket: ~160 / 252 / 160): most of the old delay on phones is new connections + the request → answer → new
+request dance, which the open socket removes. The fallback (sockets blocked) measured the same as before.
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
@@ -416,7 +478,8 @@ the version from the database every second, so it keeps working (≤ 1 s) with a
 | POST | `jams/<token>/join` | — | state. 409 `JAM_FULL`, 403 `LOGIN_REQUIRED` (guest) |
 | POST | `jams/<token>/leave` | — | `{left, closed}`; the host leaving hands the Jam to the longest-standing member; the last one closes it |
 | POST | `jams/<token>/end` | — | host only: closes it for everyone (their next poll gets 404 `JAM_ENDED`) |
-| POST | `jams/<token>/state` | `{song?, positionMs?, playing?, queue?}` | host, or anyone with `everyoneControls` (else 403 `NOT_ALLOWED`); the position is stamped with the server time on arrival; without `positionMs` a playing timeline keeps running |
+| POST | `jams/<token>/state` | `{song?, positionMs?, playing?, queue?, at?, startAt?}` | play / pause / seek (`positionMs`, `playing`): any member; `song` / `queue`: host, or anyone with `everyoneControls` (else 403 `NOT_ALLOWED`); the position refers to `startAt` / `at` (server ms, ±2 s) or else to its arrival; without `positionMs` a playing timeline keeps running. The state carries `startAt` while a Play's shared start is still ahead |
+| WS | `/ws/jam/<token>` (not under `/api/v1`) | hello / ping / state / sync frames (above) | the same state JSON pushed on every change |
 | POST | `jams/<token>/queue` | `{song}` | any member appends a song (≤ 50, `addedBy`); the host's device takes them in order when a song ends |
 
 Song records = the small playable shape the app stores (`{id, name, singer, image, song, videoId?, duration?,
@@ -425,7 +488,9 @@ Marrow's own songs): each device plays a record through its own `playSong`, whic
 (app mode matches an `itunes:` card to the catalog by title + artist + length; web mode plays a `yt:` record's
 video id in the video player). Same-mode members sync tightly; mixed modes play the same song but may differ by a
 music video's intro, so the frontend recommends being in the same mode. Stale Jams (no member seen for a day) are
-deleted when a new Jam starts. Tests: `ytmusic/tests/test_jam.py`.
+deleted when a new Jam starts. Tests: `ytmusic/tests/test_jam.py`, `ytmusic/tests/test_jam_socket.py` (in-memory
+ASGI sockets: hello / ping, guest pause reaches the host, startAt, refused song change, HTTP changes reach sockets,
+leave / End close them, refused logins / members / origins, bad frames); e2e `frontend/test/jam-socket.mjs`.
 App-mode members never use the official video API for a Jam (2026-12-27): they share catalog records
 (`yt:<videoId>`; a device-matched `itunes:` card goes out as `yt:<videoId>`) and resolve audio on the device
 (InnerTube); only a website member plays the record in the video player, on their own device. The server stores
@@ -471,8 +536,9 @@ the caps are counted in `skipped`; an empty title becomes "Imported playlist". 2
 
 The hosted backend runs with `YOUTUBE_PIPELINE=false` and `ALLOW_GUEST=false` (see `fly.toml`): accounts, per-user data,
 lyrics from LRCLIB / BetterLyrics / SimpMusic, SponsorBlock / RYD and playlist import. It never contacts YouTube.
-Files: `Dockerfile` (python:3.13-slim, gunicorn, runs as the non-root user `marrow`), `start.sh` (runs `migrate` against
-the volume, then gunicorn with 1 worker × 8 threads), `.dockerignore`, `fly.toml`.
+Files: `Dockerfile` (python:3.13-slim, runs as the non-root user `marrow`), `start.sh` (runs `migrate` against
+the volume, then ONE uvicorn process: Jam WebSockets + the Django WSGI app in 40 threads, `marrow/asgi_app.py`;
+`MARROW_SERVER=gunicorn` = the old gunicorn 1 worker × 32 threads), `.dockerignore`, `fly.toml`.
 
 The Fly CLI is installed **inside the project** (nothing system-wide): `backend/.tools/fly/bin/flyctl` (git-ignored,
 official release, checksum-verified), run through `./fly.sh`, which keeps the login / config in

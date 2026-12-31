@@ -23,7 +23,7 @@ if [ "${MARROW_SERVER:-uvicorn}" = "gunicorn" ]; then
     # Long timeout for the import endpoints (up to 10,000 tracks in one transaction).
     # 32 threads: Jam long-polls (services/jam_service.py) hold up to 20 of them, the rest serve everything else.
     exec gunicorn marrow.wsgi:application \
-        --bind 0.0.0.0:8000 \
+        --bind "0.0.0.0:${MARROW_PORT:-8000}" \
         --workers 1 \
         --threads 32 \
         --worker-class gthread \
@@ -34,7 +34,7 @@ fi
 
 exec uvicorn marrow.asgi_app:application \
     --host 0.0.0.0 \
-    --port 8000 \
+    --port "${MARROW_PORT:-8000}" \
     --workers 1 \
     --proxy-headers \
     --forwarded-allow-ips "*" \
