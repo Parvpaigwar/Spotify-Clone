@@ -9,7 +9,7 @@ process; the Jam rooms are in this process's memory.
 
 Run (backend/start.sh):
   uvicorn marrow.asgi_app:application --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*' \
-          --ws websockets --ws-max-size 65536 --ws-ping-interval 20 --ws-ping-timeout 20 --timeout-keep-alive 75
+          --ws websockets-sansio --ws-max-size 65536 --ws-ping-interval 20 --ws-ping-timeout 20 --timeout-keep-alive 75
 Rollback: MARROW_SERVER=gunicorn in the Fly env makes start.sh start the old gunicorn command (no WebSockets; the
 app falls back to long-polling by itself).
 """

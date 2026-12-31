@@ -5,8 +5,8 @@
 //  2. B opens the link → invite page → Join → B plays the same song; B's drift vs the Jam's timeline and the
 //     A ↔ B difference stay < 500 ms (sampled over a few seconds).
 //  3. A pauses → B pauses; A plays → B plays; A seeks +40 s → B follows; A picks another song → B switches.
-//  4. B (no control) presses Pause / Next → refused, B stays on the Jam. Host turns on "everyone controls" → B's
-//     pause pauses A.
+//  4. B (no song control) presses Next → refused, B stays on the Jam; B's Pause / Play reach A (every member may
+//     play / pause). Host turns on "everyone controls" → B may control.
 //  5. A song added to the Jam queue (API) → A's Next takes it → both play it.
 //  6. A ends the Jam → B's banner / page goes, B keeps its player.
 // Needs the dev server (APP, started after proxy.conf.mjs existed) and Django (API) on a COPY of the database:
@@ -129,6 +129,8 @@ try {
   check("B plays the Jam's song", !!bFollows, JSON.stringify(bFollows || (await pb.evaluate(NOW))));
   check("both pages show 2 listeners", await waitFor(pa, `document.querySelectorAll('.jam-member').length === 2`, 30000) && (await waitFor(pb, `document.querySelectorAll('.jam-member').length === 2`, 5000)));
   check("B may not control (host controls)", (await pb.evaluate(JAM)).canControl === false);
+  const wantTransport = process.env.TRANSPORT || "socket";
+  check(`both follow over the ${wantTransport === "socket" ? "WebSocket" : "long poll"}`, !!(await waitFor(pa, `(${JAM}).transport === '${wantTransport}'`, 8000)) && !!(await waitFor(pb, `(${JAM}).transport === '${wantTransport}'`, 8000)));
   await sleep(4000); // let the drift correction settle
   let s = await sampleSync(pa, pb);
   check("in sync: B's drift and A↔B difference < 500 ms", s.worst.b < 0.5 && s.worst.diff < 0.5, `worst B ${Math.round(s.worst.b * 1000)} ms, worst A↔B ${Math.round(s.worst.diff * 1000)} ms`);
@@ -169,10 +171,15 @@ try {
   await sleep(2500);
   const bAfterNext = await pb.evaluate(NOW);
   check("B (no control) Next → refused, stays on the Jam's song", bAfterNext.id === cards[1] && bAfterNext.playing, JSON.stringify(bAfterNext));
-  check("…with a toast naming the host", (await pb.evaluate(`document.querySelector('body > .toast')?.textContent || ''`)).includes("controls"));
+  check("…with a toast naming the host", (await pb.evaluate(`document.querySelector('body > .toast')?.textContent || ''`)).includes("picks the songs"));
+  // every member may Play / Pause for everyone (2026-12-31)
   await click(pb, "#playingBar .pauseButton");
-  await sleep(3500);
-  check("B's own Pause is pulled back (still playing, A untouched)", (await pb.evaluate(NOW)).playing && (await pa.evaluate(NOW)).playing);
+  check("B (no song control) pauses → A pauses too", !!(await waitFor(pa, `!(${NOW}).playing`, 4000)));
+  await sleep(1000);
+  check("…and B stays paused (not pulled back)", !(await pb.evaluate(NOW)).playing);
+  await click(pb, "#playingBar .pauseButton");
+  check("B plays → A plays", !!(await waitFor(pa, `(${NOW}).playing`, 5000)));
+  await sleep(2500);
   await pa.evaluate(`document.querySelector('#jamBanner')?.click()`);
   await waitFor(pa, `!!document.querySelector('#jamEveryone')`, 5000);
   await click(pa, "#jamEveryone");

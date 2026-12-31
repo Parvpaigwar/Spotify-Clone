@@ -110,6 +110,7 @@ try {
     await sleep(1500);
     const [ja, jb] = await Promise.all([pa.evaluate(JAM), pb.evaluate(JAM)]);
     const apart = Math.abs((ja.local - jb.local) * 1000);
+    if (process.env.DEBUG) console.log("  A", JSON.stringify(ja), "\n  B", JSON.stringify(jb), "\n  events B", JSON.stringify(await observer.evaluate("window.__ev.slice(-6)")));
     record(`${dir} play → apart after 1.5 s`, Math.round(apart));
     console.log(`${dir} play   ${e ? e.t - t0 : null} ms (start gap ${e && own ? Math.abs(e.t - own.t) : "?"} ms, apart after 1.5 s ${Math.round(apart)} ms)`);
     // seek (+5 s while playing)

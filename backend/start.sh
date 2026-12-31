@@ -38,7 +38,7 @@ exec uvicorn marrow.asgi_app:application \
     --workers 1 \
     --proxy-headers \
     --forwarded-allow-ips "*" \
-    --ws websockets \
+    --ws websockets-sansio \
     --ws-max-size 65536 \
     --ws-ping-interval 20 \
     --ws-ping-timeout 20 \

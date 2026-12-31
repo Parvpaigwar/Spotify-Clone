@@ -111,8 +111,8 @@ import { isWeb } from '../core/mode';
   </ul>
 
   <div class="jam-controls">
-    <span><b>{{ j.everyoneControls ? 'Everyone controls the music' : hostName() + ' controls the music' }}</b>
-      <small>{{ j.everyoneControls ? 'Anyone can play, pause, skip or pick a song.' : 'Others listen along and can add songs with Play next.' }}</small></span>
+    <span><b>{{ j.everyoneControls ? 'Everyone picks the songs' : hostName() + ' picks the songs' }}</b>
+      <small>{{ j.everyoneControls ? 'Anyone can play, pause, skip or pick a song.' : 'Anyone can play, pause or seek. Others add songs with Play next.' }}</small></span>
     @if (j.isHost) {
       <button class="jam-switch" type="button" role="switch" id="jamEveryone" [class.is-on]="j.everyoneControls" [attr.aria-checked]="j.everyoneControls" (click)="jam.setEveryoneControls(!j.everyoneControls)" aria-label="Let everyone control" title="Let everyone control">
         <span class="App__switch" aria-hidden="true"><i></i></span>

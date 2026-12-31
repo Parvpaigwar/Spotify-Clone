@@ -165,4 +165,6 @@ class JamSocketTests(TransactionTestCase):
         self.assertEqual((await s.recv())["code"], "BAD_REQUEST")
         await s.send({"type": "seek", "id": 9, "positionMs": "x"})
         self.assertEqual((await s.recv_type("error"))["code"], "BAD_REQUEST")
+        await s.send({"type": "sync"})
+        self.assertEqual((await s.recv_type("state"))["token"], tok)
         await s.disconnect()

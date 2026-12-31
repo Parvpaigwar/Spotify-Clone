@@ -7,13 +7,23 @@
 //        expected = positionMs + (serverNow − positionAt)   (while playing)
 //  - Server clock: NTP-style pings to `jams/time` (the one with the smallest round trip wins:
 //    offset = serverTime − (sent + received) / 2), at join and every minute.
-//  - Updates: a long poll (`jams/<token>?since=<version>&wait=25`) answers as soon as anything changes.
+//  - Transport (2026-12-31): a WebSocket while in a Jam (`/ws/jam/<token>`, backend services/jam_socket.py): the
+//    server pushes every change to every member at once and our own changes go up the same open connection
+//    (≈ one network hop each way instead of a new HTTP request + a long-poll answer). hello carries the login and
+//    the version we have; pings every 20 s keep Fly's proxy from closing it and double as clock samples; no pong →
+//    reconnect with backoff (immediately when the app comes back to the foreground). Fallback while the socket is
+//    down (or can't connect at all): the long poll (`jams/<token>?since=<version>&wait=25`) + HTTP actions, as before.
+//  - Play starts everyone together: the member who pressed Play keeps playing and shares a timeline anchored a
+//    moment ahead (`startAt` ≈ now + 1.2 × round trip + 80 ms); paused members seek to that spot and start on
+//    their synced clock at `startAt`. Pause carries the exact position: everyone stops and snaps to it.
+//  - Permissions (developer, 2026-12-31): every member may Play / Pause / seek for everyone; the song (Next /
+//    Previous / another song) stays the host's unless "Let everyone control" is on.
 //  - Drift correction every 250 ms, outside Angular (Smooth animations rule): < 40 ms = fine; up to SEEK_AT =
 //    playbackRate nudge on the <audio> (pitch kept, ±8 %); more = seek (the video player can only seek).
 //  - Local actions are shared by whoever may control (host, or everyone when the host allows it): a new song
 //    (any route: card, search, Next, autoplay → ui.nowSong changes), play / pause (PlayerService.onPlayStateChange),
-//    seeks (PlayerService.onSeek). Members who may not control: Next / Previous are refused (NavigationService
-//    gate) and play / pause / seek / another song are pulled back onto the Jam's timeline.
+//    seeks (PlayerService.onSeek). Members who may not control the song: Next / Previous are refused
+//    (NavigationService gate) and another song is pulled back onto the Jam's (play / pause / seek are shared).
 //  - A song's end: the "driver" (the host, or when the host is away the first member who may control) takes the
 //    next song from the Jam queue, else its own autoplay picks one and shares it; everyone else waits for it.
 //    Songs only change through playSong, so autoplay, repeat and session history keep working.
@@ -34,7 +44,7 @@ import { StorageService } from '../core/storage.service';
 import { UiStateService } from '../core/ui-state.service';
 import { AccountService } from '../core/account.service';
 import { LibraryCopyService } from '../core/library-copy.service';
-import { YtMusicApi } from '../core/ytmusic';
+import { API, YtMusicApi, authToken } from '../core/ytmusic';
 import { ToastService } from '../ui/toast.service';
 import { PlayerService } from '../playback/player.service';
 import { PlaySongService } from '../playback/play-song.service';
@@ -44,7 +54,7 @@ import { isApp } from '../core/mode';
 
 export interface JamPerson { id?: number; username: string; displayName: string; avatar: string | null; isHost?: boolean; active?: boolean }
 export interface JamSong extends SongData { addedBy?: number }
-export interface JamPlayback { song: JamSong | null; positionMs: number; positionAt: number; playing: boolean; updatedBy: number | null }
+export interface JamPlayback { song: JamSong | null; positionMs: number; positionAt: number; playing: boolean; updatedBy: number | null; startAt?: number | null }
 export interface JamData {
   joined: true;
   token: string;
@@ -54,6 +64,8 @@ export interface JamData {
   isHost: boolean;
   everyoneControls: boolean;
   canControl: boolean;
+  /** every member may Play / Pause / seek (server 2026-12-31; missing on an older server = only controllers) */
+  canPlayPause?: boolean;
   maxMembers: number;
   members: JamPerson[];
   state: JamPlayback;
@@ -72,7 +84,7 @@ export interface JamInvite {
   playing: boolean;
 }
 
-type PublishBody = { song?: JamSong; positionMs?: number; playing?: boolean; queue?: JamSong[] };
+type PublishBody = { song?: JamSong; positionMs?: number; playing?: boolean; queue?: JamSong[]; at?: number; startAt?: number };
 
 const LS = 'marrowJamLS';
 const LINK = /^(?:\/listen)?\/jam\/([A-Za-z0-9_-]{8,32})\/?$/;
@@ -90,6 +102,12 @@ const SEEK_AT_AUDIO = 0.6; // s: further off than this → seek (else playbackRa
 const SEEK_AT_VIDEO = 0.8; // s: the video player only seeks
 const SEEK_LEAD = 0.08; // s: a seek lands a little ahead (the player needs a moment to resume)
 const MAX_NUDGE = 0.08; // playbackRate 0.92 … 1.08
+const SNAP_PAUSED = 0.05; // s: a paused member further off than this snaps to the Jam's position
+const PING_EVERY = 20000; // ms: socket heartbeat (Fly's proxy closes quiet connections) + clock sample
+const PONG_WAIT = 10000; // ms: no pong by then = the socket is dead → reconnect
+const SOCKET_GRACE = 3000; // ms: the long poll starts if the socket isn't up by then
+/** `/ws/jam/<token>` on the API's host (http → ws, https → wss). */
+const socketUrl = (token: string) => `${API.replace(/^http/, 'ws').replace(/\/api\/v1$/, '')}/ws/jam/${encodeURIComponent(token)}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A stored song as the small playable record the Jam shares (≤ 4 KB on the server). */
@@ -133,6 +151,8 @@ export class JamService {
   readonly busy = signal(false);
   /** Last measured drift of this device (ms, + = ahead), for the Jam page. Updated ≤ 1×/s. */
   readonly drift = signal<number | null>(null);
+  /** How changes travel right now: 'socket' (WebSocket open) or 'poll' (fallback). */
+  readonly transport = signal<'socket' | 'poll'>('poll');
 
   private offset = 0; // serverTime − Date.now()
   private rtt = 0;
@@ -152,6 +172,20 @@ export class JamService {
   private refusedToastAt = 0;
   private linked: string | null = null;
   private started = false;
+  // socket
+  private ws: WebSocket | null = null;
+  private wsOpen = false; // hello answered
+  private wsSince = 0; // when the current attempt started
+  private wsFails = 0;
+  private wsRetry: any = null;
+  private pingTimer: any = null;
+  private pongTimer: any = null;
+  private msgId = 0;
+  private waiting = new Map<number, { resolve: (r: JamData) => void; reject: (e: any) => void }>();
+  private sockBody: PublishBody | null = null; // changes sent on the socket, not acked yet (resent over HTTP if it drops)
+  private clockSamples: { rtt: number; offset: number; at: number }[] = [];
+  private startTimer: any = null;
+  private startArmed: string | null = null;
 
   constructor() {
     this.nav.setJamGate(this.gate);
@@ -174,6 +208,10 @@ export class JamService {
         if (!this.jam()) this.resume();
       });
     });
+    // Back in the foreground (app resumed, tab shown): check the socket at once, reconnect if it's gone
+    this.zone.runOutsideAngular(() => this.document.addEventListener('visibilitychange', () => {
+      if (this.document.visibilityState === 'visible') this.wake();
+    }));
     if (isDevMode()) {
       (window as any).__marrowJam = () => this.debug();
       // tests: play a song record as if its card was tapped (e.g. an old itunes: card, test/jam-innertube.mjs)
@@ -263,7 +301,10 @@ export class JamService {
   offerToQueue(song: SongData): boolean {
     const j = this.jam();
     if (!j || String(song.id).startsWith('pod:')) return false;
-    this.send<JamData>('POST', `jams/${j.token}/queue`, { song: toJamSong(song) }).then(
+    const req = this.wsOpen
+      ? this.sockSend({ type: 'queue_add', song: toJamSong(song) })
+      : this.send<JamData>('POST', `jams/${j.token}/queue`, { song: toJamSong(song) });
+    req.then(
       (r) => (this.receive(r, true), this.toast.showToast('jamQueued', song.name)),
       () => this.toast.showToast('serverDown'),
     );
@@ -317,6 +358,9 @@ export class JamService {
     this.abort?.abort();
     this.pending = 0;
     this.outgoing = null;
+    this.closeSocket();
+    this.wsFails = 0;
+    this.clockSamples = [];
     this.jam.set(r);
     try {
       localStorage.setItem(LS, r.token);
@@ -324,12 +368,13 @@ export class JamService {
     this.syncClock(gen).then(() => gen === this.gen && this.apply());
     this.offsetFrom(r.serverTime);
     this.apply();
+    this.zone.runOutsideAngular(() => this.connect(gen));
     this.loop(gen);
     clearInterval(this.timer);
     clearInterval(this.clockTimer);
     this.zone.runOutsideAngular(() => {
       this.timer = setInterval(() => this.tick(), TICK_MS);
-      this.clockTimer = setInterval(() => this.syncClock(gen), 60000);
+      this.clockTimer = setInterval(() => !this.wsOpen && this.syncClock(gen), 60000);
     });
   }
 
@@ -340,6 +385,8 @@ export class JamService {
     this.abort = null;
     clearInterval(this.timer);
     clearInterval(this.clockTimer);
+    this.closeSocket();
+    this.disarmStart();
     this.jam.set(null);
     this.drift.set(null);
     this.startingSong = null;
@@ -357,6 +404,10 @@ export class JamService {
     while (gen === this.gen) {
       const j = this.jam();
       if (!j) return;
+      if (this.socketCarries()) {
+        await sleep(250);
+        continue;
+      }
       const ctrl = new AbortController();
       this.abort = ctrl;
       const t0 = Date.now();
@@ -375,13 +426,188 @@ export class JamService {
     }
   }
 
+  // ---------- socket ----------
+  /** The socket is up (or still connecting, for a moment): the long poll stands by. */
+  private socketCarries(): boolean {
+    if (this.wsOpen) return true;
+    return !!this.ws && this.wsFails === 0 && Date.now() - this.wsSince < SOCKET_GRACE;
+  }
+
+  private connect(gen: number): void {
+    clearTimeout(this.wsRetry);
+    const j = this.jam();
+    if (gen !== this.gen || !j || this.ws) return;
+    let ws: WebSocket;
+    this.wsSince = Date.now();
+    try {
+      ws = new WebSocket(socketUrl(j.token));
+    } catch {
+      return this.socketDown(gen, null, false);
+    }
+    this.ws = ws;
+    ws.onopen = () => {
+      if (this.ws !== ws) return;
+      ws.send(JSON.stringify({ type: 'hello', auth: authToken.get() || '', version: this.jam()?.version ?? 0 }));
+    };
+    ws.onmessage = (ev) => {
+      if (this.ws !== ws || gen !== this.gen) return;
+      let m: any;
+      try {
+        m = JSON.parse(String(ev.data));
+      } catch {
+        return;
+      }
+      this.onSocket(gen, m);
+    };
+    ws.onclose = (ev) => this.ws === ws && this.socketDown(gen, ws, this.wsOpen, ev.code);
+  }
+
+  private onSocket(gen: number, m: any): void {
+    if (m.type === 'state') {
+      if (m.hello) {
+        this.wsOpen = true;
+        this.wsFails = 0;
+        this.transport.set('socket');
+        this.abort?.abort(); // a long poll that was waiting: the socket carries the Jam now
+        this.clockBurst();
+        clearInterval(this.pingTimer);
+        this.pingTimer = setInterval(() => this.ping(PONG_WAIT), PING_EVERY);
+      }
+      this.receive(m as JamData);
+    } else if (m.type === 'pong') {
+      this.onPong(m);
+    } else if (m.type === 'ack') {
+      const w = this.waiting.get(m.id);
+      this.waiting.delete(m.id);
+      if (!this.waiting.size) this.sockBody = null;
+      w?.resolve(m.state as JamData);
+    } else if (m.type === 'error') {
+      if (m.code === 'JAM_ENDED' || m.code === 'JAM_LEFT' || m.code === 'NOT_A_MEMBER') return this.exit('jamEnded');
+      const w = m.id != null ? this.waiting.get(m.id) : null;
+      if (w) {
+        this.waiting.delete(m.id);
+        if (!this.waiting.size) this.sockBody = null;
+        w.reject(Object.assign(new Error(m.message || m.code), { code: m.code }));
+      }
+    }
+  }
+
+  /** The socket closed (or never opened): the long poll takes over, and we try again with a growing pause. */
+  private socketDown(gen: number, ws: WebSocket | null, wasOpen: boolean, code?: number): void {
+    if (ws && this.ws !== ws) return;
+    this.ws = null;
+    this.wsOpen = false;
+    clearInterval(this.pingTimer);
+    clearTimeout(this.pongTimer);
+    this.transport.set('poll');
+    // changes still on their way: resend over HTTP (merged), so a dropped socket never loses a pause
+    const lost = this.sockBody;
+    this.sockBody = null;
+    for (const w of this.waiting.values()) w.reject(Object.assign(new Error('socket closed'), { code: 'SOCKET_CLOSED' }));
+    this.waiting.clear();
+    if (gen !== this.gen || !this.jam()) return;
+    if (lost) {
+      this.outgoing = { body: { ...(this.outgoing?.body || {}), ...lost }, at: performance.now(), playing: !!this.jam()?.state.playing };
+      this.pending = 1;
+      this.flush(this.jam()!.token);
+    }
+    if (code === 4401) return; // the login was refused: polls only (they'll say so)
+    if (code === 4404) return this.exit('jamEnded');
+    this.wsFails = wasOpen ? 1 : this.wsFails + 1;
+    const wait = wasOpen ? 300 : this.wsFails >= 4 ? 30000 : Math.min(10000, 500 * 2 ** this.wsFails) * (0.75 + Math.random() / 2);
+    this.wsRetry = setTimeout(() => this.connect(gen), wait);
+  }
+
+  private closeSocket(): void {
+    clearTimeout(this.wsRetry);
+    clearInterval(this.pingTimer);
+    clearTimeout(this.pongTimer);
+    const ws = this.ws;
+    this.ws = null;
+    this.wsOpen = false;
+    this.sockBody = null;
+    for (const w of this.waiting.values()) w.reject(Object.assign(new Error('socket closed'), { code: 'SOCKET_CLOSED' }));
+    this.waiting.clear();
+    this.transport.set('poll');
+    if (ws) {
+      ws.onclose = ws.onmessage = ws.onopen = null;
+      try {
+        ws.close(1000);
+      } catch {}
+    }
+  }
+
+  /** A dead connection can look open for a long time: no pong in `wait` ms → drop it and reconnect. */
+  private ping(wait: number): void {
+    const ws = this.ws;
+    if (!ws || !this.wsOpen) return;
+    try {
+      ws.send(JSON.stringify({ type: 'ping', t: performance.now(), w: Date.now() }));
+    } catch {}
+    if (this.pongTimer) return; // one deadline at a time
+    this.pongTimer = setTimeout(() => {
+      this.pongTimer = null;
+      if (this.ws !== ws) return;
+      console.info('[jam] no answer on the socket: reconnecting');
+      ws.onclose = ws.onmessage = ws.onopen = null;
+      try {
+        ws.close(4000);
+      } catch {}
+      this.socketDown(this.gen, ws, true);
+    }, wait);
+  }
+
+  private onPong(m: { t: number; w?: number; serverTime: number }): void {
+    clearTimeout(this.pongTimer);
+    this.pongTimer = null;
+    if (typeof m.t !== 'number' || typeof m.serverTime !== 'number') return;
+    const rtt = performance.now() - m.t;
+    const sentWall = typeof m.w === 'number' ? m.w : Date.now() - rtt;
+    this.addClockSample(rtt, m.serverTime - (sentWall + rtt / 2));
+  }
+
+  /** 5 quick pings right after hello: the best of them sets the clock. */
+  private async clockBurst(): Promise<void> {
+    const gen = this.gen;
+    for (let i = 0; i < 5 && gen === this.gen && this.wsOpen; i++) {
+      this.ws?.send(JSON.stringify({ type: 'ping', t: performance.now(), w: Date.now() }));
+      await sleep(80);
+    }
+  }
+
+  /** App resumed / tab shown: a socket that died while we were away is found at once. */
+  private wake(): void {
+    if (!this.jam()) return;
+    if (this.wsOpen) return this.ping(4000);
+    if (!this.ws) {
+      this.wsFails = Math.min(this.wsFails, 1);
+      this.zone.runOutsideAngular(() => this.connect(this.gen));
+    }
+  }
+
+  /** One change over the socket → the server's answer (the state after it). */
+  private sockSend(msg: Record<string, unknown>): Promise<JamData> {
+    const ws = this.ws;
+    if (!ws || !this.wsOpen) return Promise.reject(Object.assign(new Error('socket closed'), { code: 'SOCKET_CLOSED' }));
+    const id = ++this.msgId;
+    return new Promise<JamData>((resolve, reject) => {
+      this.waiting.set(id, { resolve, reject });
+      try {
+        ws.send(JSON.stringify({ ...msg, id }));
+      } catch (e) {
+        this.waiting.delete(id);
+        reject(e);
+      }
+    });
+  }
+
   /** A state from the server. Polls don't overwrite an own change that is still on its way (force = its answer). */
   private receive(r: JamData, force = false): void {
     const cur = this.jam();
     if (!cur || cur.token !== r.token) return;
     this.offsetFrom(r.serverTime);
     if (r.version < cur.version) return; // an older answer that arrived late (a poll, or an earlier change of mine)
-    if (!force && this.pending > 0) {
+    if (!force && (this.pending > 0 || this.waiting.size > 0)) {
       // my own change is on its way: keep its optimistic state + queue, take the rest
       this.jam.set({ ...cur, members: r.members, host: r.host, isHost: r.isHost, canControl: r.canControl, everyoneControls: r.everyoneControls });
       return;
@@ -410,10 +636,17 @@ export class JamService {
       } catch {}
       await sleep(80);
     }
-    if (best && gen === this.gen) {
-      this.offset = best.offset;
-      this.rtt = best.rtt;
-    }
+    if (best && gen === this.gen) this.addClockSample(best.rtt, best.offset);
+  }
+
+  /** Clock samples from HTTP pings and socket pongs: the smallest round trip of the last few minutes wins (its
+   *  half-way estimate has the smallest possible error). */
+  private addClockSample(rtt: number, offset: number): void {
+    const now = Date.now();
+    this.clockSamples = [...this.clockSamples.filter((x) => now - x.at < 300000), { rtt, offset, at: now }].slice(-12);
+    const best = this.clockSamples.reduce((a, b) => (b.rtt < a.rtt ? b : a));
+    this.offset = best.offset;
+    this.rtt = best.rtt;
   }
 
   serverNow = () => Date.now() + this.offset;
@@ -422,8 +655,10 @@ export class JamService {
   expected(): number {
     const s = this.jam()?.state;
     if (!s) return 0;
-    const ms = s.positionMs + (s.playing ? Math.max(0, this.serverNow() - s.positionAt) : 0);
-    return ms / 1000;
+    // while a Play's start is still ahead (startAt), this is a little behind positionMs: that's where the member
+    // who pressed Play is right now
+    const ms = s.positionMs + (s.playing ? this.serverNow() - s.positionAt : 0);
+    return Math.max(0, ms) / 1000;
   }
 
   // ---------- following ----------
@@ -477,6 +712,17 @@ export class JamService {
     this.showDrift(d);
     if (s.playing) {
       if (dur && want >= dur - 0.4) return this.player.setRate(1); // the end: the driver moves everyone on
+      const startIn = s.positionAt - this.serverNow();
+      if (!playing && startIn > 15) {
+        // a Play that starts everyone together: stand at its spot now, start on the clock
+        this.player.setRate(1);
+        if (Math.abs(time - s.positionMs / 1000) > 0.03 && now - this.lastSeekAt > 300) {
+          this.lastSeekAt = now;
+          this.selfSeek(s.positionMs / 1000);
+        }
+        this.armStart(j, startIn);
+        return;
+      }
       if (!playing) {
         if (dur && time >= dur - 0.5) return; // ended here a moment early: wait for the next song
         if (now - this.lastStartAt < 2500) return;
@@ -497,15 +743,36 @@ export class JamService {
       this.player.setRate(rate);
     } else {
       this.player.setRate(1);
-      if (playing) {
-        this.zone.run(() => this.player.toggle());
-        return;
-      }
-      if (Math.abs(d) > 0.3 && now - this.lastSeekAt > 600) {
+      this.disarmStart();
+      if (playing) this.zone.run(() => this.player.toggle());
+      // stop at the same spot as everyone (the position the pause carried)
+      if (Math.abs(d) > SNAP_PAUSED && now - this.lastSeekAt > 400) {
         this.lastSeekAt = now;
         this.selfSeek(want);
       }
     }
+  }
+
+  /** Start this (paused) player exactly at the Play's startAt (server clock). */
+  private armStart(j: JamData, startIn: number): void {
+    const key = `${j.token}:${j.version}`;
+    if (this.startArmed === key) return;
+    this.disarmStart();
+    this.startArmed = key;
+    this.startTimer = setTimeout(() => {
+      this.startTimer = null;
+      const cur = this.jam();
+      if (!cur || `${cur.token}:${cur.version}` !== key || !cur.state.playing) return;
+      if (this.player.getPlaybackTime().playing) return;
+      this.lastStartAt = Date.now();
+      this.zone.run(() => this.nav.pauseButton()); // Play
+    }, Math.max(0, startIn));
+  }
+
+  private disarmStart(): void {
+    clearTimeout(this.startTimer);
+    this.startTimer = null;
+    this.startArmed = null;
   }
 
   private selfSeek(seconds: number): void {
@@ -526,6 +793,10 @@ export class JamService {
 
   // ---------- local actions ----------
   private canControl = () => !!this.jam()?.canControl;
+  /** Play / Pause / seek for everyone: every member (server 2026-12-31); an older server: controllers only. */
+  private canPlayPause = () => !!this.jam()?.canControl || this.jam()?.canPlayPause === true;
+  /** How far ahead a Play anchors the shared start: enough for the change to reach the others first. */
+  private startLead = () => Math.round(Math.min(500, Math.max(180, 1.2 * (this.rtt || 150) + 80)));
 
   private refuse(): void {
     if (Date.now() - this.refusedToastAt < 4000) return;
@@ -568,8 +839,14 @@ export class JamService {
     }
     if (playing === s.playing) return;
     if (!playing && (this.ui.isLoading() || (dur && time >= dur - 1.5))) return; // switching songs / the end
-    if (this.canControl()) this.publish({ positionMs: Math.round(time * 1000), playing });
-    else this.refuse(); // the tick puts it back
+    if (!this.canPlayPause()) return this.refuse(); // the tick puts it back
+    if (playing) {
+      // I keep playing; everyone else starts with me at startAt, where my song will be by then
+      const lead = this.startLead();
+      this.publish({ positionMs: Math.round(time * 1000 + lead), playing: true, startAt: Math.round(this.serverNow() + lead) });
+    } else {
+      this.publish({ positionMs: Math.round(time * 1000), playing: false });
+    }
   }
 
   private onLocalSeek(seconds: number): void {
@@ -577,7 +854,7 @@ export class JamService {
     const j = this.jam();
     const s = j?.state;
     if (!j || !s?.song || !this.isJamSong(this.ui.nowSong(), s.song)) return;
-    if (this.canControl()) this.publish({ positionMs: Math.round(seconds * 1000), playing: s.playing });
+    if (this.canPlayPause()) this.publish({ positionMs: Math.round(seconds * 1000), playing: s.playing });
     else this.refuse();
   }
 
@@ -631,20 +908,50 @@ export class JamService {
   private publish(body: PublishBody): void {
     const j = this.jam();
     if (!j) return;
+    const now = this.serverNow();
     const state: JamPlayback = {
       ...j.state,
       ...(body.song !== undefined ? { song: body.song } : {}),
       ...(body.positionMs !== undefined ? { positionMs: body.positionMs } : {}),
       ...(body.playing !== undefined ? { playing: body.playing } : {}),
-      positionAt: this.serverNow(),
+      positionAt: body.startAt ?? now,
+      startAt: body.startAt ?? null,
     };
     if (body.positionMs === undefined && j.state.playing) state.positionMs = Math.round(this.expected() * 1000);
     this.jam.set({ ...j, state, queue: body.queue ?? j.queue });
-    const merged: PublishBody = { ...(this.outgoing?.body || {}), ...body };
-    if (merged.positionMs !== undefined && body.positionMs === undefined) merged.positionMs = state.positionMs; // as of now
+    // the position refers to `at` (now, on the server's clock) unless the body names its own start
+    if (body.positionMs !== undefined && body.startAt === undefined) body = { ...body, at: Math.round(now) };
+    if (this.wsOpen) return this.publishSocket(j.token, body);
+    const prev = { ...(this.outgoing?.body || {}) };
+    if (body.positionMs !== undefined) delete prev.at, delete prev.startAt; // a new position brings its own anchor
+    const merged: PublishBody = { ...prev, ...body };
+    if (merged.positionMs !== undefined && body.positionMs === undefined) {
+      merged.positionMs = state.positionMs; // as of now
+      delete merged.startAt;
+      merged.at = Math.round(now);
+    }
     this.outgoing = { body: merged, at: performance.now(), playing: state.playing };
     this.pending = 1;
     this.flush(j.token);
+  }
+
+  /** Over the socket: sent at once (one ordered connection, so no merging needed); the ack carries the server's
+   *  state, which replaces the optimistic one once every change of mine is answered. */
+  private publishSocket(token: string, body: PublishBody): void {
+    const prev = { ...(this.sockBody || {}) };
+    if (body.positionMs !== undefined) delete prev.at, delete prev.startAt;
+    this.sockBody = { ...prev, ...body };
+    this.sockSend({ type: 'state', ...body }).then(
+      (r) => {
+        if (!this.waiting.size && this.jam()?.token === token) this.receive(r, true);
+      },
+      (e: any) => {
+        if (e?.code === 'SOCKET_CLOSED') return; // resent over HTTP by socketDown
+        if (e?.code === 'JAM_ENDED') return this.exit('jamEnded');
+        if (e?.code === 'NOT_ALLOWED') this.refuse();
+        if (!this.waiting.size) this.ws?.send(JSON.stringify({ type: 'sync' })); // back to the server's state
+      },
+    );
   }
 
   private async flush(token: string): Promise<void> {
@@ -652,7 +959,9 @@ export class JamService {
     const { body, at, playing } = this.outgoing;
     this.outgoing = null;
     this.sending = true;
-    const sent = body.positionMs === undefined ? body : { ...body, positionMs: Math.round(body.positionMs + (playing ? performance.now() - at + this.rtt / 2 : 0)) };
+    // an older server ignores `at` and stamps the position on arrival: send both as of the expected arrival
+    const ahead = playing && body.startAt === undefined && body.positionMs !== undefined ? performance.now() - at + this.rtt / 2 : 0;
+    const sent = ahead ? { ...body, positionMs: Math.round(body.positionMs! + ahead), at: Math.round((body.at ?? this.serverNow()) + ahead) } : body;
     try {
       const r = await this.send<JamData>('POST', `jams/${token}/state`, sent);
       this.sending = false;
@@ -682,6 +991,7 @@ export class JamService {
       expected: this.expected(), local: time, playing, drift: j ? time - this.expected() : null, offset: this.offset, rtt: this.rtt,
       now: this.ui.nowSong()?.id ?? null, canControl: j?.canControl ?? null, rate: (this.document.getElementById('audioPlayer') as HTMLAudioElement | null)?.playbackRate,
       engine: this.player.currentEngine(), jamSongId: j?.state.song?.id ?? null, jamVideoId: j?.state.song?.videoId ?? null,
+      transport: this.transport(), startAt: j?.state.startAt ?? null, positionAt: j?.state.positionAt ?? null, serverNow: this.serverNow(),
     };
   }
 }

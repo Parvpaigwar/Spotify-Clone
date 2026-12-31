@@ -316,7 +316,7 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
     },
     jamNotAllowed: {
         art: [pin("hooded-headphones")],
-        lines: [["{name} is at the controls", "Ask the host to let everyone control the Jam."]],
+        lines: [["{name} picks the songs", "You can play, pause and seek. Ask the host to let everyone pick songs."]],
     },
     jamQueued: {
         art: [pin("vinyl-hands"), pin("red-headphones")],

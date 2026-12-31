@@ -9,6 +9,7 @@ Protocol (JSON text frames):
     client → {type:"hello", auth:<Marrow token>, version}       first frame (never the token in the URL: access logs)
     server → {type:"state", ...the same JSON as GET jams/<token>}   after hello and after every change, to everyone
     client → {type:"ping", t}  →  server {type:"pong", t, serverTime}   clock sync + heartbeat (every 20 s)
+    client → {type:"sync"}  →  server {type:"state", ...}   (after a refused change, back in the foreground)
     client → {type:"state", id, positionMs?, playing?, at?, startAt?, song?, queue?}   (also "play" / "pause" /
              "seek" / "song" {record} as short forms; "queue_add" {song})
     server → {type:"ack", id, state:{...}} to the sender, or {type:"error", id?, code, message}
@@ -348,7 +349,14 @@ async def _session(c: Conn, receive) -> None:
                 await _error(c, e, msg_id)
                 if getattr(e, "code", "") in ("JAM_ENDED", "NOT_A_MEMBER"):
                     return await c.close(4404)
-        elif kind == "hello":
-            pass  # already said
+        elif kind in ("sync", "hello"):  # "send me the current state" (after a refused change, a resume)
+            try:
+                base = await run_db(_room_state, c.token)
+            except Exception as e:
+                await _error(c, e)
+                continue
+            if base is None:
+                return await hub._end(c)
+            await c.send_json(viewer_state(base, user))
         else:
             await c.send_json({"type": "error", "code": "BAD_REQUEST", "message": "Unknown message"})
