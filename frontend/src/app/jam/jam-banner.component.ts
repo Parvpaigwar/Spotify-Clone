@@ -3,10 +3,12 @@ import { coverClassFor } from '../core/skulls';
 import { ViewService } from '../browse/view.service';
 import { initialOf, memberColor } from '../browse/blend/blend.service';
 import { JamService } from './jam.service';
+import { AppLinksService } from '../core/app-links.service';
 
 // While in a Jam: a small pill above the player bar (members' faces + "Jam · N"), tap = the Jam page. Hidden while
 // the Jam page is open. Rendered once in app.html; it also creates JamService at startup (an open Jam is found
-// again after a reload) and reads a `/listen/jam/<token>` invite link from the address.
+// again after a reload) and reads a `/listen/jam/<token>` invite link from the address (website) or from Android
+// (app links: core/app-links.service.ts).
 @Component({
   selector: 'div[app-jam-banner]',
   host: { class: 'jam-banner-host' },
@@ -49,6 +51,7 @@ export class JamBannerComponent {
 
   constructor() {
     this.jam.startLinks();
+    inject(AppLinksService).start();
   }
 
   protected open(): void {

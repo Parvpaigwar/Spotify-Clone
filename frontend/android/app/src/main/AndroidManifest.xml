@@ -20,7 +20,32 @@
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
-            android:exported="true" />
+            android:exported="true">
+            <!-- Links that open the app (core/app-links.service.ts): Jam invites, shared playlists, Bone Blend invites.
+                 Verified App Links: the website serves /.well-known/assetlinks.json with the release key's SHA-256
+                 (frontend/deploy-web), so Android opens them here without asking. singleTask: a link while the app
+                 runs reaches the same activity (Capacitor's appUrlOpen), never a second copy. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="marrow.fly.dev" />
+                <data android:pathPrefix="/listen/jam/" />
+                <data android:pathPrefix="/listen/p/" />
+                <data android:pathPrefix="/listen/blend/" />
+            </intent-filter>
+            <!-- The website's "Continue in app" (intent://jam/<token>#Intent;scheme=marrow;package=…): marrow://jam/<token> -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="marrow" />
+                <data android:host="jam" />
+                <data android:host="p" />
+                <data android:host="blend" />
+            </intent-filter>
+        </activity>
 
         <!-- App icons: exactly ONE alias is enabled at a time (MarrowIconPlugin switches them). Never delete or rename
              an alias once released (a phone that picked it would lose its launcher entry on update); retire it by

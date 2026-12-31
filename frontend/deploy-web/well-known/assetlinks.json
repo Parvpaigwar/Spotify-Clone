@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.parvpaigwar.marrow",
+      "sha256_cert_fingerprints": ["E2:2E:F4:03:36:96:DF:8F:E5:EB:36:86:EA:15:B6:B1:5D:E6:E2:AF:D9:3D:DB:26:CC:A9:87:5E:3F:4F:F9:EA"]
+    }
+  }
+]

@@ -1,6 +1,7 @@
 # marrow.fly.dev: the landing page at "/", the Angular app (Web mode) at /listen and every other path.
 #   /                      → landing page (/srv/landing/index.html; its files live under /landing/…)
 #   /?verify=<token>       → the app (old verification emails linked to "/?verify="; new ones use /listen/?verify=)
+#   /.well-known/assetlinks.json → Android App Links (deploy-web/well-known/, copied by the Dockerfile)
 #   /download/marrow.apk   → 302 to web-bundle/marrow.apk: the newest app, built + signed from main on every push
 #                            (site-apk.yml); the landing page asks GitHub's API for its version, size and checksum
 #   anything else          → a real file if it exists, else the app's index.html (SPA fallback; its bundles are
@@ -23,6 +24,17 @@
 
 	# the landing page's notes (CREDITS.md, DESIGN.md) are for the repo, not for visitors
 	respond /landing/*.md 404
+
+	# Android App Links: Android fetches this (no redirects allowed) to let marrow.fly.dev/listen/jam|p|blend links open
+	# the app. Must be application/json; a missing file must be a 404, never the SPA's index.html.
+	handle /.well-known/assetlinks.json {
+		header Content-Type application/json
+		header Cache-Control "public, max-age=3600"
+		file_server
+	}
+	handle /.well-known/* {
+		respond 404
+	}
 
 	# the nice URL stays on our domain; the file itself lives on GitHub: the newest app, built from main on every push
 	# (.github/workflows/site-apk.yml → pre-release web-bundle, so phones are never asked to update by it)

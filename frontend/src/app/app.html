@@ -25,6 +25,8 @@
   </div>
   <!-- No account, no music: the Log in / Sign up screen covers the app (AccountService.locked) -->
   @if (account.locked()) {<section app-auth-screen></section>}
+  <!-- Website on an Android phone at a Jam invite link: Continue in app / Continue in web, above the login screen -->
+  <div app-jam-app-choice></div>
   <!-- "Save to playlist" pop-over (library-actions.service.ts) -->
   <div app-playlist-picker></div>
   <!-- Features hub: every extra feature as a grid of tiles (browse/features/*) -->

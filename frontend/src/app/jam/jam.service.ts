@@ -84,6 +84,10 @@ export const jamTokenFrom = (text: string): string | null => {
   if (m) return m[1];
   return /^[A-Za-z0-9_-]{16,32}$/.test(t) ? t : null;
 };
+/** Android Chrome: open this Jam's invite in the installed app (marrow://jam/<token>, AndroidManifest.xml). No app,
+ *  or an APK too old to know the link → Chrome loads `fallback` instead (the website says how to get the app). */
+export const jamAppIntent = (token: string, fallback: string): string =>
+  `intent://jam/${encodeURIComponent(token)}#Intent;scheme=marrow;package=com.parvpaigwar.marrow;S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
 const TICK_MS = 250;
 const DEAD_ZONE = 0.04; // s: closer than this = in sync
 const SEEK_AT_AUDIO = 0.6; // s: further off than this → seek (else playbackRate)
