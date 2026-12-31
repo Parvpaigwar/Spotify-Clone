@@ -8,6 +8,7 @@
 //  - backup / restore of the saved presets (a JSON file), plus the account copy (preferences key `eq`)
 //  - Left / right balance (2026-12-10, user: "one earbud is quieter, let me set more volume in one ear"): a level per
 //    ear, 0 … 150 % (100 = as recorded). Independent of the master switch (it's a hearing fix, not an effect).
+//  - 8D (2026-12-31, user: "every song in 8D, like the 8D songs"): the song circles around the head (eight-d.ts).
 
 export type BandCount = 5 | 10 | 12;
 export const BAND_COUNTS: BandCount[] = [5, 10, 12];
@@ -37,6 +38,37 @@ export interface BalanceSettings {
 }
 export const BAL_MAX = 150;
 
+/** 8D: the song circles around the listener's head (eight-d.ts). */
+export type E8Shape = 'circle' | 'swing' | 'eight';
+export const E8_SHAPES: E8Shape[] = ['circle', 'swing', 'eight'];
+export interface E8Settings {
+  on: boolean;
+  /** seconds per turn, E8_SPEED_MIN … E8_SPEED_MAX */
+  speed: number;
+  /** how far it swings, 0 … 100 */
+  depth: number;
+  /** room (reverb) amount, 0 … 100 */
+  room: number;
+  shape: E8Shape;
+}
+export const E8_SPEED_MIN = 3;
+export const E8_SPEED_MAX = 20;
+export const E8_PRESETS: { id: string; name: string; e8: Omit<E8Settings, 'on'> }[] = [
+  { id: 'classic', name: 'Classic 8D', e8: { speed: 8, depth: 100, room: 35, shape: 'circle' } },
+  { id: 'slow', name: 'Slow orbit', e8: { speed: 14, depth: 85, room: 50, shape: 'circle' } },
+  { id: 'spin', name: 'Fast spin', e8: { speed: 4, depth: 100, room: 20, shape: 'circle' } },
+  { id: 'swing', name: 'Side to side', e8: { speed: 6, depth: 90, room: 25, shape: 'swing' } },
+  { id: 'eight', name: 'Figure eight', e8: { speed: 10, depth: 100, room: 35, shape: 'eight' } },
+];
+
+/** Where the sound is at turn angle θ (radians): x = −1 left … +1 right, y = +1 in front … −1 behind. */
+export function e8Pos(shape: E8Shape, th: number): { x: number; y: number } {
+  const x = Math.sin(th);
+  if (shape === 'swing') return { x, y: 1 };
+  if (shape === 'eight') return { x, y: Math.cos(2 * th) };
+  return { x, y: Math.cos(th) };
+}
+
 export interface EqSettings {
   v: 1;
   /** master switch: off = the element's sound is not processed at all */
@@ -58,6 +90,8 @@ export interface EqSettings {
   auto: { on: boolean; external: string; builtin: string };
   /** left / right ear levels (added 2026-12-10; older saved settings without it = even) */
   balance: BalanceSettings;
+  /** 8D (added 2026-12-31; older saved settings without it = off) */
+  e8: E8Settings;
 }
 
 export interface CustomPreset {
@@ -145,6 +179,7 @@ export function defaultSettings(): EqSettings {
     custom: [],
     auto: { on: false, external: '', builtin: '' },
     balance: { left: 100, right: 100 },
+    e8: { on: false, speed: 8, depth: 100, room: 35, shape: 'circle' },
   };
 }
 
@@ -185,6 +220,13 @@ export function sanitize(raw: any): EqSettings {
     balance: {
       left: Math.round(clamp(raw.balance?.left, 0, BAL_MAX, 100)),
       right: Math.round(clamp(raw.balance?.right, 0, BAL_MAX, 100)),
+    },
+    e8: {
+      on: !!raw.e8?.on,
+      speed: round1(clamp(raw.e8?.speed, E8_SPEED_MIN, E8_SPEED_MAX, d.e8.speed)),
+      depth: Math.round(clamp(raw.e8?.depth, 0, 100, d.e8.depth)),
+      room: Math.round(clamp(raw.e8?.room, 0, 100, d.e8.room)),
+      shape: E8_SHAPES.includes(raw.e8?.shape) ? raw.e8.shape : d.e8.shape,
     },
   };
 }
@@ -233,7 +275,7 @@ export function withPan(b: BalanceSettings, pan: number): BalanceSettings {
 export function effectsActive(s: EqSettings): boolean {
   if (!s.on) return false;
   const eq = s.eqOn && s.gains.some((g) => Math.abs(g) >= 0.05);
-  return eq || (s.bassOn && s.bass > 0) || (s.virtOn && s.virt > 0) || (s.boostOn && s.boost > 0) || s.limiter.on;
+  return eq || (s.bassOn && s.bass > 0) || (s.virtOn && s.virt > 0) || (s.boostOn && s.boost > 0) || s.limiter.on || s.e8.on;
 }
 
 /** Does anything actually change the sound? (false = no need to route the element at all) */

@@ -2,6 +2,7 @@
 //
 //   input → headroom → [bands: lowshelf · peaking … · highshelf] → bass (lowshelf 90 Hz + peaking 55 Hz)
 //         → virtualizer (mid/side: side widened, bass kept centred, a short delayed side copy for depth)
+//         → 8D (eight-d.ts: the song circles around the head; built only while on, crossfaded in / out)
 //         → volume boost (gain) → limiter (dry / compressor crossfade) → post gain → soft clipper
 //         → balance (stereo up-mix → splitter → left gain / right gain → merger → guard limiter, only engaged
 //           when an ear is above 100 %) → output
@@ -17,10 +18,12 @@
 // at 0 dB, bass 0, balance 100 % / 100 %) are bypassed. Swaps happen only while both ways sound the same (a stage
 // is bypassed once its gains have ramped to neutral, SETTLE_MS later; it is put back BEFORE its gains move), so no
 // click. Fewer nodes = less work for the audio thread, which Android starves when the app is in the background.
-import { BAND_FREQS, EqSettings } from './eq-model';
+import { BAND_FREQS, E8Settings, EqSettings } from './eq-model';
+import { EightD } from './eight-d';
 
 const RAMP = 0.03; // s, time constant of every parameter change
 const SETTLE_MS = 250; // a ramp to neutral is over (≈ 8 time constants) → the stage may be bypassed
+const E8_FADE = 0.2; // s, crossfade when 8D switches on / off
 const dbToGain = (db: number) => Math.pow(10, db / 20);
 
 export class EqGraph {
@@ -54,6 +57,11 @@ export class EqGraph {
   private readonly guardDry: GainNode;
   private readonly guardWet: GainNode;
   private readonly guard: DynamicsCompressorNode;
+  private readonly e8In: GainNode;
+  private readonly e8Dry: GainNode;
+  private readonly e8Wet: GainNode;
+  private e8: EightD | null = null;
+  private e8Off: any = null;
   private bandCount = 0;
   private wired: boolean | null = null;
   private ears = { left: 1, right: 1 };
@@ -117,9 +125,19 @@ export class EqGraph {
     extra.connect(merge, 0, 0);
     extra.connect(neg).connect(merge, 0, 1);
 
-    // volume boost → limiter (crossfade dry / compressed) → post gain → soft clipper
+    // 8D: e8In → dry → boost while off; while on the EightD stage sits next to it and the two are crossfaded (the dry
+    // edge is disconnected once silent; the stage is built on demand and stopped + dropped when switched off)
     this.boost = ctx.createGain();
-    merge.connect(this.boost);
+    this.e8In = ctx.createGain();
+    this.e8Dry = ctx.createGain();
+    this.e8Wet = ctx.createGain();
+    this.e8Wet.gain.value = 0;
+    merge.connect(this.e8In);
+    this.e8Dry.connect(this.boost);
+    this.e8Wet.connect(this.boost);
+    this.edge('e8dry', true, this.e8In, this.e8Dry);
+
+    // volume boost → limiter (crossfade dry / compressed) → post gain → soft clipper
     this.dry = ctx.createGain();
     this.wet = ctx.createGain();
     this.comp = ctx.createDynamicsCompressor();
@@ -244,8 +262,53 @@ export class EqGraph {
     this.stage('bands', this.filters.some((_, i) => Math.abs(eq ? s.gains[i] ?? 0 : 0) >= 0.01), this.head, this.filters[0], this.bandsOut);
     this.stage('bass', bass > 0, this.bandsOut, this.bassShelf, this.split);
     set(this.post.gain, dbToGain(l.on ? l.postGain : 0));
+    this.applyE8(s.e8, s.on && s.e8.on);
     this.ears = { left: s.balance.left / 100, right: s.balance.right / 100 };
     this.applyEars();
+  }
+
+  /** 8D on / off (crossfaded, level-matched) and its settings. */
+  private applyE8(cfg: E8Settings, on: boolean): void {
+    const t = this.ctx.currentTime;
+    const fade = (p: AudioParam, v: number) => {
+      p.cancelScheduledValues(t);
+      p.setValueAtTime(p.value, t);
+      p.linearRampToValueAtTime(v, t + E8_FADE);
+    };
+    if (on) {
+      clearTimeout(this.e8Off);
+      this.e8Off = null;
+      if (this.e8) return this.e8.set(cfg);
+      this.e8 = new EightD(this.ctx, cfg);
+      this.e8In.connect(this.e8.input);
+      this.e8.output.connect(this.e8Wet);
+      this.edge('e8dry', true, this.e8In, this.e8Dry);
+      fade(this.e8Wet.gain, 1);
+      fade(this.e8Dry.gain, 0);
+      this.edge('e8dry', false, this.e8In, this.e8Dry); // disconnected SETTLE_MS later (the fade is over by then)
+      this.edges.set('e8', { off: null, on: true });
+      return;
+    }
+    if (!this.e8 || this.e8Off) return;
+    this.edge('e8dry', true, this.e8In, this.e8Dry);
+    fade(this.e8Wet.gain, 0);
+    fade(this.e8Dry.gain, 1);
+    const stage = this.e8;
+    this.e8Off = setTimeout(() => {
+      this.e8Off = null;
+      if (this.e8 !== stage) return;
+      this.e8 = null;
+      stage.stop();
+      try {
+        this.e8In.disconnect(stage.input);
+      } catch {}
+      this.edges.delete('e8');
+    }, SETTLE_MS);
+  }
+
+  /** Where the 8D turn is now (0 … 1), null = 8D not running. */
+  e8Phase(): number | null {
+    return this.e8 && !this.e8Off ? this.e8.phase() : null;
   }
 
   /** "Test left / right": only one ear for a moment (null = both again). */
@@ -278,6 +341,7 @@ export class EqGraph {
       limiter: { wet: +this.wet.gain.value.toFixed(2), threshold: this.comp.threshold.value, ratio: this.comp.ratio.value, reduction: +this.comp.reduction.toFixed(2) },
       post: +this.post.gain.value.toFixed(3),
       balance: { left: +this.earL.gain.value.toFixed(3), right: +this.earR.gain.value.toFixed(3), guard: +this.guardWet.gain.value.toFixed(2), solo: this.solo },
+      e8: { running: !!this.e8, wet: +this.e8Wet.gain.value.toFixed(3), dry: +this.e8Dry.gain.value.toFixed(3), phase: this.e8Phase() },
       ctx: this.ctx.state,
       /** connected / computed right now (bypassed stages and silent branches: false) */
       edges: Object.fromEntries([...this.edges].map(([k, e]) => [k, e.on === undefined ? !e.off : !!e.on])),
