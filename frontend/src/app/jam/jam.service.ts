@@ -215,6 +215,18 @@ export class JamService {
     if (isDevMode()) {
       (window as any).__marrowJam = () => this.debug();
       // tests: play a song record as if its card was tapped (e.g. an old itunes: card, test/jam-innertube.mjs)
+      // tests (test/jam-socket.mjs): 'drop' = the socket closes now; 'stall' = it stays open but nothing arrives
+      // any more (a dead mobile connection) → the heartbeat finds it
+      (window as any).__marrowJamSocket = (cmd: 'drop' | 'stall') => {
+        const ws = this.ws;
+        if (!ws) return false;
+        if (cmd === 'drop') ws.close(4000);
+        else {
+          ws.onmessage = null;
+          this.ping(1500);
+        }
+        return true;
+      };
       (window as any).__marrowJamPlayRecord = (rec: SongData) => (this.storage.saveSong(rec), this.zone.run(() => this.songs.playSong(rec.id)));
     }
   }
