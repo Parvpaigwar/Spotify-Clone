@@ -4,8 +4,8 @@ import { coverClassFor } from '../core/skulls';
 import { View, ViewService } from '../browse/view.service';
 import { ShareService } from '../browse/share/share.service';
 import { initialOf, memberColor } from '../browse/blend/blend.service';
-import { JamInvite, JamPerson, JamService, jamTokenFrom } from './jam.service';
-import { isWeb } from '../core/mode';
+import { JamInvite, JamPerson, JamService, jamAppIntent, jamTokenFrom } from './jam.service';
+import { Capacitor } from '@capacitor/core';
 
 // Jam page (view kind 'jam', id = the Jam's token; no id = the Jam I'm in). Member: the song everyone hears, the
 // members' faces (host marked, away ones faded), who controls (host switch "Let everyone control"), Invite (share
@@ -48,7 +48,7 @@ import { isWeb } from '../core/mode';
     .jam-join { display: flex; gap: 8px; max-width: 560px; margin: 0 0 8px; }
     .jam-join input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #fff; font: inherit; font-size: 14px; }
     .jam-join input:focus { outline: 2px solid #b18cff; outline-offset: 1px; }
-    .jam-app-tip { max-width: 560px; padding: 12px 14px; margin: 0 0 18px; border-radius: 12px; background: rgba(177,140,255,.1); color: #d8cfe8; font-size: 13px; }
+    .jam-open-app { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 18px; text-decoration: none; }
   `],
   template: `
 <ng-template #face let-m>
@@ -132,7 +132,7 @@ import { isWeb } from '../core/mode';
     <p class="jam-hint">Use "Play next" on any song to add it here; it plays for everyone after the current one.</p>
   }
   <p class="jam-hint">Everyone plays the song on their own device, so it works with headphones, a speaker, or across town. Listening in the same mode keeps it tightest.</p>
-  @if (web) {<p class="jam-app-tip" id="jamAppTip">On your phone? The Marrow app keeps a Jam tightest: open the app, tap Jam, and paste this Jam's invite link.</p>}
+  @if (android) {<a class="ytm-pill jam-open-app" id="jamOpenApp" [href]="appIntent(j.token)"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Open in the Marrow app</a>}
 } @else if (invite(); as inv) {
   <div class="pl-actions">
     @if (inv.full) {
@@ -141,7 +141,7 @@ import { isWeb } from '../core/mode';
       <button class="ytm-pill ytm-pill--primary" id="jamJoin" (click)="join()" [disabled]="jam.busy()"><i class="fa-solid fa-headphones" aria-hidden="true"></i> {{ jam.busy() ? 'Joining…' : 'Join the Jam' }}</button>
     }
   </div>
-  @if (web) {<p class="jam-app-tip" id="jamAppTip">Have the Marrow app? Open it, tap Jam, and paste this invite link there: the app plays every song on your phone.</p>}
+  @if (android) {<a class="ytm-pill jam-open-app" id="jamOpenApp" [href]="appIntent(inv.token)"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Open in the Marrow app</a>}
 } @else {
   <p class="jam-hint">You're not in a Jam yet. Start one and invite friends, or join a friend's.</p>
   <div class="pl-actions">
@@ -170,7 +170,8 @@ export class JamPageComponent {
   protected readonly confirmEnd = signal(false);
   protected readonly linkText = signal('');
   protected readonly linkError = signal(false);
-  protected readonly web = isWeb;
+  /** Website on an Android phone: "Open in the Marrow app" (same intent as the invite link's chooser, jam-app-choice). */
+  protected readonly android = !Capacitor.isNativePlatform() && /Android/i.test(navigator.userAgent || '');
   protected readonly initialOf = initialOf;
   protected readonly memberColor = memberColor;
   protected readonly coverClassFor = coverClassFor;
@@ -196,6 +197,11 @@ export class JamPageComponent {
       if (was && !inJam) untracked(() => (this.invite() ? null : this.views.back()));
       was = inJam;
     });
+  }
+
+  protected appIntent(token: string): string {
+    const loc = window.location;
+    return jamAppIntent(token, `${loc.origin}${loc.pathname.startsWith('/listen') ? '/listen' : ''}/jam/${token}?app=missing`);
   }
 
   protected adder(id?: number): string | null {

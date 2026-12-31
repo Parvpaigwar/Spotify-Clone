@@ -30,6 +30,7 @@ import { CreatePlaylistComponent } from './browse/create-playlist.component';
 import { VerifyEmailService } from './core/verify-email.service';
 import { UpdatePopupComponent } from './ui/update-popup.component';
 import { JamBannerComponent } from './jam/jam-banner.component';
+import { JamAppChoiceComponent } from './jam/jam-app-choice.component';
 import { SleepPickerComponent } from './playback/sleep-timer/sleep-picker.component';
 import { ShareSheetComponent } from './ui/share-sheet.component';
 import { FeaturesHubComponent } from './browse/features/features-hub.component';
@@ -55,7 +56,7 @@ import { ViewService } from './browse/view.service';
 import { ToastService } from './ui/toast.service';
 @Component({
   selector: 'app-root',
-  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, SleepPickerComponent, FeaturesHubComponent, EqualizerSheetComponent, DownloadSheetComponent, ShareSheetComponent, BottomNavComponent, FeatureDrawerComponent, PushPrimerComponent],
+  imports: [IonApp, AuthScreenComponent, TopBarComponent, LibraryComponent, MainViewComponent, NowPanelComponent, PlayerBarComponent, PlaylistPickerComponent, CreatePlaylistComponent, UpdatePopupComponent, SearchPageComponent, JamBannerComponent, JamAppChoiceComponent, SleepPickerComponent, FeaturesHubComponent, EqualizerSheetComponent, DownloadSheetComponent, ShareSheetComponent, BottomNavComponent, FeatureDrawerComponent, PushPrimerComponent],
   templateUrl: './app.html',
 })
 export class App {

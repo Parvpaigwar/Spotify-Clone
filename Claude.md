@@ -1407,6 +1407,39 @@ endpoint table, transport choice and research notes in `backend/README.md` "Jam"
   browser in ~110 ms). Run on a COPY of the DB (Django `SQLITE_PATH=<copy> runserver 8012`, dev server
   `MARROW_API_URL=http://localhost:8012/api/v1 npx ng serve --port 4298 --live-reload false --hmr false`).
 
+### Jam links open the app (2026-12-31, branch f1231-jamlink; developer: "like an Amazon link opens the Amazon app")
+- **New APK (native, dormant until the website APK is rebuilt from main; same version 1.3.1, no tag, MIN_APP_VERSION
+  untouched):** `AndroidManifest.xml` MarrowActivity (singleTask, so a link while the app runs reaches the same
+  activity) has two VIEW/BROWSABLE filters: verified App Links `https://marrow.fly.dev` + pathPrefix `/listen/jam/`,
+  `/listen/p/`, `/listen/blend/` (`autoVerify`), and the custom scheme `marrow://jam|p|blend/<token>`. The website
+  serves `/.well-known/assetlinks.json` (`frontend/deploy-web/well-known/assetlinks.json`, copied by the Dockerfile,
+  Caddy `handle` = application/json, other `/.well-known/*` = 404) with package `com.parvpaigwar.marrow` + the
+  release certificate SHA-256 `E2:2E:F4:03:36:96:DF:8F:E5:EB:36:86:EA:15:B6:B1:5D:E6:E2:AF:D9:3D:DB:26:CC:A9:87:5E:3F:4F:F9:EA`
+  (read from the released APKs' public certificate, v1.3.1 and web-bundle/marrow.apk agree). A different signing key
+  = update that file. Android verifies at install, so the website (with the file) must be deployed BEFORE phones
+  install the new APK, or verification fails until Android retries (then links open the browser = the chooser below).
+- **App (OTA):** `core/app-links.service.ts` (`AppLinksService.start()` from the Jam banner): `@capacitor/app`
+  `appUrlOpen` (warm) + `App.getLaunchUrl()` (cold; handled once per WebView session via sessionStorage
+  `marrowLaunchLinkSS`, since getLaunchUrl keeps answering it after a live-update reload) → `viewForAppLink` (https only
+  for marrow.fly.dev; marrow://) → after the login gate: Jam invite page (`jam`, Join = accept; Back = decline),
+  shared playlist, Blend invite. Search page / phone Now Playing / Library drawer step aside. The same link twice within
+  3 s opens once. Old APKs never get such a link: harmless.
+- **Website, Android phones only** (`jam/jam-app-choice.component.ts`, in `app.html` above the login screen): at
+  `/listen/jam/<token>` a bottom card "Continue in app" / "Continue in web" BEFORE logging in. App = `jamAppIntent()`
+  (`intent://jam/<t>#Intent;scheme=marrow;package=com.parvpaigwar.marrow;S.browser_fallback_url=<this page>?app=missing;end`);
+  no app / an APK without the filter → Chrome opens the fallback → "Couldn't open the app" + Get the app
+  (`/download/marrow.apk`) + Continue in web (the param is stripped). Web = today's flow (login, invite page, Join);
+  remembered per tab (`marrowJamChoiceSS`). While the card shows, focus is kept on it (the login screen's autofocus
+  would raise the phone keyboard over it). The Jam page shows "Open in the Marrow app" (`#jamOpenApp`) on Android
+  web instead of the old paste tip (`#jamAppTip` removed; pasting the link inside the app still works). Desktop / iPhone:
+  web flow only. A browser can't detect an installed app; with verified App Links a link tapped in a chat opens the
+  app without the website at all.
+- Dev hooks: `__marrowAppLink(url)` (a tap while running), `window.__marrowLaunchUrl` before startup (cold start).
+  Test `frontend/test/jam-links.mjs` (37 checks; Django with `ALLOW_GUEST=false` on a DB copy). Checked on the Android
+  emulator (debug APK): cold + warm `am start` of both link forms → one `[links] opening jam`, one activity; Chrome
+  "Continue in app" → the app; with the v1.3.1 APK Chrome loads the fallback card. Phone-only: App Link
+  verification (`adb shell pm get-app-links com.parvpaigwar.marrow`), Chrome's intent:// + fallback, chat apps.
+
 ## Sleep timer (2026-12-05, user: "set 1 hour, after exactly one hour the music stops by itself")
 `playback/sleep-timer/sleep-timer.service.ts` (`SleepTimerService`: signals `mode` 'timer' | 'end-of-song' | null,
 `active`, `remainingMs`, `label`, `fading`; `openPicker()`, `start(minutes | 'end-of-song')`, `extend(min)`, `cancel()`),
