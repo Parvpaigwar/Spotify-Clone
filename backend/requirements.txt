@@ -6,6 +6,13 @@ django-cors-headers==4.9.0
 python-dotenv==1.2.4
 # Production (Fly.io): WSGI server + admin static files
 gunicorn==27.0.1
+# Production entry since 2026-12-31 (marrow/asgi_app.py): uvicorn = ASGI server (Jam WebSockets, `websockets` below;
+# HTTP via h11), a2wsgi = the Django WSGI app in a thread pool. gunicorn stays for the MARROW_SERVER=gunicorn rollback.
+uvicorn==0.58.0
+a2wsgi==1.10.11
+websockets==17.4
+h11==0.16.0
+click==8.5.1
 whitenoise==6.12.0
 dj-database-url==3.1.2
 asgiref==3.13.0

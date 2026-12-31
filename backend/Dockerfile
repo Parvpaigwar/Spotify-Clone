@@ -1,4 +1,5 @@
-# Marrow API for Fly.io: Django + gunicorn, SQLite on the volume mounted at /data.
+# Marrow API for Fly.io: Django (WSGI, in a thread pool) + Jam WebSockets, both in one uvicorn process
+# (marrow/asgi_app.py, start.sh), SQLite on the volume mounted at /data.
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

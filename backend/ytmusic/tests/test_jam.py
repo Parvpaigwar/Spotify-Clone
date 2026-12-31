@@ -95,16 +95,65 @@ class JamTests(Base):
         a, b, c = self.user("alice"), self.user("bob"), self.user("cara")
         tok = self.start(a)["token"]
         post(self.client, f"{API}/jams/{tok}/join", {}, b)
-        r = post(self.client, f"{API}/jams/{tok}/state", {"playing": False}, b)
+        # every member may Play / Pause / seek (2026-12-31) ...
+        r = post(self.client, f"{API}/jams/{tok}/state", {"playing": False, "positionMs": 7000}, b)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.json()["state"]["playing"])
+        self.assertFalse(r.json()["canControl"])
+        self.assertTrue(r.json()["canPlayPause"])
+        # ... but only controllers change the song / the queue
+        r = post(self.client, f"{API}/jams/{tok}/state", {"song": SONG2, "positionMs": 0, "playing": True}, b)
         self.assertEqual(r.status_code, 403)
         self.assertEqual(r.json()["error"]["code"], "NOT_ALLOWED")
+        self.assertEqual(post(self.client, f"{API}/jams/{tok}/state", {"queue": []}, b).status_code, 403)
         self.assertEqual(post(self.client, f"{API}/jams/{tok}/state", {"playing": False}, c).status_code, 403)  # not a member
         self.assertEqual(self.patch(f"{API}/jams/{tok}", {"everyoneControls": True}, b).status_code, 403)
         r = self.patch(f"{API}/jams/{tok}", {"everyoneControls": True}, a)
         self.assertTrue(r.json()["everyoneControls"])
-        r = post(self.client, f"{API}/jams/{tok}/state", {"playing": False, "positionMs": 1000}, b)
+        r = post(self.client, f"{API}/jams/{tok}/state", {"song": SONG2, "positionMs": 1000, "playing": True}, b)
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()["canControl"])
+
+    def test_play_anchored_in_the_future(self):
+        """A Play with startAt (now + ~300 ms): the timeline is anchored there, startAt is reported while it is ahead;
+        anchors too far from now fall back to now; a pause is stamped now."""
+        a = self.user("alice")
+        tok = self.start(a, playing=False)["token"]
+        now = jam_service.now_ms()
+        s = post(self.client, f"{API}/jams/{tok}/state", {"playing": True, "positionMs": 9000, "startAt": now + 300}, a).json()["state"]
+        self.assertTrue(s["playing"])
+        self.assertEqual(s["positionMs"], 9000)
+        self.assertEqual(s["positionAt"], now + 300)
+        self.assertEqual(s["startAt"], now + 300)
+        # `at` in the past (when the client read its player): kept
+        s = post(self.client, f"{API}/jams/{tok}/state", {"positionMs": 20000, "at": now - 150}, a).json()["state"]
+        self.assertEqual(s["positionAt"], now - 150)
+        self.assertIsNone(s["startAt"])
+        # too far away: now
+        s = post(self.client, f"{API}/jams/{tok}/state", {"positionMs": 1000, "startAt": now + 60000}, a).json()["state"]
+        self.assertLess(abs(s["positionAt"] - jam_service.now_ms()), 1000)
+        r = post(self.client, f"{API}/jams/{tok}/state", {"positionMs": 1000, "at": "soon"}, a)
+        self.assertEqual(r.status_code, 400)
+        # paused: the anchor is now (a paused timeline never says "starting soon")
+        s = post(self.client, f"{API}/jams/{tok}/state", {"playing": False, "positionMs": 5000, "startAt": jam_service.now_ms() + 500}, a).json()["state"]
+        self.assertFalse(s["playing"])
+        self.assertIsNone(s["startAt"])
+        self.assertLessEqual(s["positionAt"], jam_service.now_ms())
+
+    def test_listeners_hear_committed_changes(self):
+        heard = []
+        jam_service.add_listener(heard.append)
+        try:
+            a = self.user("alice")
+            with self.captureOnCommitCallbacks(execute=True):
+                tok = self.start(a)["token"]
+            with self.captureOnCommitCallbacks(execute=True):
+                post(self.client, f"{API}/jams/{tok}/state", {"playing": False}, a)
+            with self.captureOnCommitCallbacks(execute=True):
+                post(self.client, f"{API}/jams/{tok}/end", {}, a)
+        finally:
+            jam_service.remove_listener(heard.append)
+        self.assertEqual(heard, [tok, tok])
 
     def test_position_keeps_running_without_one(self):
         a = self.user("alice")

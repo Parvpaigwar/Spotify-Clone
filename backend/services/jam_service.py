@@ -9,16 +9,25 @@ player onto the timeline:
 Clients learn the server clock NTP-style (`serverTime` in every answer; `GET jams/time` pings, the one with the
 smallest round trip wins) and correct drift themselves (small → playbackRate nudge, big → seek).
 
-Transport = HTTP long-polling (`GET jams/<token>?since=<version>&wait=25`): the request is held until the Jam's
-version changes or the wait runs out. Why not WebSockets / Channels: Fly runs ONE gunicorn gthread process (WSGI,
-SQLite) and a Jam is ≤ 10 people, so a held request per member is cheap, needs no Redis / ASGI and passes every
-proxy. Changes wake the waiting threads through an in-process Condition; waiters also re-read the version from the
-database every second, so a second process (or machine) would still deliver within ~1 s. At most LONGPOLL_MAX
-requests wait at once (the rest answer at once and the client retries after a pause), so the long polls can never
-take every gunicorn thread.
+Transport (2026-12-31) = a WebSocket per member while they are in a Jam (`/ws/jam/<token>`, services/jam_socket.py,
+served by the same single process: marrow/asgi_app.py = uvicorn → sockets in asyncio, everything else → this
+Django WSGI app in a thread pool). A change is saved here (version + 1) and, after the commit, every listener in
+`_listeners` is called with the Jam's token: the socket rooms read the Jam once and push its state to every member
+at once. HTTP-made changes (old app bundles, the fallback) go through the same hook, so mixed Jams stay in step.
+Fallback (and old bundles) = HTTP long-polling (`GET jams/<token>?since=<version>&wait=25`): the request is held
+until the Jam's version changes or the wait runs out. Changes wake the waiting threads through an in-process
+Condition; waiters also re-read the version from the database every second. At most LONGPOLL_MAX requests wait at
+once (the rest answer at once and the client retries after a pause), so the long polls never take every thread.
+
+Timeline anchor: `positionMs` is where the song is at server time `positionAt`. A Play may anchor the timeline a
+moment in the FUTURE (`at` = now + ~300 ms, sent by the client as `startAt`): members that are paused get the state
+before that moment, seek to `positionMs` and start together at `positionAt`; the member who pressed Play keeps
+playing (its own position at that moment is exactly `positionMs`). The formula still holds for everyone:
+position now = positionMs + (serverNow - positionAt), also while that difference is negative.
 
 Rules: login required (guest 403), ≤ 10 members, one Jam per user (starting / joining another leaves the old one).
-The host controls playback; with `everyoneControls` every member does. Any member can add songs to the queue.
+Every member may Play / Pause / seek for everyone (developer's decision 2026-12-31). Changing the song (and the
+Jam queue order) is the host's, or everyone's with `everyoneControls`. Any member can add songs to the queue.
 The host leaving hands the Jam to the longest-standing member; End (host) closes it for everyone; the last member
 leaving deletes it.
 """
@@ -46,8 +55,21 @@ LONGPOLL_MAX = 20
 ACTIVE_S = 45  # a member whose device asked within this many seconds is "here"
 SEEN_EVERY_S = 10  # last_seen is written at most this often per member
 
+ANCHOR_MAX_MS = 2000  # a client's `at` / `startAt` may be at most this far from the server's now (else: now)
+
 _changed = threading.Condition()
 _waiters = threading.BoundedSemaphore(LONGPOLL_MAX)
+_listeners: list = []  # fn(token) called after a Jam change was committed (services/jam_socket.py)
+
+
+def add_listener(fn) -> None:
+    if fn not in _listeners:
+        _listeners.append(fn)
+
+
+def remove_listener(fn) -> None:
+    if fn in _listeners:
+        _listeners.remove(fn)
 
 
 def now_ms() -> int:
@@ -63,13 +85,19 @@ def _require_account(user) -> None:
         raise _bad("Log in to start or join a Jam", 403, "LOGIN_REQUIRED")
 
 
-def _notify() -> None:
+def _notify(token: str | None = None) -> None:
     with _changed:
         _changed.notify_all()
+    if token:
+        for fn in list(_listeners):
+            try:
+                fn(token)
+            except Exception:  # a listener must never break a save
+                pass
 
 
-def _after_commit_notify() -> None:
-    transaction.on_commit(_notify)
+def _after_commit_notify(token: str | None = None) -> None:
+    transaction.on_commit(lambda: _notify(token))
 
 
 # ---------- validation ----------
@@ -102,7 +130,11 @@ def _position(value) -> int:
 
 # ---------- reads ----------
 def can_control(jam: Jam, user) -> bool:
+    """May change the song / take the queue (the host, or everyone when the host allows it)."""
     return jam.host_id == user.id or jam.everyone_controls
+
+
+PLAYBACK_KEYS = {"positionMs", "playing", "at", "startAt"}  # Play / Pause / seek: every member may
 
 
 def member_json(m: JamMember, jam: Jam, now=None) -> dict:
@@ -123,13 +155,20 @@ def jam_json(jam: Jam, viewer) -> dict:
         "isHost": jam.host_id == viewer.id,
         "everyoneControls": jam.everyone_controls,
         "canControl": can_control(jam, viewer),
+        "canPlayPause": True,  # every member (2026-12-31); old bundles ignore it
         "maxMembers": Jam.MAX_MEMBERS,
         "members": [member_json(m, jam, now) for m in members],
-        "state": {"song": jam.song, "positionMs": jam.position_ms, "positionAt": jam.position_at,
-                  "playing": jam.playing, "updatedBy": jam.updated_by_id},
+        "state": state_json(jam),
         "queue": jam.queue or [],
         "serverTime": now_ms(),
     }
+
+
+def state_json(jam: Jam) -> dict:
+    now = now_ms()
+    return {"song": jam.song, "positionMs": jam.position_ms, "positionAt": jam.position_at,
+            "playing": jam.playing, "updatedBy": jam.updated_by_id,
+            "startAt": jam.position_at if jam.playing and jam.position_at > now else None}
 
 
 def invite_json(jam: Jam) -> dict:
@@ -246,7 +285,7 @@ def join(token: str, user) -> Jam:
             raise _bad(f"This Jam is full ({Jam.MAX_MEMBERS} people)", 409, "JAM_FULL")
         JamMember.objects.create(jam=jam, user=user)
         Jam.objects.filter(pk=jam.pk).update(version=F("version") + 1)
-        _after_commit_notify()
+        _after_commit_notify(jam.token)
     jam.refresh_from_db()
     from . import push_triggers  # push to the host: "<name> joined your Jam" (services/push_triggers.py)
     push_triggers.on_jam_join(jam, user)
@@ -260,13 +299,13 @@ def leave(jam: Jam, user) -> bool:
         rest = list(JamMember.objects.filter(jam=jam).order_by("joined_at", "id"))
         if not rest:
             Jam.objects.filter(pk=jam.pk).delete()
-            _after_commit_notify()
+            _after_commit_notify(jam.token)
             return True
         fields = {"version": F("version") + 1}
         if jam.host_id == user.id:
             fields["host_id"] = rest[0].user_id
         Jam.objects.filter(pk=jam.pk).update(**fields)
-        _after_commit_notify()
+        _after_commit_notify(jam.token)
     return False
 
 
@@ -275,7 +314,7 @@ def end(jam: Jam, user) -> None:
         raise _bad("Only the host can end the Jam", 403, "NOT_HOST")
     with transaction.atomic():
         Jam.objects.filter(pk=jam.pk).delete()
-        _after_commit_notify()
+        _after_commit_notify(jam.token)
 
 
 def get_for_member(token: str, user) -> Jam:
@@ -285,11 +324,29 @@ def get_for_member(token: str, user) -> Jam:
     return jam
 
 
+def _anchor(body: dict) -> int:
+    """The server time the sent position refers to: `startAt` (a Play that starts everyone together a moment from
+    now) or `at` (when the client read its player), if within ANCHOR_MAX_MS of now; else now (old clients send
+    neither: the position is stamped on arrival, as before)."""
+    now = now_ms()
+    for key in ("startAt", "at"):
+        v = body.get(key)
+        if v is None:
+            continue
+        try:
+            v = int(float(v))
+        except (TypeError, ValueError):
+            raise _bad(f"{key} must be a number (server epoch ms)")
+        return v if abs(v - now) <= ANCHOR_MAX_MS else now
+    return now
+
+
 def set_state(jam: Jam, user, body: dict) -> Jam:
-    """{song?, positionMs, playing, queue?}: a member allowed to control changed playback. The position is stamped
-    with the server's time now (the client sends where its player is at the moment it sends)."""
-    if not can_control(jam, user):
-        raise _bad("Only the host controls this Jam", 403, "NOT_ALLOWED")
+    """{song?, positionMs, playing, queue?, at?, startAt?}: a member changed playback. Play / Pause / seek
+    (positionMs, playing) = every member; a new song or queue = only members who may control. The position refers
+    to `startAt` / `at` (server ms) when sent, else to the moment it arrived."""
+    if not can_control(jam, user) and not set(body) <= PLAYBACK_KEYS:
+        raise _bad("Only the host changes the song in this Jam", 403, "NOT_ALLOWED")
     with transaction.atomic():
         jam = Jam.objects.select_for_update().get(pk=jam.pk)
         if "song" in body:
@@ -298,15 +355,22 @@ def set_state(jam: Jam, user, body: dict) -> Jam:
             jam.queue = clean_queue(body.get("queue") or [])
         if "positionMs" in body:
             jam.position_ms = _position(body.get("positionMs"))
-        elif jam.playing:  # no position sent: keep the timeline running from where it is now
-            jam.position_ms += max(0, now_ms() - jam.position_at)
+            jam.position_at = _anchor(body)
+        else:  # no position sent: keep the timeline running from where it is now
+            now = now_ms()
+            if jam.playing:
+                jam.position_ms = max(0, jam.position_ms + now - jam.position_at)
+            jam.position_at = now
         if "playing" in body:
             jam.playing = bool(body.get("playing")) and jam.song is not None
-        jam.position_at = now_ms()
+        if not jam.playing and jam.position_at != now_ms():
+            # paused: the position is fixed; stamp it now (a paused timeline anchored in the future would read as
+            # "starting soon")
+            jam.position_at = now_ms()
         jam.version += 1
         jam.updated_by = user
         jam.save()
-        _after_commit_notify()
+        _after_commit_notify(jam.token)
     return jam
 
 
@@ -321,7 +385,7 @@ def add_to_queue(jam: Jam, user, song) -> Jam:
         jam.queue = [*(jam.queue or []), {**song, "addedBy": user.id}]
         jam.version += 1
         jam.save(update_fields=["queue", "version", "updated_at"])
-        _after_commit_notify()
+        _after_commit_notify(jam.token)
     return jam
 
 
@@ -331,7 +395,7 @@ def settings_update(jam: Jam, user, body: dict) -> Jam:
     if "everyoneControls" in body:
         with transaction.atomic():
             Jam.objects.filter(pk=jam.pk).update(everyone_controls=bool(body["everyoneControls"]), version=F("version") + 1)
-            _after_commit_notify()
+            _after_commit_notify(jam.token)
         jam.refresh_from_db()
     return jam
 
