@@ -206,7 +206,7 @@ const E8_ROWS = [
               }
             </div>
             @for (r of e8Rows; track r.key) {
-              <div class="eq-tune-row eq-8d-row">
+              <div class="eq-8d-row">
                 <span>{{ r.label }}</span>
                 <output [attr.data-out]="r.key">{{ text(r.key, value(r.key)) }}</output>
                 <div class="eq-slider is-h is-small" role="slider" tabindex="0" [attr.data-key]="r.key" [attr.aria-label]="r.label"

@@ -10,7 +10,7 @@
 //     (eq-graph.ts bypasses, window.__marrowEq.graph().edges).
 // Also prints the AudioContext's playoutStats (dropouts) where Chrome has them.
 // Run (Django + dev server with the /__yt proxy):
-//   APP=http://localhost:4403/ CDP_PORT=9864 MOBILE=1 EQ=on node --experimental-websocket test/bg-audio.mjs
+//   APP=http://localhost:4403/ CDP_PORT=9864 MOBILE=1 EQ=on [E8=1] node --experimental-websocket test/bg-audio.mjs
 import { launch, openPage, sleep } from "./cdp.mjs";
 
 const APP = process.env.APP || "http://localhost:4403/";
@@ -54,6 +54,8 @@ const check = (name, ok, info = "") => {
 };
 
 const EQ_ON = { v: 1, on: true, eqOn: true, bands: 10, gains: [5, 4, 2, 0, -1, -1, 0, 2, 3, 4], preset: "custom", limiter: { on: true } };
+// E8=1: 8D on as well (its movement = audio-thread automation curves: must keep turning while hidden)
+if (process.env.E8 === "1") EQ_ON.e8 = { on: true, speed: 8, depth: 100, room: 35, shape: "circle" };
 await page.goto(APP);
 await sleep(500);
 await page.evaluate(`localStorage.clear(); localStorage.setItem('marrowModeLS', 'app');` + (EQ ? `localStorage.setItem('marrowEqLS', ${JSON.stringify(JSON.stringify(EQ_ON))});` : ""));
@@ -104,6 +106,17 @@ if (EQ) {
   check("hidden: AudioContext kept running", r.ctxState === "running" && !r.states.some((s) => s !== "running"), `${r.ctxState} ${JSON.stringify(r.states)}`);
   const e = r.graph?.edges;
   check("routed chain holds only what changes the sound", !!e && e.bands === true && e.bass === false && e.balance === false && !!e.comp && !e.dry && !e.guard && !e.sideL, JSON.stringify(e));
+}
+if (process.env.E8 === "1") {
+  // after the hidden minute: the sound still circles (curves on the audio thread) → the L/R balance keeps swinging
+  const vals = [];
+  for (let i = 0; i < 70; i++) {
+    const e = await page.evaluate(`window.__marrowEq.ears()`);
+    if (e && e.left > 1e-4 && e.right > 1e-4) vals.push(20 * Math.log10(e.right / e.left));
+    await sleep(120);
+  }
+  const sw = vals.length ? Math.max(...vals) - Math.min(...vals) : 0;
+  check("8D: still turning after the hidden minute (L/R swing)", r.graph?.e8?.running && sw > 8, `running ${r.graph?.e8?.running}, swing ${sw.toFixed(1)} dB over ${vals.length} samples`);
 }
 console.log(`timer lag max ${r.lagMax} ms; playout dropouts: ${r.playout ? `${r.playout.ev} (${r.playout.ms} ms)` : "not reported by this Chrome"}`);
 const log = await page.evaluate(`window.__marrowPlayLog ? window.__marrowPlayLog() : ''`);

@@ -1951,7 +1951,10 @@ User: "more customization in the equalizer, like 8D sound (the 8D songs on YouTu
   filter are disconnected while the room is 0 (feedback loops are computed whenever their output is pulled, even on
   silence: that was half the stage's cost before). Web mode's video player: no 8D, like the other effects.
 - **Why this and not PannerNode('HRTF') / a ConvolverNode** (`test/eight-d.mjs` cost section; OfflineAudioContext in
-  headless Chrome, fastest of N interleaved runs because other sessions loaded this Mac): COSTNUMBERS
+  headless Chrome, fastest of 7 interleaved runs because other sessions loaded this Mac; ms to render 10 s at 48 kHz):
+  whole chain, limiter on + flat: 8D off 152 → 8D on 211 (room 35) / 185 (room 0); bands + bass + boost 246 → 312.
+  Stages alone: this 8D stage 58 (room 0: 29), a moving PannerNode HRTF 131, a ConvolverNode room (1.8 s) 249.
+  8D off vs origin/main (`eq-cost.mjs`): identical output, render time within noise (0–4 %).
   First version used 6 OscillatorNodes (custom PeriodicWaves) for the movement: as costly as the HRTF panner; an
   automation curve on a gain is ~5× cheaper than an oscillator driving it, so curves won. The app had crackling on
   starved phones (see "Next song slow…"), so the cheapest stage that still has all the 8D cues was chosen.
@@ -1977,7 +1980,12 @@ User: "more customization in the equalizer, like 8D sound (the 8D songs on YouTu
   routed + stage running + dry path dropped, preset, live L/R swing of the routed output, turn speed from
   `e8Phase()`, orbit moves, shape, Speed by keyboard, Room by mouse drag, account copy, reload, next song, own preset
   with 8D, off → stage dropped + music goes on; phones 390 / 360: tap switch + shape, touch targets, fits, no
-  horizontal scroll; screenshots `test/out/eight-d/`. RESULTS
+  horizontal scroll; screenshots `test/out/eight-d/`. Results 2026-12-31: part 1 11/11, part 2 30/30 (desktop + 390 + 360);
+  `bg-audio.mjs MOBILE=1 EQ=on E8=1` 8/8 (new check: still swinging ±12 dB after a hidden minute at CPU 6×) and
+  `E8=0` 7/7; `equalizer.mjs` 56/56; `eq-balance.mjs` 47/47 (one earlier run 46/47: the live "ratio halves" check
+  read 0.624 vs < 0.62 on a music passage; passed on the re-run); `eq-cost.mjs` all passed; production build pass.
+  Run the app tests with the guest account's server `eq` cleared (`PATCH me/preferences {eq: null}`): an `eq` left
+  there by another test wins over the test's localStorage.
 - Untested without a phone + headphones: how convincing it sounds (tuned from the published cues, not by ear), the
   cost on a real phone's audio thread in the background, AudioParam curves over hours with the screen off.
 

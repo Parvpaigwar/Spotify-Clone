@@ -494,7 +494,7 @@
 .eq-tune i { transition: transform 0.2s; font-size: 11px; }
 .eq-tune i.is-up { transform: rotate(180deg); }
 .eq-tune-rows { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.eq-tune-row {
+.eq-tune-row, .eq-8d-row {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
@@ -502,8 +502,8 @@
   font-size: 13px;
   color: var(--text-sub);
 }
-.eq-tune-row output { font-size: 12px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
-.eq-tune-row .eq-slider { grid-column: 1 / -1; margin: 0 11px; }
+.eq-tune-row output, .eq-8d-row output { font-size: 12px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.eq-tune-row .eq-slider, .eq-8d-row .eq-slider { grid-column: 1 / -1; margin: 0 11px; }
 .eq-select {
   display: grid;
   grid-template-columns: 1fr minmax(0, 1.2fr);
@@ -688,7 +688,6 @@
 .eq-8d-presets { margin-bottom: 0; }
 .eq-8d-shape { align-self: flex-start; max-width: 100%; }
 .eq-8d-shape button { padding: 0 12px; white-space: nowrap; }
-.eq-8d-row { row-gap: 0; }
 /* orbit picture: a head in the middle, the path, the moving note (transform + opacity only, rAF in the component) */
 .eq-orbit {
   position: relative;
