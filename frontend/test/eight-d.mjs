@@ -18,8 +18,8 @@ import { launch, openPage, sleep } from "./cdp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = join(here, "../src/app/playback/equalizer");
-const RENDER_S = Number(process.env.RENDER_S || 60);
-const RUNS = Number(process.env.RUNS || 3);
+const RENDER_S = Number(process.env.RENDER_S || 30);
+const RUNS = Number(process.env.RUNS || 5);
 const APP = process.env.APP || "";
 const API = process.env.API || "http://localhost:8051/api/v1";
 const OUT = new URL("./out/eight-d/", import.meta.url).pathname;
@@ -179,6 +179,8 @@ for (const [speed, shape] of [[8, "circle"], [4, "circle"], [6, "swing"]]) {
     osc.connect(input); output.connect(an); an.connect(ctx.destination);
     const g = new M.EqGraph(ctx, input, output); const base = Object.assign(M.defaultSettings(), { on: true }); g.apply(base);
     osc.start(); await ctx.resume();
+    // wait for the context to actually run (a busy machine can take a moment)
+    for (let k = 0; k < 50; k++) { const d = new Float32Array(2048); an.getFloatTimeDomainData(d); if (d.some((x) => Math.abs(x) > 0.05)) break; await new Promise((r) => setTimeout(r, 100)); }
     const level = () => { const d = new Float32Array(2048); an.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length); };
     const out = [];
     let s = base;
@@ -193,11 +195,6 @@ for (const [speed, shape] of [[8, "circle"], [4, "circle"], [6, "swing"]]) {
 // ---------- cost ----------
 const COST = await page.evaluate(`(async () => {
   const secs = ${RENDER_S}, runs = ${RUNS};
-  const time = async (make) => {
-    const ts = [];
-    for (let i = 0; i < runs; i++) { const ctx = await make(); const t0 = performance.now(); await ctx.startRendering(); ts.push(performance.now() - t0); }
-    ts.sort((a, b) => a - b); return +ts[Math.floor(runs / 2)].toFixed(0);
-  };
   const stage = (build) => async () => {
     const ctx = new OfflineAudioContext(2, 48000 * secs, 48000);
     const src = ctx.createBufferSource(); src.buffer = signal(ctx, secs, 0.5);
@@ -231,20 +228,27 @@ const COST = await page.evaluate(`(async () => {
   });
   const nothing = stage((ctx) => { const g = ctx.createGain(); return { input: g, output: g }; });
   const full = (patch) => async () => (await chain(patch, secs, 0.5)).ctx;
-  return {
-    chainOff: await time(full({})),
-    chainOn: await time(full({ e8: { on: true, room: 35 } })),
-    chainOnRoom0: await time(full({ e8: { on: true, room: 0 } })),
-    chainAllOn: await time(full({ eqOn: true, gains: [5, 4, 2, 0, -1, -1, 0, 2, 3, 4], bassOn: true, bass: 50, boostOn: true, boost: 30 })),
-    chainAllOn8d: await time(full({ eqOn: true, gains: [5, 4, 2, 0, -1, -1, 0, 2, 3, 4], bassOn: true, bass: 50, boostOn: true, boost: 30, e8: { on: true, room: 35 } })),
-    nothing: await time(nothing),
-    e8room35: await time(e8(35)),
-    e8room0: await time(e8(0)),
-    hrtf: await time(hrtf),
-    convolver: await time(conv),
+  const makers = {
+    chainOff: full({}),
+    chainOn: full({ e8: { on: true, room: 35 } }),
+    chainOnRoom0: full({ e8: { on: true, room: 0 } }),
+    chainAllOn: full({ eqOn: true, gains: [5, 4, 2, 0, -1, -1, 0, 2, 3, 4], bassOn: true, bass: 50, boostOn: true, boost: 30 }),
+    chainAllOn8d: full({ eqOn: true, gains: [5, 4, 2, 0, -1, -1, 0, 2, 3, 4], bassOn: true, bass: 50, boostOn: true, boost: 30, e8: { on: true, room: 35 } }),
+    nothing,
+    e8room35: e8(35),
+    e8room0: e8(0),
+    hrtf,
+    convolver: conv,
   };
+  // round-robin, fastest of the runs: other work on the machine only ever makes a run slower
+  const best = {};
+  for (let i = 0; i < runs; i++) for (const [k, make] of Object.entries(makers)) {
+    const ctx = await make(); const t0 = performance.now(); await ctx.startRendering();
+    best[k] = Math.min(best[k] ?? Infinity, Math.round(performance.now() - t0));
+  }
+  return best;
 })()`);
-console.log(`cost: render ${RENDER_S} s at 48 kHz, median of ${RUNS} (ms):`, JSON.stringify(COST));
+console.log(`cost: render ${RENDER_S} s at 48 kHz, fastest of ${RUNS} interleaved runs (ms):`, JSON.stringify(COST));
 console.log(`  full chain (limiter on, flat): 8D off ${COST.chainOff} → 8D on ${COST.chainOn} (room 0: ${COST.chainOnRoom0}); bands+bass+boost ${COST.chainAllOn} → +8D ${COST.chainAllOn8d}`);
 console.log(`  stages alone (minus an empty graph ${COST.nothing}): 8D ${COST.e8room35 - COST.nothing} (room 0: ${COST.e8room0 - COST.nothing}); HRTF panner ${COST.hrtf - COST.nothing}; convolver room ${COST.convolver - COST.nothing}`);
 check("8D stage is cheaper than a moving HRTF panner", COST.e8room35 < COST.hrtf, `${COST.e8room35} vs ${COST.hrtf} ms`);
@@ -380,8 +384,22 @@ async function appTests() {
     const sw2 = await swing(page, 3000);
     check("app: next song still moves between the ears", sw2.max - sw2.min > 6, JSON.stringify(sw2));
 
-    // off → stage gone, music goes on
+    // own preset keeps 8D: save it, switch 8D off, pick the preset → 8D back as saved
     await openSheet(page);
+    await page.evaluate(`document.getElementById('eqSaveOpen').click()`);
+    await page.waitFor(`document.getElementById('eqPresetName')`, 3000);
+    await page.evaluate(`(() => { const i = document.getElementById('eqPresetName'); i.value = 'Spin mix'; i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); })()`);
+    await sleep(300);
+    await page.eq("E.setE8({ on: false })");
+    await sleep(500);
+    const id = await page.eq("E.settings().custom.find(p => p.name === 'Spin mix')?.id");
+    await page.evaluate(`document.querySelector('[data-preset="${id}"]').click()`);
+    await sleep(400);
+    const cp = await page.eq("({ e8: E.settings().e8, running: E.graph()?.e8.running })");
+    check("app: own preset saves 8D with it and brings it back", !!id && cp.e8.on && cp.e8.shape === "swing" && cp.e8.speed === 3.5 && cp.running, JSON.stringify(cp));
+    await page.evaluate(`document.getElementById('eq8d').scrollIntoView({ block: 'center' })`);
+
+    // off → stage gone, music goes on
     await page.evaluate(`document.getElementById('eq8dOn').click()`);
     await sleep(700);
     const off = await page.eq("({ g: E.graph(), s: E.settings() })");

@@ -102,6 +102,8 @@ export interface CustomPreset {
   gains: number[];
   bass?: number; // effect levels saved with it (applied when the effect is on)
   virt?: number;
+  /** 8D saved with it (2026-12-31): applied as saved, on or off */
+  e8?: E8Settings;
 }
 
 export interface Preset {
@@ -248,6 +250,7 @@ export function sanitizeCustom(list: any): CustomPreset[] {
       gains: p.gains.map((g: unknown) => round1(clamp(g, MIN_DB, MAX_DB, 0))),
       ...(p.bass !== undefined ? { bass: Math.round(clamp(p.bass, 0, 100, 0)) } : {}),
       ...(p.virt !== undefined ? { virt: Math.round(clamp(p.virt, 0, 100, 0)) } : {}),
+      ...(p.e8 && typeof p.e8 === 'object' ? { e8: sanitize({ e8: p.e8 }).e8 } : {}),
     });
     if (out.length >= 30) break;
   }

@@ -201,6 +201,7 @@ export class EqualizerService {
       on: true,
       ...(mine.bass !== undefined ? { bass: mine.bass } : {}),
       ...(mine.virt !== undefined ? { virt: mine.virt } : {}),
+      ...(mine.e8 ? { e8: { ...mine.e8 } } : {}),
     });
   }
 
@@ -303,7 +304,7 @@ export class EqualizerService {
     if (!clean) return null;
     const s = this.settings();
     const existing = s.custom.find((p) => p.name.toLowerCase() === clean.toLowerCase());
-    const preset: CustomPreset = { id: existing?.id || `u:${Date.now().toString(36)}`, name: clean, bands: s.bands, gains: s.gains.slice(), bass: s.bass, virt: s.virt };
+    const preset: CustomPreset = { id: existing?.id || `u:${Date.now().toString(36)}`, name: clean, bands: s.bands, gains: s.gains.slice(), bass: s.bass, virt: s.virt, e8: { ...s.e8 } };
     const custom = existing ? s.custom.map((p) => (p.id === existing.id ? preset : p)) : [preset, ...s.custom].slice(0, 30);
     this.update({ custom, preset: preset.id });
     return preset;

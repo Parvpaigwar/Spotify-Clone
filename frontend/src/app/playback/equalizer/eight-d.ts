@@ -13,7 +13,7 @@
 //                          │               └─ gain aR(t) ─┼→ (L) delay dL(t) ─┐
 //                          ├─ lowpass 1.5k ┬─ gain bL(t) ─┘                   ├→ merger → dry level → makeup → output
 //                          │               └─ gain bR(t) ──→ (R) delay dR(t) ─┘                          ↑
-//                          └─ room send → 4 feedback combs (2 per ear, damped) → room level ─────────────┘
+//                          └─ room send → lowpass → 4 feedback combs (2 per ear) → room level ───────────┘
 //
 // The six moving values (a / b = level of the highs / the lows per ear, d = delay per ear) are AudioParam automation
 // curves (setValueCurveAtTime) computed here for the next 15 minutes and handed to the audio thread in one go, so the
@@ -25,7 +25,8 @@
 // Cost (test/eight-d.mjs, Claude.md "8D"): measured in headless Chrome, an automation curve on a gain is ~5× cheaper
 // than an OscillatorNode driving it (the first version used 6 oscillators: as costly as an HRTF panner), and a
 // moving PannerNode('HRTF') (convolution with measured head responses, crossfading two of them while it moves) costs
-// several times this whole stage. A ConvolverNode room cost more than the 4 combs. The app had crackling on starved
+// several times this whole stage. A ConvolverNode room cost more than the 4 combs; the combs (feedback loops) and
+// the room's filter are disconnected while the room is 0. The app had crackling on starved
 // phones, so the cheapest stage that still sounds like 8D won.
 import { E8Settings, E8Shape, e8Pos } from './eq-model';
 
@@ -41,9 +42,9 @@ const REFRESH_MS = 60_000;
 const SHADOW_HZ = 1500;
 /** Level match: the mono sum of a typical (mostly centred) stereo mix + the per-ear curves (which keep the power of
  *  the lows constant at 1 over both ears) are ~3 dB quieter than the original stereo: made up here. */
-const MAKEUP = 1.45;
+const MAKEUP = 1.62; // measured (test/eight-d.mjs): 8D on vs off within ±0.3 dB for room 0 … 100
 const COMBS = [0.0297, 0.0371, 0.0411, 0.0437]; // s (even = left ear, odd = right ear)
-const DAMP_HZ = 4200;
+const DAMP_HZ = 3500;
 const ROOM_SEND = 0.35; // measured: the combs' level for music (mostly lows) is well above the white-noise estimate
 
 type Control = 'aL' | 'aR' | 'bL' | 'bR' | 'dL' | 'dR';
@@ -123,6 +124,7 @@ export class EightD {
   private readonly roomSend: GainNode;
   private readonly roomLevel: GainNode;
   private readonly fbs: GainNode[] = [];
+  private roomMerge!: ChannelMergerNode;
   private seg: Segment;
   private cfg: E8Settings;
   private until = 0; // curves are scheduled up to this time
@@ -183,22 +185,27 @@ export class EightD {
     this.roomLevel = g(0);
     const roomMerge = ctx.createChannelMerger(2);
     this.nodes.push(roomMerge);
-    // (input → roomSend: connected only while the room is above 0, see setRoom())
+    // (input → roomSend and the combs → roomLevel: connected only while the room is above 0, see setRoom(): feedback
+    // loops are computed whenever their output is pulled, even with silence going in)
+    // one damping filter before the combs (in each loop it would cost 4 filters: measured ~2× the combs' work)
+    const damp = ctx.createBiquadFilter();
+    damp.type = 'lowpass';
+    damp.frequency.value = DAMP_HZ;
+    damp.Q.value = -3; // dB: no resonance
+    this.nodes.push(damp);
+    this.roomSend.connect(damp);
     COMBS.forEach((len, i) => {
       const d = ctx.createDelay(0.1);
       d.delayTime.value = len;
-      const damp = ctx.createBiquadFilter();
-      damp.type = 'lowpass';
-      damp.frequency.value = DAMP_HZ;
-      damp.Q.value = -3; // dB: no resonance (a peak would push the loop gain above 1)
       const fb = g(0);
-      this.nodes.push(d, damp);
-      this.roomSend.connect(d);
-      d.connect(damp).connect(fb).connect(d);
+      this.nodes.push(d);
+      damp.connect(d);
+      d.connect(fb).connect(d);
       d.connect(roomMerge, 0, i % 2);
       this.fbs.push(fb);
     });
-    roomMerge.connect(this.roomLevel).connect(this.output);
+    this.roomMerge = roomMerge;
+    this.roomLevel.connect(this.output);
 
     // starts in the middle and glides out to the circle (depth 0 → the set depth)
     const t0 = ctx.currentTime + LOOKAHEAD;
@@ -329,14 +336,16 @@ export class EightD {
     if (r > 0 && !this.roomOn) {
       this.roomOn = true;
       this.input.connect(this.roomSend);
+      this.roomMerge.connect(this.roomLevel);
     } else if (r === 0 && this.roomOn) {
       this.roomTimer = setTimeout(() => {
         if (this.room !== 0 || !this.roomOn || this.stopped) return;
         this.roomOn = false;
         try {
           this.input.disconnect(this.roomSend);
+          this.roomMerge.disconnect(this.roomLevel);
         } catch {}
-      }, 3000);
+      }, 3000); // the tail has died away (reverb time ≤ 2.3 s)
     }
   }
 }
