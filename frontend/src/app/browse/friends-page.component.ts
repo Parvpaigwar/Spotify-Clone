@@ -74,7 +74,7 @@ const POLL = 30000;
                 <button class="mw-activity-row" [attr.data-user]="a.username" (click)="friends.play(a.track)" [title]="'Play ' + a.track.title">
                   <img [src]="thumb(a.track)" alt="" loading="lazy" (error)="$any($event.target).src = fallback" />
                   <span class="mw-activity-text">
-                    <strong class="fr-activity-who"><span app-face [person]="a"></span>{{ a.displayName || a.username }}</strong>
+                    <strong class="fr-activity-who"><span app-face [person]="a"></span><span class="fr-activity-name">{{ a.displayName || a.username }}</span></strong>
                     <span class="mw-activity-track">{{ a.track.title }} · {{ artists(a.track) }}</span>
                   </span>
                   <time [attr.datetime]="a.playedAt">{{ ago(a.playedAt) }}</time>

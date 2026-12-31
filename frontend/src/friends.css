@@ -45,7 +45,9 @@
 .fr-row-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .fr-row-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .fr-row-sub { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-sub); font-size: 12.5px; }
-.fr-handle { flex: none; color: var(--text-sub); }
+.fr-handle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-sub); }
+.fr-row-sub .fr-handle { max-width: 55%; }
+.fr-row-sub .fr-handle:last-child { max-width: none; }
 .fr-live { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9a7ff; }
 .fr-live-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #7cff9e; box-shadow: 0 0 0 0 rgba(124, 255, 158, .6); animation: fr-pulse 1.8s infinite; }
 @keyframes fr-pulse { 70% { box-shadow: 0 0 0 6px rgba(124, 255, 158, 0); } 100% { box-shadow: 0 0 0 0 rgba(124, 255, 158, 0); } }
@@ -79,7 +81,8 @@
 .fr-match i { font-style: normal; font-size: 8.5px; color: var(--text-sub); margin-top: -10px; }
 .fr-follow { flex: none; }
 .fr-follow.is-active { background: var(--ytm-accent, #b07cff); color: #0d0714; border-color: transparent; }
-.fr-activity-who { display: inline-flex; align-items: center; gap: 6px; }
+.fr-activity-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fr-activity-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-activity-who .fr-face { --face: 20px; }
 @media (max-width: 480px) {
   .fr-match { width: 40px; height: 40px; }
@@ -88,6 +91,7 @@
   .fr-row { gap: 10px; padding: 8px; }
   .fr-row-face { --face: 44px; }
   .fr-row .fr-follow { padding-inline: 10px; font-size: 12px; }
+  .fr-row .fr-badge--soft { display: none; }
 }
 @media (max-width: 380px) {
   .fr-row .fr-match { display: none; }
@@ -188,3 +192,4 @@
 .cl-stop { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 8px 2px; border: 0; background: none; color: #ff8fa3; font-weight: 700; cursor: pointer; }
 .cl-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 80, 120, .1); font-size: 13.5px; }
 .cl-confirm span { flex-basis: 100%; }
+.fr-match-card small { white-space: normal; }

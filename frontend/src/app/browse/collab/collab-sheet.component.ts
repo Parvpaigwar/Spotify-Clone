@@ -1,4 +1,4 @@
-import { Component, ElementRef, NgZone, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, afterNextRender, ElementRef, NgZone, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { CollabInfo, LocalPlaylist, Person, YtMusicApi } from '../../core/ytmusic';
 import { NavStackService } from '../../core/nav-stack.service';
 import { attachSheetDrag } from '../../ui/sheet-drag';
@@ -108,6 +108,11 @@ export class CollabSheetComponent {
 
   constructor() {
     inject(NavStackService).overlay('dialog', () => this.open, () => this.close());
+    // The page lives inside the main view (its own stacking context, under the player bar / phone tab bar):
+    // the sheet's host moves to <body> so it covers everything like the "New playlist" sheet; removed on destroy.
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    afterNextRender(() => document.body.appendChild(host)); // after Angular inserted it into the page
+    inject(DestroyRef).onDestroy(() => host.remove());
     const zone = inject(NgZone);
     effect((onCleanup) => {
       const sheet = this.sheet()?.nativeElement;
@@ -117,6 +122,7 @@ export class CollabSheetComponent {
     queueMicrotask(() => this.load());
   }
 
+  /** Members + the owner's mutual friends; the server leaves out who is already in, the list here does too. */
   private async load(): Promise<void> {
     try {
       this.info.set(await this.api.collaborators(this.playlist().id));
@@ -147,6 +153,7 @@ export class CollabSheetComponent {
     try {
       const r = await this.api.removeCollaborator(this.playlist().id, c.username);
       if (r) this.changed.emit(r);
+      this.load(); // the removed friend can be added again
     } catch {
       this.toast.showToast('serverDown');
     } finally {

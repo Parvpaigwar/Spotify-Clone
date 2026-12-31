@@ -196,6 +196,7 @@ export class YtmViewComponent {
         case 'import':
         case 'whats-new':
         case 'friends':
+        case 'friend':
         case 'browse':
         case 'admin':
         case 'reports':
