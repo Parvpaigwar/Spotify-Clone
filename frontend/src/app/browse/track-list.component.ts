@@ -9,6 +9,7 @@ import { NavStackService } from '../core/nav-stack.service';
 import { ShareService } from './share/share.service';
 import { DragReorder } from '../ui/drag-reorder';
 import { DownloadsService, dlMenuIcon, dlMenuLabel } from '../playback/downloads/downloads.service';
+import { PersonFaceComponent } from '../ui/person-face.component';
 
 const time = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
 
@@ -26,6 +27,7 @@ export interface TrackMove {
 // the menu. The list only reports the move (`reorder`); the page applies and saves it.
 @Component({
   selector: 'ol[app-track-list]',
+  imports: [PersonFaceComponent],
   host: {
     class: 'ytm-tracks',
     '[class.pl-tracks]': 'menu()',
@@ -44,6 +46,7 @@ export interface TrackMove {
       <span class="ytm-track-main">
         <b>{{ s.name }}</b>
         <small>
+          @if (s['addedBy']; as by) {<span class="pl-by" app-face [person]="by" [label]="'Added by ' + (by.displayName || by.username)"></span>}
           @if (dl.isDownloaded(s)) {<i class="fa-solid fa-circle-arrow-down dl-badge" aria-label="Downloaded" title="Downloaded"></i> }
           @if (s.artists?.length) {
             @for (a of s.artists; track $index; let last = $last) {

@@ -50,6 +50,8 @@
 @import "./push.css";
 /* Phones: bottom tab bar, Your Library tab page, Create / Friends sheets, compact player bar (shell/bottom-nav/*) */
 @import "./bottom-nav.css";
+/* Friends rows + friend profile + collaborative playlists (browse/friends/, browse/collab/) */
+@import "./friends.css";
 /* Angular/Ionic wrappers must not change the layout of the original page:
    <app-root> and <ion-app> are layout-neutral, so .App stays the page's grid exactly as before. */
 app-root,

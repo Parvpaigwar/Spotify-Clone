@@ -19,7 +19,9 @@ export type ViewKind = 'album' | 'artist' | 'playlist' | 'library' | 'local-play
   // offline downloads (playback/downloads/): the songs stored on this device
   | 'downloads'
   // On this phone (browse/local-music/): the phone's own audio files
-  | 'local-music';
+  | 'local-music'
+  // a listener's profile (browse/friends/friend-page.component.ts): id = username
+  | 'friend';
 
 /** Pages that hide the bottom player bar (it slides down; playback goes on), whatever their id: the Profile page,
  *  Edit profile and the admin panel with every drill-down (developer 2026-12-02). Add a kind here to hide it on more
@@ -47,7 +49,7 @@ export class ViewService {
 
   open(view: View): void {
     if (view?.kind === 'settings') view = { ...view, kind: 'profile' };
-    if (!view?.kind || (['album', 'artist', 'playlist', 'mix', 'local-playlist', 'shared-playlist', 'blend', 'blend-invite'].includes(view.kind) && !view.id)) return;
+    if (!view?.kind || (['album', 'artist', 'playlist', 'mix', 'local-playlist', 'shared-playlist', 'blend', 'blend-invite', 'friend'].includes(view.kind) && !view.id)) return;
     const cur = this.current();
     if (cur && cur.kind === view.kind && String(cur.id ?? '') === String(view.id ?? '')) return this.top();
     const kept = this.stack().slice(0, this.index() + 1);

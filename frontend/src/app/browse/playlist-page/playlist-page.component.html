@@ -9,10 +9,11 @@
     <span class="ytm-hero-cover cover--art pl-cover" [class]="coverClass()"><img [src]="cover()" alt="" /></span>
   }
   <div class="ytm-hero-text">
-    <p class="ytm-kicker">{{ mix()?.id === 'episodes' ? 'Podcasts' : mix() ? 'Playlist' : shared() ? 'Shared playlist' : 'Your playlist' }}</p>
+    <p class="ytm-kicker">{{ mix()?.id === 'episodes' ? 'Podcasts' : mix() ? 'Playlist' : shared() ? 'Shared playlist' : local()?.collaborative ? 'Collaborative playlist' : 'Your playlist' }}</p>
     @if (renaming()) {
       <form class="pl-rename" (submit)="$event.preventDefault(); rename()">
         <input class="ytm-input" [value]="newName()" (input)="newName.set($any($event.target).value)" (keydown.escape)="renaming.set(false)" aria-label="Playlist name" maxlength="120" />
+        @if (local()) {<input class="ytm-input pl-rename-desc" [value]="newDesc()" (input)="newDesc.set($any($event.target).value)" (keydown.escape)="renaming.set(false)" aria-label="Description" placeholder="Add a description (optional)" maxlength="300" />}
         <button class="ytm-pill ytm-pill--primary" type="submit">Save</button>
         <button class="ytm-pill" type="button" (click)="renaming.set(false)">Cancel</button>
       </form>
@@ -20,9 +21,16 @@
       <h1 [class.pl-title--long]="title().length > 16">{{ title() }}</h1>
     }
     @if (mix()?.description) {<p class="ytm-sub pl-description">{{ mix()!.description }}</p>}
+    @if (local()?.description && !renaming()) {<p class="ytm-sub pl-description">{{ local()!.description }}</p>}
     <p class="ytm-sub pl-stats">
-      <img class="pl-owner" [src]="ownerPic()" alt="" aria-hidden="true" />
-      <b>{{ owner() }}</b>
+      @if (members().length) {
+        <button class="cl-faces" type="button" (click)="collabOpen.set(true)" [attr.aria-label]="'Collaborators: ' + members().length" title="Collaborators">
+          @for (m of members().slice(0, 5); track m.username) {<span app-face [person]="m"></span>}
+        </button>
+      } @else {
+        <img class="pl-owner" [src]="ownerPic()" alt="" aria-hidden="true" />
+      }
+      <b>{{ owner() }}</b>@if (members().length > 1) {<span class="cl-and"> + {{ members().length - 1 }} {{ members().length === 2 ? 'other' : 'others' }}</span>}
       @if (!loading()) {<span> • {{ songs().length }} {{ unit() }}{{ songs().length === 1 ? '' : 's' }}@if (total()) {, {{ total() }}}</span>}
       @if (custom()) {<span class="pl-badge" title="You put these songs in your own order">your order</span>}
     </p>
@@ -33,6 +41,9 @@
   <button class="ytm-play" (click)="playFrom(0)" [disabled]="!songs().length || busy()" [class.is-busy]="busy()" [attr.aria-busy]="busy()" [attr.aria-label]="'Play ' + title()"><i [class]="busy() ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
   <button class="ytm-icon pl-action" (click)="playFrom(0, true)" [disabled]="!songs().length || busy(true)" [class.is-busy]="busy(true)" [attr.aria-busy]="busy(true)" [attr.aria-label]="'Shuffle ' + title()" title="Shuffle play"><i [class]="busy(true) ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-shuffle'" aria-hidden="true"></i></button>
   @if (songs().length && unit() === 'song') {<button app-download-all [songs]="songs()"></button>}
+  @if (collabable()) {
+    <button class="ytm-icon pl-action pl-collab" (click)="collabOpen.set(true)" [class.is-on]="local()?.collaborative" [attr.aria-label]="local()?.collaborative ? 'Collaborators' : 'Invite collaborators'" [title]="local()?.collaborative ? 'Collaborators' : 'Make it collaborative: invite friends'"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></button>
+  }
   @if (shared() && !shared()!.isOwner) {
     <button class="ytm-pill pl-save-shared" (click)="saveShared()" [disabled]="saving()"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> Save to your library</button>
   }
@@ -46,11 +57,23 @@
         @if (refreshable()) {<button role="menuitem" (click)="refreshMix()"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Dig up a fresh mix</button>}
         @if (custom()) {<button role="menuitem" (click)="resetOrder()"><i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i> Back to the original order</button>}
         @if (local()) {
-          <button role="menuitem" (click)="startRename()"><i class="fa-solid fa-pen" aria-hidden="true"></i> Rename</button>
+          <button role="menuitem" (click)="startRename()"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit name and description</button>
           <button role="menuitem" (click)="closeMenus(); pickingCover.set(true)"><i class="fa-regular fa-image" aria-hidden="true"></i> Change cover</button>
-          @if (confirmDelete()) {
+          @if (collabable()) {<button role="menuitem" class="pl-menu-collab" (click)="closeMenus(); collabOpen.set(true)"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> {{ local()!.collaborative ? 'Collaborators' : 'Invite collaborators' }}</button>}
+          @if (local()!.isOwner === false) {
+            <!-- a collaborator: only the owner deletes; leaving takes it out of this listener's library -->
+            @if (confirmDelete()) {
+              <div class="pl-confirm">
+                <span>Only {{ local()!.owner?.displayName || 'the owner' }} can delete it. Leave “{{ local()!.title }}”? It disappears from your library.</span>
+                <button class="ytm-pill pl-danger pl-leave-yes" role="menuitem" (click)="leavePlaylist()">Leave</button>
+                <button class="ytm-pill" role="menuitem" (click)="confirmDelete.set(false)">Stay</button>
+              </div>
+            } @else {
+              <button role="menuitem" class="pl-menu-danger pl-menu-leave" (click)="confirmDelete.set(true)"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Leave playlist</button>
+            }
+          } @else if (confirmDelete()) {
             <div class="pl-confirm">
-              <span>Bury “{{ local()!.title }}” for good?</span>
+              <span>Bury “{{ local()!.title }}” for good?{{ members().length > 1 ? ' It goes for every collaborator too.' : '' }}</span>
               <button class="ytm-pill pl-danger" role="menuitem" (click)="deletePlaylist()">Delete</button>
               <button class="ytm-pill" role="menuitem" (click)="confirmDelete.set(false)">Keep it</button>
             </div>
@@ -105,4 +128,8 @@
     <img [src]="mix() ? '/theme/pins/headache-headphones.webp' : '/theme/pins/vinyl-skull.webp'" alt="" aria-hidden="true" />
     <p>{{ mix()?.empty || 'Nothing buried here yet. Use “Save to playlist” on any song to add it.' }}</p>
   </div>
+}
+
+@if (collabOpen() && local(); as pl) {
+  <div app-collab-sheet [playlist]="pl" [me]="me()" (changed)="collabChanged($event)" (left)="afterLeave()" (closed)="collabOpen.set(false)"></div>
 }
