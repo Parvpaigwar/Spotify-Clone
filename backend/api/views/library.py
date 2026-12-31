@@ -5,15 +5,15 @@ import json
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404
+from django.db import transaction
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 
 from api.auth import public_reads, with_user, youtube_pipeline
 from api.errors import error, handle_errors
 from providers import ryd, sponsorblock
-from services import accounts_service, analytics_service, library_service, saved_service
-from ytmusic.models import LocalPlaylist, LocalPlaylistItem
+from services import accounts_service, analytics_service, library_service, saved_service, social_service
+from ytmusic.models import LocalPlaylist, LocalPlaylistItem, PlaylistCollaborator
 
 
 def _body(request) -> dict:
@@ -61,30 +61,55 @@ def liked_item(request, video_id):
 @with_user
 def playlists(request):
     if request.method == "POST":
+        # {title, image?, description?, collaborators?: [usernames]} — "Make a playlist together" sends collaborators
+        # (mutual friends only; checked before anything is created, so a bad name creates nothing)
         body = _body(request)
-        p = library_service.create_playlist(request.marrow_user, str(body.get("title") or ""), body.get("image"))
-        return JsonResponse(library_service.playlist_json(p), status=201)
+        user = request.marrow_user
+        names = body.get("collaborators") or []
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            return error("BAD_REQUEST", "collaborators must be a list of usernames", 400)
+        if names and social_service.is_guest(user):
+            return error("LOGIN_REQUIRED", "Log in to make playlists together", 403)
+        with transaction.atomic():
+            p = library_service.create_playlist(user, str(body.get("title") or ""), body.get("image"), body.get("description"))
+            for name in names[:PlaylistCollaborator.MAX_PER_PLAYLIST + 1]:
+                library_service.add_collaborator(p, user, name)
+        return JsonResponse(library_service.playlist_json(p, viewer=user), status=201)
     return JsonResponse({"playlists": library_service.playlists(request.marrow_user)})
 
 
-def _my_playlist(request, pk) -> LocalPlaylist:
-    return get_object_or_404(LocalPlaylist, pk=pk, user=request.marrow_user)
+def _my_playlist(request, pk, owner_only=False) -> LocalPlaylist:
+    """Own playlist, or a collaborative one the listener collaborates on; anything else is a 404."""
+    return library_service.playlist_for(request.marrow_user, pk, owner_only=owner_only)
 
 
 @csrf_exempt
 @handle_errors
 @with_user
 def playlist_detail(request, pk):
+    user = request.marrow_user
     p = _my_playlist(request, pk)
     if request.method == "DELETE":
+        if p.user_id != user.pk:  # a collaborator "leaves" instead (DELETE .../collaborators/<me>)
+            return error("OWNER_ONLY", "Only the owner can delete this playlist; leave it instead", 403)
         library_service.delete_playlist(p)
         return HttpResponse(status=204)
     if request.method in ("PATCH", "PUT"):
-        # {title} and/or {image}; image null/"" -> a new random skull (library_service.clean_image)
+        # {title} / {image} / {description} (owner + collaborators), {collaborative} (owner only);
+        # image null/"" -> a new random skull (library_service.clean_image)
         body = json_object(request)
-        if body is None or not ({"title", "image"} & body.keys()):
-            return error("BAD_REQUEST", "Send {title} and/or {image}", 400)
+        if body is None or not ({"title", "image", "description", "collaborative"} & body.keys()):
+            return error("BAD_REQUEST", "Send {title}, {image}, {description} and/or {collaborative}", 400)
+        if "collaborative" in body:
+            if p.user_id != user.pk:
+                return error("OWNER_ONLY", "Only the playlist's owner can change collaboration", 403)
+            if not isinstance(body["collaborative"], bool):
+                return error("BAD_REQUEST", "collaborative must be true or false", 400)
+            library_service.set_collaborative(p, body["collaborative"])
         fields = []
+        if "description" in body:
+            p.description = library_service.clean_description(body["description"])
+            fields.append("description")
         if "title" in body:
             title = body["title"]
             if not isinstance(title, str) or not title.strip():
@@ -95,7 +120,7 @@ def playlist_detail(request, pk):
             library_service.set_cover(p, body["image"])  # saves itself, then deletes the old upload
         if fields:
             p.save(update_fields=fields)
-    return JsonResponse(library_service.playlist_json(p))
+    return JsonResponse(library_service.playlist_json(p, viewer=user))
 
 
 @csrf_exempt
@@ -106,8 +131,9 @@ def playlist_order(request, pk):
     if request.method != "PUT":
         return error("METHOD_NOT_ALLOWED", request.method, 405)
     p = _my_playlist(request, pk)
-    library_service.reorder_playlist(p, _body(request).get("videoIds"))
-    return JsonResponse(library_service.playlist_json(p))
+    body = _body(request)
+    library_service.reorder_playlist(p, body.get("videoIds"), merge=body.get("merge") is True)
+    return JsonResponse(library_service.playlist_json(p, viewer=request.marrow_user))
 
 
 @csrf_exempt
@@ -118,10 +144,43 @@ def playlist_items(request, pk, video_id=None):
     if request.method == "POST":
         body = _body(request)
         tracks = body.get("tracks") or ([body["track"]] if body.get("track") else [])
-        library_service.add_to_playlist(p, tracks)
+        library_service.add_to_playlist(p, tracks, by=request.marrow_user)
     elif request.method == "DELETE" and video_id:
         LocalPlaylistItem.objects.filter(playlist=p, song_id=video_id).delete()
-    return JsonResponse(library_service.playlist_json(p))
+    return JsonResponse(library_service.playlist_json(p, viewer=request.marrow_user))
+
+
+@csrf_exempt
+@handle_errors
+@with_user
+def playlist_collaborators(request, pk, username=None):
+    """GET → {collaborative, owner, collaborators, friends (mutual friends the owner may still add)} ·
+    POST {username} (owner; mutual friends only; max 10) → the playlist · DELETE <username>: the owner removes
+    anyone, a collaborator removes themselves (= leave; then 204)."""
+    user = request.marrow_user
+    p = _my_playlist(request, pk)
+    if request.method == "GET" and username is None:
+        data = library_service.playlist_json(p, with_items=False, viewer=user)
+        data["owner"] = library_service.person_json(p.user)
+        data.setdefault("collaborators", [])
+        taken = {c["username"].lower() for c in data["collaborators"]}
+        data["friends"] = ([f for f in social_service.mutual_friends(user) if f["username"].lower() not in taken]
+                           if p.user_id == user.pk else [])
+        data["max"] = PlaylistCollaborator.MAX_PER_PLAYLIST
+        return JsonResponse(data)
+    if request.method == "POST" and username is None:
+        if p.user_id != user.pk:
+            return error("OWNER_ONLY", "Only the playlist's owner can add collaborators", 403)
+        name = _body(request).get("username")
+        library_service.add_collaborator(p, user, name if isinstance(name, str) else "")
+        p.refresh_from_db()
+        return JsonResponse(library_service.playlist_json(p, viewer=user), status=201)
+    if request.method == "DELETE" and username is not None:
+        library_service.remove_collaborator(p, user, username)
+        if p.user_id != user.pk:
+            return HttpResponse(status=204)
+        return JsonResponse(library_service.playlist_json(p, viewer=user))
+    return error("METHOD_NOT_ALLOWED", request.method, 405)
 
 
 # ---------- saved artists / albums / playlists / episodes ----------

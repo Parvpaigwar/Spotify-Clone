@@ -281,6 +281,27 @@ const KINDS: Record<string, { art: string[]; lines: string[][] }> = {
         art: [pin("moon-guitar")],
         lines: [["You left the Blend", "{name} keeps rattling without you."]],
     },
+    // Collaborative playlists (browse/collab/) + friend profiles (browse/friends/)
+    collabAdded: {
+        art: [pin("dancing"), pin("dancing-earbuds")],
+        lines: [["Playlist shared", "{name} can add, remove and reorder songs now."]],
+    },
+    collabMade: {
+        art: [pin("dancing"), pin("dancing-earbuds")],
+        lines: [["Made together", "{name} is in both your libraries. Dig in."]],
+    },
+    collabLeft: {
+        art: [pin("moon-guitar")],
+        lines: [["You left the playlist", "{name} is gone from your library. The others keep it."]],
+    },
+    collabNotMutual: {
+        art: [pin("hooded-headphones")],
+        lines: [["Follow each other first", "Playlists together are for friends who follow each other."]],
+    },
+    collabGone: {
+        art: [pin("headache-headphones")],
+        lines: [["That playlist is gone", "Its owner deleted it or took you off it."]],
+    },
     // Jam: listen together (jam/jam.service.ts)
     jamStarted: {
         art: [pin("dancing"), pin("dancing-earbuds")],

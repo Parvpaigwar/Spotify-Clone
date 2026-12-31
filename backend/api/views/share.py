@@ -2,13 +2,11 @@
 Reading a share link or a Blend invite works without a login (@public_reads); everything else needs a user."""
 
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
 
 from api.auth import public_reads, with_user
 from api.errors import error, handle_errors
 from services import blend_service, library_service, share_service
-from ytmusic.models import LocalPlaylist
 
 from .library import json_object
 
@@ -21,7 +19,7 @@ def playlist_share(request, pk):
     """POST: the playlist's share token (created on the first call, the same one afterwards)."""
     if request.method != "POST":
         return error("METHOD_NOT_ALLOWED", request.method, 405)
-    p = get_object_or_404(LocalPlaylist, pk=pk, user=request.marrow_user)
+    p = library_service.playlist_for(request.marrow_user, pk)  # owner or a collaborator: the same (owner's) link
     return JsonResponse(share_service.link_json(share_service.ensure_playlist_link(p)))
 
 

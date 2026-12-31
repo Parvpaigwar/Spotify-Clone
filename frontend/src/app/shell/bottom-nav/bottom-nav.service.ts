@@ -19,7 +19,7 @@ export type BottomTab = 'home' | 'search' | 'jam' | 'library' | 'friends' | 'cre
 export type BottomSheet = 'friends' | 'create' | null;
 
 /** Pages that light the Friends tab. */
-const FRIEND_VIEWS = new Set<ViewKind>(['friends', 'jam', 'blend', 'blend-invite']);
+const FRIEND_VIEWS = new Set<ViewKind>(['friends', 'friend', 'jam', 'blend', 'blend-invite']);
 
 @Injectable({ providedIn: 'root' })
 export class BottomNavService {

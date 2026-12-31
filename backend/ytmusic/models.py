@@ -105,6 +105,10 @@ class LocalPlaylist(models.Model):
     # app created at email verification until 2026-12-02 (removed: user decision; manage.py remove_starter_playlists).
     starter_key = models.CharField(max_length=32, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
+    # Collaborative playlists (services/library_service.py, "Collaborative playlists" in Claude.md): the owner (`user`)
+    # turned collaboration on and added mutual friends as PlaylistCollaborator rows; they can edit it like their own.
+    collaborative = models.BooleanField(default=False)
+    description = models.CharField(max_length=300, blank=True, default="")
 
     def __str__(self):
         return self.title
@@ -114,9 +118,28 @@ class LocalPlaylistItem(models.Model):
     playlist = models.ForeignKey(LocalPlaylist, related_name="items", on_delete=models.CASCADE)
     song = models.ForeignKey(Song, on_delete=models.CASCADE)
     position = models.IntegerField()
+    # who put the song in (collaborative playlists show a small face per row); null = before 2026-12-31 / the owner
+    added_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    added_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["position"]
+
+
+class PlaylistCollaborator(models.Model):
+    """A mutual friend of the owner who may edit `playlist` (add / remove / reorder songs, rename, cover,
+    description). Only the owner deletes the playlist or manages collaborators; a collaborator can leave."""
+
+    MAX_PER_PLAYLIST = 10
+
+    playlist = models.ForeignKey(LocalPlaylist, on_delete=models.CASCADE, related_name="collaborators")
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="marrow_collab_playlists")
+    added_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["added_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["playlist", "user"], name="unique_playlist_collaborator")]
 
 
 class PlaybackEvent(models.Model):

@@ -67,6 +67,13 @@ export class LibraryItemsService {
       if (!v || !['mix', 'local-playlist', 'artist', 'album', 'playlist', 'blend'].includes(v.kind)) return;
       untracked(() => this.touch(`${v.kind}:${v.id}`));
     });
+    // Back in the app / tab: collaborative playlists may have changed on a friend's phone (at most every 30 s)
+    let lastFocus = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !this.account.user() || Date.now() - lastFocus < 30000) return;
+      lastFocus = Date.now();
+      this.actions.refreshPlaylists();
+    });
     // Per-user data after login / logout
     let first = true;
     effect(() => {
@@ -127,7 +134,10 @@ export class LibraryItemsService {
     const ln = lm.count();
     add({ key: 'local-music:all', type: 'playlist', title: lm.title, meta: ln ? `Your files • ${ln} ${ln === 1 ? 'song' : 'songs'}` : lm.native ? 'Your files • songs saved on this phone' : 'Your files • play music from this device', creator: me, image: '/theme/pins/real-headphones.webp', coverClass: 'cover--pin', round: false, pinned: true, view: { kind: 'local-music', id: 'all', title: lm.title } });
     for (const pl of this.actions.playlists()) {
-      add({ key: `local-playlist:${pl.id}`, type: 'playlist', title: pl.title, meta: `Playlist • ${me} • ${pl.count} ${pl.count === 1 ? 'song' : 'songs'}`, creator: me, ...playlistCover(pl), round: false, pinned: false, view: { kind: 'local-playlist', id: pl.id, title: pl.title } });
+      // collaborative playlists (own or someone else's): "Collaborative • <owner>"
+      const by = pl.isOwner === false ? pl.owner?.displayName || pl.owner?.username || '' : me;
+      const kind = pl.collaborative ? 'Collaborative' : 'Playlist';
+      add({ key: `local-playlist:${pl.id}`, type: 'playlist', title: pl.title, meta: `${kind} • ${by} • ${pl.count} ${pl.count === 1 ? 'song' : 'songs'}`, creator: by, ...playlistCover(pl), round: false, pinned: false, view: { kind: 'local-playlist', id: pl.id, title: pl.title } });
     }
     // Bone Blends the listener is in (browse/blend/): cover = the members' pictures
     const covers = this.blends.covers();

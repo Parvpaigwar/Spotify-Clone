@@ -80,3 +80,21 @@ def following(request, username=None):
 @with_user
 def activity(request):
     return JsonResponse({"activity": social_service.activity(request.marrow_user)})
+
+
+@handle_errors
+@with_user
+def followers(request):
+    if request.method != "GET":
+        return error("METHOD_NOT_ALLOWED", request.method, 405)
+    return JsonResponse({"users": social_service.followers(request.marrow_user)})
+
+
+@handle_errors
+@with_user
+def person(request, username):
+    """A listener's profile as the caller sees it (picture, name, follow state, taste match, listening now; top
+    artists + shared collaborative playlists between mutual friends only)."""
+    if request.method != "GET":
+        return error("METHOD_NOT_ALLOWED", request.method, 405)
+    return JsonResponse(social_service.person(request.marrow_user, username))

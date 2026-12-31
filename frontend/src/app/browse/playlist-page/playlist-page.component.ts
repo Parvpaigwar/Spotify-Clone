@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { SongData } from '../../core/models';
 import { LocalPlaylist, YtMusicApi, backendKey } from '../../core/ytmusic';
 import { AccountService } from '../../core/account.service';
@@ -12,6 +12,8 @@ import { coverClassFor, playlistCover, skullFor } from '../../core/skulls';
 import { SharedPlaylist, ShareService } from '../share/share.service';
 import { NavStackService } from '../../core/nav-stack.service';
 import { DownloadAllComponent } from '../../playback/downloads/download-all.component';
+import { CollabSheetComponent } from '../collab/collab-sheet.component';
+import { PersonFaceComponent } from '../../ui/person-face.component';
 
 /** "1 hr 12 min" / "34 min 10 sec" */
 export const totalTime = (seconds: number): string => {
@@ -40,7 +42,7 @@ const moved = <T,>(list: T[], { from, to }: TrackMove): T[] => {
 @Component({
   selector: 'div[app-playlist-page]',
   host: { class: 'pl-page', '(document:keydown)': 'findKey($event)' },
-  imports: [TrackListComponent, CoverPickerComponent, DownloadAllComponent],
+  imports: [TrackListComponent, CoverPickerComponent, DownloadAllComponent, CollabSheetComponent, PersonFaceComponent],
   templateUrl: './playlist-page.component.html',
 })
 export class PlaylistPageComponent {
@@ -76,7 +78,22 @@ export class PlaylistPageComponent {
   protected readonly cover = computed(() => this.mix()?.image ?? this.localCover().image);
   protected readonly coverClass = computed(() => this.mix()?.coverClass ?? this.localCover().coverClass);
   protected readonly pickingCover = signal(false);
-  protected readonly owner = computed(() => (this.mix() ? 'Marrow' : this.shared()?.owner.displayName || this.account.user()?.username || 'You'));
+  protected readonly owner = computed(() => (this.mix() ? 'Marrow' : this.shared()?.owner.displayName || (this.local()?.isOwner === false ? this.local()?.owner?.displayName : null) || this.account.user()?.username || 'You'));
+  // ---------- collaborative playlists (browse/collab/) ----------
+  /** Owner first, then the collaborators (only for a collaborative playlist with someone in it). */
+  protected readonly members = computed(() => {
+    const pl = this.local();
+    if (!pl?.collaborative || !pl.collaborators?.length) return [];
+    const owner = pl.owner ?? (this.account.user() ? { username: this.account.user()!.username, displayName: this.account.user()!.displayName || this.account.user()!.username, avatar: this.account.user()!.avatar ?? null } : null);
+    return owner ? [owner, ...pl.collaborators] : pl.collaborators;
+  });
+  /** Collaborators button: the user's own non-starter playlists (owner, logged in), or any collaborative one they're in. */
+  protected readonly collabable = computed(() => {
+    const pl = this.local();
+    return !!pl && !!this.account.user() && (pl.collaborative || (pl.isOwner !== false && !pl.starter));
+  });
+  protected readonly collabOpen = signal(false);
+  protected readonly me = computed(() => this.account.user()?.username || '');
   protected readonly ownerPic = computed(() => this.shared()?.owner.avatar || '/icons/nocturne-32.png');
   /** "Share": own playlists, the shared one, and every mix that is a list of songs (not Your Episodes). */
   protected readonly shareable = computed(() => !!this.local() || !!this.shared() || (!!this.mix() && this.mix()!.id !== 'episodes' && this.songs().length > 0));
@@ -135,6 +152,7 @@ export class PlaylistPageComponent {
   private readonly navMenu = inject(NavStackService).overlay('menu', () => this.menuOpen(), () => this.menuOpen.set(false)); // Back closes it
   protected readonly renaming = signal(false);
   protected readonly newName = signal('');
+  protected readonly newDesc = signal('');
   protected readonly confirmDelete = signal(false);
 
   private token = 0;
@@ -158,6 +176,13 @@ export class PlaylistPageComponent {
       if (savedSeen && untracked(this.mix)?.id === 'episodes') untracked(() => this.load(this.view(), false));
       savedSeen = true;
     });
+    // Back to the app / tab: a collaborative playlist may have changed on another member's phone
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || this.view().kind !== 'local-playlist' || this.renaming()) return;
+      this.load(this.view(), false);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    inject(DestroyRef).onDestroy(() => document.removeEventListener('visibilitychange', onVisible));
     // Songs saved into the playlist that's open right now (e.g. "Save" in Now Playing)
     effect(() => {
       const added = this.actions.lastAdded();
@@ -173,6 +198,7 @@ export class PlaylistPageComponent {
     this.renaming.set(false);
     this.confirmDelete.set(false);
     this.pickingCover.set(false);
+    if (spinner) this.collabOpen.set(false);
     if (spinner) {
       this.loading.set(true);
       this.songs.set([]);
@@ -195,7 +221,7 @@ export class PlaylistPageComponent {
         const pl = await this.api.localPlaylist(Number(v.id));
         if (token !== this.token) return;
         this.local.set(pl);
-        songs = this.mixes.withDurations((pl.tracks || []).map((t) => this.mixes.serverTrackToSong(t)));
+        songs = this.mixes.withDurations((pl.tracks || []).map((t) => this.mixes.serverTrackToSong(t, pl.collaborative && t.addedBy ? { addedBy: t.addedBy } : {})));
       }
       this.songs.set(songs);
       // lengths of Marrow's own songs, read once from the files
@@ -203,7 +229,8 @@ export class PlaylistPageComponent {
         if (token === this.token) this.songs.update((list) => list.map((s) => (String(s.id) === id ? { ...s, duration: seconds } : s)));
       });
     } catch (e) {
-      if (token === this.token) this.error.set(e?.code === 'NOT_FOUND' && v.kind === 'shared-playlist' ? 'This link leads to an empty grave: the playlist was deleted or the link is wrong.' : e?.code === 'OFFLINE' ? "Marrow's server isn't reachable right now." : e?.message || 'Something went wrong');
+      if (token === this.token && v.kind === 'local-playlist' && e?.status === 404 && !spinner) return this.gone();
+      if (token === this.token) this.error.set(e?.code === 'NOT_FOUND' && v.kind === 'shared-playlist' ? 'This link leads to an empty grave: the playlist was deleted or the link is wrong.' : e?.status === 404 && v.kind === 'local-playlist' ? 'This playlist is gone: its owner deleted it or took you off it.' : e?.code === 'OFFLINE' ? "Marrow's server isn't reachable right now." : e?.message || 'Something went wrong');
     } finally {
       if (token === this.token) this.loading.set(false);
     }
@@ -240,11 +267,14 @@ export class PlaylistPageComponent {
     const pl = this.local();
     if (!pl) return;
     try {
-      const r = await this.api.reorderPlaylist(pl.id, next.map(backendKey));
+      const r = await this.api.reorderPlaylist(pl.id, next.map(backendKey), !!pl.collaborative);
       if (r?.id === pl.id) this.local.set({ ...pl, ...r });
       this.syncSidebar(r);
-    } catch {
+      // another member changed the list meanwhile: show the server's merged order
+      if (pl.collaborative && r?.tracks && r.tracks.map((t) => t.videoId).join() !== next.map(backendKey).join()) this.load(this.view(), false);
+    } catch (e: any) {
       this.songs.set(before);
+      if (e?.status === 404) return this.gone();
       this.toast.showToast('serverDown');
     }
   }
@@ -285,8 +315,9 @@ export class PlaylistPageComponent {
       const r = await this.api.removeFromPlaylist(pl.id, backendKey(song));
       this.local.set(r);
       this.syncSidebar(r);
-    } catch {
+    } catch (e: any) {
       this.songs.set(before);
+      if (e?.status === 404) return this.gone();
       this.toast.showToast('serverDown');
     }
   }
@@ -345,6 +376,7 @@ export class PlaylistPageComponent {
   protected startRename(): void {
     this.menuOpen.set(false);
     this.newName.set(this.local()?.title || '');
+    this.newDesc.set(this.local()?.description || '');
     this.renaming.set(true);
     setTimeout(() => document.querySelector<HTMLInputElement>('.pl-rename input')?.select());
   }
@@ -352,11 +384,12 @@ export class PlaylistPageComponent {
   protected async rename(): Promise<void> {
     const pl = this.local();
     const title = this.newName().trim();
+    const description = this.newDesc().replace(/\s+/g, ' ').trim();
     this.renaming.set(false);
-    if (!pl || !title || title === pl.title) return;
-    this.local.set({ ...pl, title });
+    if (!pl || !title || (title === pl.title && description === (pl.description || ''))) return;
+    this.local.set({ ...pl, title, description });
     try {
-      const r = await this.api.renamePlaylist(pl.id, title);
+      const r = await this.api.setPlaylistDetails(pl.id, { title, description });
       this.local.set({ ...pl, ...r, tracks: pl.tracks });
       this.syncSidebar({ ...r, title });
     } catch {
@@ -391,6 +424,43 @@ export class PlaylistPageComponent {
     }
     this.actions.refreshPlaylists();
     this.views.back();
+  }
+
+  /** The sheet added / removed someone or turned collaboration off: the new member list (songs stay). */
+  protected collabChanged(r: LocalPlaylist): void {
+    const pl = this.local();
+    if (!pl || r?.id !== pl.id) return;
+    this.local.set({ ...pl, ...r, tracks: r.tracks ?? pl.tracks });
+    if (r.collaborative !== pl.collaborative) this.load(this.view(), false); // faces per row on / off
+    this.actions.refreshPlaylists();
+  }
+
+  /** "Leave playlist" in the ⋯ menu (collaborators only; the owner deletes instead). */
+  protected async leavePlaylist(): Promise<void> {
+    const pl = this.local();
+    const me = this.me();
+    if (!pl || !me) return;
+    try {
+      await this.api.removeCollaborator(pl.id, me);
+    } catch {
+      return this.toast.showToast('serverDown');
+    }
+    this.toast.showToast('collabLeft', pl.title);
+    this.afterLeave();
+  }
+
+  protected afterLeave(): void {
+    this.collabOpen.set(false);
+    this.closeMenus();
+    this.actions.refreshPlaylists();
+    this.views.back();
+  }
+
+  /** The playlist is no longer there for this listener (deleted by its owner, or they were taken off it). */
+  private gone(): void {
+    this.toast.showToast('collabGone');
+    this.actions.refreshPlaylists();
+    if (this.views.current()?.kind === 'local-playlist') this.views.back();
   }
 
   /** The sidebar's copy of this playlist (title, count, cover) from the server's answer. */

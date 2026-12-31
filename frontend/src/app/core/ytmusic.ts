@@ -114,7 +114,24 @@ export interface LyricsData { provider: string; syncType: 'RICH_SYNCED' | 'LINE_
 export interface LyricsResponse { lyrics: LyricsData | null; trace: { provider: string; result: string; ms?: number; sync?: string }[] }
 /** `image` = the cover: a skull path ("/theme/...", core/skulls.ts) or an uploaded picture: sent as a data:image URL
  *  (≤ 400 KB), stored and returned as a https://res.cloudinary.com/… URL (data URL only when the server has no Cloudinary). */
-export interface LocalPlaylist { id: number; title: string; count: number; thumbnail: string; image?: string; tracks?: YtTrack[]; createdAt?: string; starter?: string | null }
+export interface LocalPlaylist {
+  id: number; title: string; count: number; thumbnail: string; image?: string; tracks?: (YtTrack & { addedBy?: Person | null })[]; createdAt?: string; starter?: string | null;
+  // collaborative playlists (backend library_service): owner + collaborators come with every collaborative playlist
+  // and with any playlist the listener doesn't own; isOwner false = a collaborator (no Delete, "Leave" instead)
+  description?: string; collaborative?: boolean; isOwner?: boolean; owner?: Person; collaborators?: (Person & { addedAt?: string })[];
+}
+/** What Marrow shows about another listener (never the email). */
+export interface Person { username: string; displayName: string; avatar: string | null }
+/** A row of the Friends page (social/following, social/followers, social/users). */
+export interface FriendRow extends Person {
+  following: boolean; followsYou: boolean; mutual: boolean; match?: number | null;
+  listening?: { track: YtTrack; playedAt: string } | null; since?: string;
+}
+/** A listener's profile as the viewer sees it (social/people/<username>). */
+export interface FriendProfile extends FriendRow {
+  isMe: boolean; followers: number; followingCount: number; topArtists: string[]; playlists: LocalPlaylist[];
+}
+export interface CollabInfo extends LocalPlaylist { owner: Person; collaborators: (Person & { addedAt?: string })[]; friends: Person[]; max: number }
 
 /** `avatar` = profile picture: a skull path ("/theme/...", core/skulls.ts), an uploaded picture (sent as a data:image
  *  URL ≤ 400 KB, returned as a res.cloudinary.com URL; a data URL when the server has no Cloudinary) or
@@ -489,10 +506,17 @@ export class YtMusicApi {
   };
 
   // Playlist order (drag to reorder on a playlist page): the full list of videoIds in the new order
-  reorderPlaylist = (id: number, videoIds: string[]) => this.send<LocalPlaylist>('PUT', `library/playlists/${id}/order`, { videoIds });
+  /** merge = a collaborative playlist: songs another member added meanwhile are kept (after the listed ones). */
+  reorderPlaylist = (id: number, videoIds: string[], merge = false) => this.send<LocalPlaylist>('PUT', `library/playlists/${id}/order`, merge ? { videoIds, merge } : { videoIds });
   renamePlaylist = (id: number, title: string) => this.send<LocalPlaylist>('PATCH', `library/playlists/${id}`, { title });
   /** New cover: a skull path or a data:image URL; null → the server picks a new random skull. */
   setPlaylistImage = (id: number, image: string | null) => this.send<LocalPlaylist>('PATCH', `library/playlists/${id}`, { image });
+  setPlaylistDetails = (id: number, body: { title?: string; description?: string; collaborative?: boolean }) => this.send<LocalPlaylist>('PATCH', `library/playlists/${id}`, body);
+  // Collaborative playlists: owner adds / removes mutual friends; a collaborator removing themselves = leave (204)
+  collaborators = (id: number) => this.get<CollabInfo>(`library/playlists/${id}/collaborators`);
+  addCollaborator = (id: number, username: string) => this.send<LocalPlaylist>('POST', `library/playlists/${id}/collaborators`, { username });
+  removeCollaborator = (id: number, username: string) => this.send<LocalPlaylist | null>('DELETE', `library/playlists/${id}/collaborators/${encodeURIComponent(username)}`);
+  createTogether = (title: string, collaborators: string[]) => this.send<LocalPlaylist>('POST', 'library/playlists', { title, collaborators });
 
   // Saved artists / albums / playlists / podcast episodes (Your Library chips, "Your Episodes")
   saved = (kind?: SavedKind) => this.get<{ items: SavedItem[] }>('library/saved', { kind });
@@ -500,13 +524,15 @@ export class YtMusicApi {
   unsave = (kind: SavedKind, id: string) => this.send('DELETE', `library/saved/${kind}/${encodeURIComponent(id)}`);
 
   // Friends (Marrow users you follow) and what they're listening to
-  findUsers = (q: string) => this.get<{ users: { username: string; following: boolean }[] }>('social/users', { q });
-  following = () => this.get<{ users: { username: string; since: string }[] }>('social/following');
-  follow = (username: string) => this.send('POST', 'social/following', { username });
+  findUsers = (q: string) => this.get<{ users: FriendRow[] }>('social/users', { q });
+  following = () => this.get<{ users: FriendRow[] }>('social/following');
+  followers = () => this.get<{ users: FriendRow[] }>('social/followers');
+  person = (username: string) => this.get<FriendProfile>(`social/people/${encodeURIComponent(username)}`);
+  follow = (username: string) => this.send<{ username: string; mutual?: boolean }>('POST', 'social/following', { username });
   unfollow = (username: string) => this.send('DELETE', `social/following/${encodeURIComponent(username)}`);
   /** Admin overview (staff only, 403 otherwise). tz = getTimezoneOffset() so the day buckets are the admin's days. */
   adminStats = () => this.get<any>('admin/stats', { tz: new Date().getTimezoneOffset() });
-  activity = () => this.get<{ activity: { username: string; track: YtTrack; playedAt: string }[] }>('social/activity');
+  activity = () => this.get<{ activity: (Partial<Person> & { username: string; track: YtTrack; playedAt: string })[] }>('social/activity');
 
   // Playlist import (SimpMusic-style): Spotify's account-data export is parsed by the server, matched to songs
   // on this device (or the server in server mode), then saved as Marrow playlists in one go.

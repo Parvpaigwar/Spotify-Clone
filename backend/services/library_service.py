@@ -6,6 +6,7 @@ import binascii
 import re
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from common import media_store
@@ -13,7 +14,7 @@ from common.skulls import SKULL_SET, random_skull
 from common.text import best_thumbnail
 from domain.interfaces import UpstreamError
 from domain.models import Track
-from ytmusic.models import Album, LikedSong, LocalPlaylist, LocalPlaylistItem, Song
+from ytmusic.models import Album, Follow, LikedSong, LocalPlaylist, LocalPlaylistItem, PlaylistCollaborator, Song
 
 from .writer import background
 
@@ -100,7 +101,85 @@ def set_liked(user, video_id: str, value: bool, track: dict | None = None) -> No
 
 
 def playlists(user) -> list[dict]:
-    return [playlist_json(p, with_items=False) for p in LocalPlaylist.objects.filter(user=user).order_by("-created_at")]
+    """The listener's own playlists + the collaborative playlists they were added to (newest first)."""
+    qs = accessible(user).select_related("user").order_by("-created_at", "-id")
+    return [playlist_json(p, with_items=False, viewer=user) for p in qs]
+
+
+# ---------- access: owner, or a collaborator of a collaborative playlist ----------
+def _bad(code: str, message: str, status: int) -> UpstreamError:
+    return UpstreamError(code, message, status=status, source="marrow")
+
+
+def accessible(user):
+    """Playlists `user` may open and edit: their own, and collaborative ones they're a collaborator of."""
+    return LocalPlaylist.objects.filter(Q(user=user) | Q(collaborative=True, collaborators__user=user)).distinct()
+
+
+def playlist_for(user, pk, owner_only: bool = False) -> LocalPlaylist:
+    """The playlist `pk` if `user` may use it, else 404 (a stranger never learns it exists). `owner_only`: a
+    collaborator gets 403 OWNER_ONLY (delete, collaboration settings)."""
+    p = accessible(user).filter(pk=pk).select_related("user").first()
+    if p is None:
+        raise _bad("NOT_FOUND", "No such playlist", 404)
+    if owner_only and p.user_id != user.pk:
+        raise _bad("OWNER_ONLY", "Only the playlist's owner can do that", 403)
+    return p
+
+
+def is_mutual(a, b) -> bool:
+    return (Follow.objects.filter(follower=a, followee=b).exists()
+            and Follow.objects.filter(follower=b, followee=a).exists())
+
+
+def person_json(u) -> dict:
+    """What Marrow shows other listeners about a user (never the email)."""
+    return {"username": u.username, "displayName": getattr(u, "display_name", "") or u.username,
+            "avatar": getattr(u, "avatar", "") or None}
+
+
+@transaction.atomic
+def add_collaborator(p: LocalPlaylist, owner, username: str):
+    from .auth_service import GUEST_USERNAME
+    from django.contrib.auth import get_user_model
+    if p.starter_key:
+        raise _bad("BAD_REQUEST", "Starter playlists can't be shared for editing", 400)
+    name = (username or "").strip() if isinstance(username, str) else ""
+    target = (get_user_model().objects.filter(is_active=True, username__iexact=name)
+              .exclude(username__iexact=GUEST_USERNAME).first()) if name else None
+    if target is None:
+        raise _bad("USER_NOT_FOUND", "No Marrow user with that name", 404)
+    if target.pk == owner.pk:
+        raise _bad("BAD_REQUEST", "You already own this playlist", 400)
+    if not is_mutual(owner, target):
+        raise _bad("NOT_MUTUAL", "Follow each other to make playlists together", 403)
+    if PlaylistCollaborator.objects.filter(playlist=p, user=target).exists():
+        return target
+    if PlaylistCollaborator.objects.filter(playlist=p).count() >= PlaylistCollaborator.MAX_PER_PLAYLIST:
+        raise _bad("TOO_MANY", f"A playlist can have at most {PlaylistCollaborator.MAX_PER_PLAYLIST} collaborators", 400)
+    PlaylistCollaborator.objects.create(playlist=p, user=target, added_by=owner)
+    if not p.collaborative:
+        p.collaborative = True
+        p.save(update_fields=["collaborative"])
+    return target
+
+
+def remove_collaborator(p: LocalPlaylist, actor, username: str) -> None:
+    """The owner removes anyone; a collaborator removes only themselves (= leave)."""
+    rows = PlaylistCollaborator.objects.filter(playlist=p, user__username__iexact=(username or "").strip())
+    if actor.pk != p.user_id and not rows.filter(user=actor).exists():
+        raise _bad("OWNER_ONLY", "Only the playlist's owner can remove collaborators", 403)
+    rows.delete()
+
+
+def set_collaborative(p: LocalPlaylist, value: bool) -> None:
+    """Collaboration off = every collaborator loses the playlist (their songs stay in it)."""
+    if value and p.starter_key:
+        raise _bad("BAD_REQUEST", "Starter playlists can't be shared for editing", 400)
+    p.collaborative = bool(value)
+    p.save(update_fields=["collaborative"])
+    if not value:
+        PlaylistCollaborator.objects.filter(playlist=p).delete()
 
 
 MAX_IMAGE_BYTES = 400 * 1024
@@ -207,11 +286,20 @@ def delete_playlist(p: LocalPlaylist) -> None:
     release_image(old, "", cover_prefix(p.user_id))
 
 
-def create_playlist(user, title: str, image=None) -> LocalPlaylist:
+def create_playlist(user, title: str, image=None, description: str = "") -> LocalPlaylist:
     title = (title or "").strip() or f"My Playlist #{LocalPlaylist.objects.filter(user=user).count() + 1}"
-    p = LocalPlaylist.objects.create(user=user, title=title[:255], image=clean_image(image))
+    p = LocalPlaylist.objects.create(user=user, title=title[:255], image=clean_image(image),
+                                     description=clean_description(description))
     _upload_new_cover(p)
     return p
+
+
+def clean_description(value) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise _bad("BAD_REQUEST", "description must be text", 400)
+    return " ".join(value.split())[:300]
 
 
 def _upload_new_cover(p: LocalPlaylist) -> None:
@@ -229,29 +317,46 @@ def _upload_new_cover(p: LocalPlaylist) -> None:
         p.save(update_fields=["image"])
 
 
-def playlist_json(p: LocalPlaylist, with_items=True) -> dict:
-    items = list(p.items.select_related("song", "song__album")) if with_items else None
+def playlist_json(p: LocalPlaylist, with_items=True, viewer=None) -> dict:
+    """`viewer` = who asks (likes, isOwner); None = the owner. Collaborative playlists add the owner, the
+    collaborators and, per track, who added it (`addedBy`, null = the owner / before collaboration existed)."""
+    viewer_id = viewer.pk if viewer is not None else p.user_id
+    items = list(p.items.select_related("song", "song__album", "added_by")) if with_items else None
     data = {"id": p.id, "title": p.title, "image": p.image, "createdAt": p.created_at, "count": p.items.count(),
-            "starter": p.starter_key or None}  # "graveyard-shift", ... = given at email verification
+            "starter": p.starter_key or None,  # "graveyard-shift", ... = given at email verification
+            "description": p.description, "collaborative": p.collaborative, "isOwner": viewer_id == p.user_id}
+    if p.collaborative or viewer_id != p.user_id:
+        data["owner"] = person_json(p.user)
+        data["collaborators"] = [{**person_json(c.user), "addedAt": c.added_at}
+                                 for c in p.collaborators.select_related("user").filter(user__is_active=True)]
     if with_items:
-        mine = liked_ids(p.user_id, [i.song_id for i in items])
-        data["tracks"] = [song_json(i.song, liked=i.song_id in mine) for i in items]
+        mine = liked_ids(viewer_id, [i.song_id for i in items])
+        tracks = []
+        for i in items:
+            t = song_json(i.song, liked=i.song_id in mine)
+            if p.collaborative:
+                t["addedBy"] = person_json(i.added_by) if i.added_by_id else None
+            tracks.append(t)
+        data["tracks"] = tracks
     first = p.items.select_related("song").first()
     data["thumbnail"] = first.song.thumbnail if first else ""
     return data
 
 
 @transaction.atomic
-def add_to_playlist(p: LocalPlaylist, tracks: list[dict]) -> int:
-    """Append tracks (track JSON or known videoIds); duplicates are skipped. Returns how many were added."""
+def add_to_playlist(p: LocalPlaylist, tracks: list[dict], by=None) -> int:
+    """Append tracks (track JSON or known videoIds); duplicates are skipped. Returns how many were added.
+    `by` = the member who adds them (remembered per row for collaborative playlists)."""
+    LocalPlaylist.objects.select_for_update().filter(pk=p.pk).first()  # two members adding at once: one after the other
     added = 0
+    now = timezone.now()
     pos = (p.items.order_by("-position").values_list("position", flat=True).first() or 0) + 1
     existing = set(p.items.values_list("song_id", flat=True))
     for t in tracks:
         song = upsert_song_json(t) if isinstance(t, dict) else Song.objects.get(video_id=t)
         if song.video_id in existing:
             continue
-        LocalPlaylistItem.objects.create(playlist=p, song=song, position=pos)
+        LocalPlaylistItem.objects.create(playlist=p, song=song, position=pos, added_by=by, added_at=now)
         existing.add(song.video_id)
         pos += 1
         added += 1
@@ -287,11 +392,18 @@ def import_playlists(user, playlists_in: list[dict], max_playlists: int = 500, m
 
 
 @transaction.atomic
-def reorder_playlist(p: LocalPlaylist, video_ids) -> None:
-    """New order for a playlist: `video_ids` must be exactly the playlist's current videoIds, in any order."""
+def reorder_playlist(p: LocalPlaylist, video_ids, merge: bool = False) -> None:
+    """New order for a playlist: `video_ids` must be exactly the playlist's current videoIds, in any order.
+    `merge` (collaborative playlists, where another member may have changed the list since this one loaded): last
+    write wins for the order, but no song is lost or brought back: ids no longer in the playlist are ignored, songs
+    the sender didn't know about keep their relative order after the listed ones."""
     items = {i.song_id: i for i in LocalPlaylistItem.objects.select_for_update().filter(playlist=p)}
-    if (not isinstance(video_ids, list) or not all(isinstance(v, str) for v in video_ids)
-            or len(video_ids) != len(items) or set(video_ids) != set(items)):
+    valid = isinstance(video_ids, list) and all(isinstance(v, str) for v in video_ids) and len(set(video_ids)) == len(video_ids or [])
+    if valid and merge:
+        known = [v for v in video_ids if v in items]
+        rest = [i.song_id for i in sorted(items.values(), key=lambda i: (i.position, i.pk)) if i.song_id not in set(known)]
+        video_ids = known + rest
+    if not valid or len(video_ids) != len(items) or set(video_ids) != set(items):
         raise UpstreamError("BAD_REQUEST", "videoIds must list every song of the playlist exactly once", status=400, source="marrow")
     for pos, vid in enumerate(video_ids, start=1):
         item = items[vid]

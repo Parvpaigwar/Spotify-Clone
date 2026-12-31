@@ -20,6 +20,7 @@ import { AccountService, MIN_PASSWORD_LENGTH } from '../core/account.service';
 import { MODE, MODES, MODE_SWITCH, setMode } from '../core/mode';
 import { WhatsNewPageComponent } from './whats-new-page.component';
 import { FriendsPageComponent } from './friends-page.component';
+import { FriendPageComponent } from './friends/friend-page.component';
 import { AdminPageComponent } from './admin-page.component';
 import { BrowsePageComponent } from './browse-page.component';
 import { StylePickerComponent } from '../now-playing/style-picker.component';
@@ -67,7 +68,7 @@ const SKULLS = ['red-headphones', 'headphones-rock', 'flower-headphones', 'real-
 @Component({
   selector: 'section[app-ytm-view]',
   host: { class: 'App__section ytm-view', '[attr.data-view]': 'view()?.kind ?? null' },
-  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, DataSaverSettingComponent, PlaybackLogComponent, PhoneLibraryComponent, LocalMusicPageComponent, NotificationSettingsComponent],
+  imports: [EditProfileComponent, SongCardComponent, CollectionCardComponent, TrackListComponent, PlaylistPageComponent, WhatsNewPageComponent, FriendsPageComponent, FriendPageComponent, AdminPageComponent, BrowsePageComponent, StylePickerComponent, ProfilePictureComponent, PlaybackHealthComponent, AppIconPickerComponent, HomeStyleSettingComponent, BlendPageComponent, JamPageComponent, ReportPageComponent, GoogleButtonComponent, FeaturesStripComponent, DecimalPipe, NgTemplateOutlet, DownloadsPageComponent, DownloadAllComponent, DownloadSettingsComponent, DataSaverSettingComponent, PlaybackLogComponent, PhoneLibraryComponent, LocalMusicPageComponent, NotificationSettingsComponent],
   templateUrl: './ytm-view.component.html',
 })
 export class YtmViewComponent {
@@ -195,6 +196,7 @@ export class YtmViewComponent {
         case 'import':
         case 'whats-new':
         case 'friends':
+        case 'friend':
         case 'browse':
         case 'admin':
         case 'reports':
