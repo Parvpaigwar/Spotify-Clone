@@ -57,7 +57,7 @@
         @if (refreshable()) {<button role="menuitem" (click)="refreshMix()"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Dig up a fresh mix</button>}
         @if (custom()) {<button role="menuitem" (click)="resetOrder()"><i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i> Back to the original order</button>}
         @if (local()) {
-          <button role="menuitem" (click)="startRename()"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit name and description</button>
+          <button role="menuitem" (click)="startRename()"><i class="fa-solid fa-pen" aria-hidden="true"></i> Rename and describe</button>
           <button role="menuitem" (click)="closeMenus(); pickingCover.set(true)"><i class="fa-regular fa-image" aria-hidden="true"></i> Change cover</button>
           @if (collabable()) {<button role="menuitem" class="pl-menu-collab" (click)="closeMenus(); collabOpen.set(true)"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> {{ local()!.collaborative ? 'Collaborators' : 'Invite collaborators' }}</button>}
           @if (local()!.isOwner === false) {

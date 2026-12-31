@@ -2050,3 +2050,47 @@ or one listener.
 - Tests: backend `ytmusic/tests/test_push.py` (23; 32 since 2026-12-27), `frontend/test/push.mjs` (48 desktop + 48 `MOBILE=1`; needs
   `PYTHON` + `SQLITE_PATH` for its manage.py calls). Untested without Firebase + a phone: real delivery, the
   notification icon / channels, cold-start taps through Android.
+
+## Collaborative playlists + Friends done properly (2026-12-31, branch f1231-collab, server + OTA only)
+Developer: "two friends collaborate on one playlist (new or existing); both manage it and see it in their library" and
+"the Friends section shows no proper name / picture / score; tapping a friend should open their profile".
+Decisions: only **mutual friends** (both follow each other) can collaborate; tapping a friend = a profile page.
+- **Models** (migration `ytmusic/0016_collaborative_playlists`, depends on 0015; a parallel branch adding its own 0016
+  needs `makemigrations --merge`): `LocalPlaylist.collaborative` + `description` (≤ 300), `LocalPlaylistItem.added_by`
+  + `added_at` (nullable; older rows = no face), `PlaylistCollaborator(playlist, user, added_by, added_at)` unique
+  per playlist, max 10 (`MAX_PER_PLAYLIST`).
+- **Permissions** (`services/library_service.py`: `accessible`, `playlist_for`, `add_collaborator`,
+  `remove_collaborator`, `set_collaborative`): read + edit (add / remove / reorder songs, rename, cover, description,
+  share link) = owner OR collaborator of a collaborative playlist; anyone else 404. Owner only: delete (collaborator →
+  403 `OWNER_ONLY`; the UI shows "Leave playlist" instead), turn collaboration off (all collaborator rows go, their
+  songs stay), add / remove collaborators. Collaborator removing themselves = leave. Adding needs a mutual follow
+  (403 `NOT_MUTUAL`), not the guest, not a starter playlist. Concurrent edits: server is the truth; adds are
+  serialized (row lock), duplicates skipped; a collaborative reorder sends `merge: true` (stale ids ignored, songs
+  added meanwhile kept after the listed ones = last write wins for the order, no song lost). Endpoints: backend/README.md.
+- **Friends** (`services/social_service.py`): `social/following` + new `social/followers` rows = picture, display name,
+  @username, following / followsYou / mutual, `match` (Bone Blend's `pair_score`: 0.6 × top-artist overlap + 0.4 ×
+  top-song overlap), `listening` (play started ≤ 10 min ago). `social/people/<username>` = the profile; top artists
+  and shared collaborative playlists only between mutual friends. Never the email.
+- **UI**: `browse/friends-page.component.ts` (Your friends · Follow you (Follow back) · Lately · Find listeners; a row
+  opens the profile; the follow button stays the row's only `<button>`), `browse/friends/friend-page.component.ts`
+  (view kind `'friend'`, id = username: big face, name, @username, followers / following, Friends badge, taste-match
+  ring, Listening now card (tap = play), top artists, Playlists together, Follow / Unfollow, Invite to Jam (in a Jam →
+  share its invite link; else opens the Jam page), Make a playlist together (mutual only; otherwise a note + toast
+  "Follow each other first")), `browse/friends/friends.service.ts`, `ui/person-face.component.ts` (`span[app-face]`:
+  picture or initial on a colour from the username), `browse/collab/collab-sheet.component.ts` (Collaborators sheet:
+  owner adds mutual friends / removes / Stop collaborating, collaborator sees members + Leave; reuses the "New
+  playlist" sheet look, its host moves to `<body>` so it covers the player bar / phone tab bar; NavStack 'dialog').
+  Playlist page: kicker "Collaborative playlist", stacked faces of owner + collaborators (tap = sheet), "+ N others",
+  owner name for collaborators, user-plus button + ⋯ "Collaborators / Invite collaborators", "Rename and describe"
+  (name + description), owner's delete confirm warns collaborators, a face per song row = who added it
+  (`track-list` reads `song.addedBy`). Library (sidebar, Your Library, phone Library tab) meta "Collaborative • <owner>",
+  the "Save to playlist" picker lists collaborative playlists. Refetch: the open playlist page / friend profile /
+  Friends page reload when the app comes back to the foreground (`visibilitychange`), the library list at most every
+  30 s on focus; a playlist that vanished (owner deleted it / removed you) → toast "That playlist is gone" + Back.
+  CSS: `src/friends.css`. Toasts: collabAdded / collabMade / collabLeft / collabNotMutual / collabGone.
+- **Tests**: backend `ytmusic/tests/test_collab_playlists.py` (11). E2E (Django on a DB copy, `DB=` marks the throwaway
+  accounts verified): `test/collab-playlist.mjs` (desktop 38, `MOBILE=1` 390 + 360 px 14), `test/friends.mjs`
+  (desktop 30, `MOBILE=1` 15). Accounts `e2e_collab_*`.
+- Not done: no realtime (refetch on open / focus is enough per the request); no "public playlists" on profiles (Marrow
+  has none: a profile only shows collaborative playlists you share); share links of a collaborative playlist stay the
+  owner's link (collaborators get the same one); push notifications for "added you to a playlist" not added.

@@ -155,7 +155,7 @@ try {
     check("B reordered", await waitFor(pb, `[...document.querySelectorAll('.pl-page .ytm-track')].map((li) => li.dataset.songId).join(',') === '3,2,4'`));
     await sleep(700);
     // rename + description
-    await menu(pb, "Edit name and description");
+    await menu(pb, "Rename and describe");
     await waitFor(pb, `document.querySelector('.pl-rename .pl-rename-desc')`);
     await typeInto(pb, ".pl-rename input", `Bone Club ${t}`);
     await typeInto(pb, ".pl-rename .pl-rename-desc", "Songs we both dig");
