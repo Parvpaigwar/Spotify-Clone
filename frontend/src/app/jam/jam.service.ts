@@ -106,6 +106,8 @@ const SNAP_PAUSED = 0.05; // s: a paused member further off than this snaps to t
 const PING_EVERY = 20000; // ms: socket heartbeat (Fly's proxy closes quiet connections) + clock sample
 const PONG_WAIT = 10000; // ms: no pong by then = the socket is dead → reconnect
 const SOCKET_GRACE = 3000; // ms: the long poll starts if the socket isn't up by then
+const ACK_WAIT = 2500; // ms: a change the server doesn't answer by then = the socket is dead → resent over HTTP
+const SYNC_EVERY = 3; // every 3rd heartbeat also asks for the state (fresh "active" marks: who drives at a song's end)
 /** `/ws/jam/<token>` on the API's host (http → ws, https → wss). */
 const socketUrl = (token: string) => `${API.replace(/^http/, 'ws').replace(/\/api\/v1$/, '')}/ws/jam/${encodeURIComponent(token)}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -181,6 +183,7 @@ export class JamService {
   private pingTimer: any = null;
   private pongTimer: any = null;
   private msgId = 0;
+  private beats = 0;
   private waiting = new Map<number, { resolve: (r: JamData) => void; reject: (e: any) => void }>();
   private sockBody: PublishBody | null = null; // changes sent on the socket, not acked yet (resent over HTTP if it drops)
   private clockSamples: { rtt: number; offset: number; at: number }[] = [];
@@ -217,13 +220,14 @@ export class JamService {
       // tests: play a song record as if its card was tapped (e.g. an old itunes: card, test/jam-innertube.mjs)
       // tests (test/jam-socket.mjs): 'drop' = the socket closes now; 'stall' = it stays open but nothing arrives
       // any more (a dead mobile connection) → the heartbeat finds it
-      (window as any).__marrowJamSocket = (cmd: 'drop' | 'stall') => {
+      // 'mute' = silent too, but no ping: the next change's missing ack finds it
+      (window as any).__marrowJamSocket = (cmd: 'drop' | 'stall' | 'mute') => {
         const ws = this.ws;
         if (!ws) return false;
         if (cmd === 'drop') ws.close(4000);
         else {
           ws.onmessage = null;
-          this.ping(1500);
+          if (cmd === 'stall') this.ping(1500);
         }
         return true;
       };
@@ -483,7 +487,10 @@ export class JamService {
         this.abort?.abort(); // a long poll that was waiting: the socket carries the Jam now
         this.clockBurst();
         clearInterval(this.pingTimer);
-        this.pingTimer = setInterval(() => this.ping(PONG_WAIT), PING_EVERY);
+        this.pingTimer = setInterval(() => {
+          this.ping(PONG_WAIT);
+          if (++this.beats % SYNC_EVERY === 0) this.ws?.send(JSON.stringify({ type: 'sync' }));
+        }, PING_EVERY);
       }
       this.receive(m as JamData);
     } else if (m.type === 'pong') {
@@ -494,7 +501,7 @@ export class JamService {
       if (!this.waiting.size) this.sockBody = null;
       w?.resolve(m.state as JamData);
     } else if (m.type === 'error') {
-      if (m.code === 'JAM_ENDED' || m.code === 'JAM_LEFT' || m.code === 'NOT_A_MEMBER') return this.exit('jamEnded');
+      if (m.code === 'JAM_ENDED' || m.code === 'JAM_LEFT' || m.code === 'NOT_A_MEMBER') return this.zone.run(() => this.exit('jamEnded'));
       const w = m.id != null ? this.waiting.get(m.id) : null;
       if (w) {
         this.waiting.delete(m.id);
@@ -554,35 +561,39 @@ export class JamService {
     const ws = this.ws;
     if (!ws || !this.wsOpen) return;
     try {
-      ws.send(JSON.stringify({ type: 'ping', t: performance.now(), w: Date.now() }));
+      ws.send(JSON.stringify({ type: 'ping', t: performance.now() }));
     } catch {}
     if (this.pongTimer) return; // one deadline at a time
     this.pongTimer = setTimeout(() => {
       this.pongTimer = null;
-      if (this.ws !== ws) return;
-      console.info('[jam] no answer on the socket: reconnecting');
-      ws.onclose = ws.onmessage = ws.onopen = null;
-      try {
-        ws.close(4000);
-      } catch {}
-      this.socketDown(this.gen, ws, true);
+      this.drop(ws, 'no answer to a ping');
     }, wait);
   }
 
-  private onPong(m: { t: number; w?: number; serverTime: number }): void {
+  /** Give up on a socket that stopped answering (changes still waiting are resent over HTTP) and reconnect. */
+  private drop(ws: WebSocket, why: string): void {
+    if (this.ws !== ws) return;
+    console.info(`[jam] ${why} on the socket: reconnecting`);
+    ws.onclose = ws.onmessage = ws.onopen = null;
+    try {
+      ws.close(4000);
+    } catch {}
+    this.socketDown(this.gen, ws, true);
+  }
+
+  private onPong(m: { t: number; serverTime: number }): void {
     clearTimeout(this.pongTimer);
     this.pongTimer = null;
     if (typeof m.t !== 'number' || typeof m.serverTime !== 'number') return;
     const rtt = performance.now() - m.t;
-    const sentWall = typeof m.w === 'number' ? m.w : Date.now() - rtt;
-    this.addClockSample(rtt, m.serverTime - (sentWall + rtt / 2));
+    this.addClockSample(rtt, m.serverTime - (Date.now() - rtt / 2));
   }
 
   /** 5 quick pings right after hello: the best of them sets the clock. */
   private async clockBurst(): Promise<void> {
     const gen = this.gen;
     for (let i = 0; i < 5 && gen === this.gen && this.wsOpen; i++) {
-      this.ws?.send(JSON.stringify({ type: 'ping', t: performance.now(), w: Date.now() }));
+      this.ws?.send(JSON.stringify({ type: 'ping', t: performance.now() }));
       await sleep(80);
     }
   }
@@ -609,7 +620,9 @@ export class JamService {
       } catch (e) {
         this.waiting.delete(id);
         reject(e);
+        return;
       }
+      setTimeout(() => this.waiting.has(id) && this.drop(ws, 'no answer to a change'), ACK_WAIT);
     });
   }
 
@@ -713,7 +726,11 @@ export class JamService {
       if (!this.ui.isLoading() && Date.now() - this.lastSongStartAt > 8000) this.apply(); // a start that got lost
       return;
     }
-    if (this.ui.isLoading()) return;
+    if (this.ui.isLoading()) {
+      // buffering mid-song while the Jam paused: stop here too (it would start by itself once the data arrives)
+      if (!s.playing && this.player.rebuffering()) this.player.pause();
+      return;
+    }
     const { time, playing } = this.player.getPlaybackTime();
     const video = this.player.currentEngine() === 'youtube';
     const dur = this.duration || cur?.duration || 0;
@@ -959,8 +976,8 @@ export class JamService {
       },
       (e: any) => {
         if (e?.code === 'SOCKET_CLOSED') return; // resent over HTTP by socketDown
-        if (e?.code === 'JAM_ENDED') return this.exit('jamEnded');
-        if (e?.code === 'NOT_ALLOWED') this.refuse();
+        if (e?.code === 'JAM_ENDED') return this.zone.run(() => this.exit('jamEnded'));
+        if (e?.code === 'NOT_ALLOWED') this.zone.run(() => this.refuse());
         if (!this.waiting.size) this.ws?.send(JSON.stringify({ type: 'sync' })); // back to the server's state
       },
     );

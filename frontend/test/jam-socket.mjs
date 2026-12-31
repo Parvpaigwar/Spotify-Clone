@@ -154,6 +154,17 @@ try {
   await playing(B, true);
   await sleep(1500);
 
+  // a silent socket and a change right away: the missing ack drops it, the change goes over HTTP
+  const before3 = sockets.b.length;
+  await B.evaluate(`window.__marrowJamSocket('mute')`);
+  t0 = Date.now();
+  await press(B);
+  check("silent socket (no answers) + B pauses → A pauses, nothing lost", !!(await waitFor(A, `!(${NOW}).playing`, 6000)), `${Date.now() - t0} ms`);
+  check("…the missing ack drops it and B reconnects", (await until(() => sockets.b.length > before3)) && !!(await waitFor(B, `(${JAM}).transport === 'socket'`, 5000)));
+  await press(A);
+  await playing(B, true);
+  await sleep(1500);
+
   // a guest may not change the song
   await B.evaluate(`window.__marrowJamPlayRecord(${JSON.stringify(SONGS[1])})`);
   await sleep(3000);
