@@ -18,6 +18,7 @@
 // saved by themselves 400 ms after the last change (`saveState` drives the sheet's "Saved ✓" button).
 // Left / right balance (settings.balance): independent of the master switch; a non-even balance alone routes the
 // element too (both even + equalizer off = not routed, as before). testEar() lets the listener check each ear.
+// 8D (settings.e8, eight-d.ts): one of the effects (needs the master switch); setE8() / applyE8Preset().
 import { DOCUMENT, Injectable, NgZone, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NavStackService } from '../../core/nav-stack.service';
 import { PreferencesService } from '../../core/preferences.service';
@@ -29,7 +30,7 @@ import { EqGraph } from './eq-graph';
 import { ByteStream, Prefetch, byteFallback, mseTypeFor, songKey } from './byte-stream';
 import { playLog } from '../playback-log';
 import { Capacitor } from '@capacitor/core';
-import { BAND_FREQS, BalanceSettings, BandCount, CustomPreset, EqSettings, PRESETS, defaultSettings, isActive, presetGains, resample, sanitize, sanitizeCustom } from './eq-model';
+import { BAND_FREQS, BalanceSettings, BandCount, CustomPreset, E8Settings, E8_PRESETS, EqSettings, PRESETS, defaultSettings, isActive, presetGains, resample, sanitize, sanitizeCustom } from './eq-model';
 import { audioContext } from '../../core/audio-route';
 
 const LS = 'marrowEqLS';
@@ -201,6 +202,27 @@ export class EqualizerService {
       ...(mine.bass !== undefined ? { bass: mine.bass } : {}),
       ...(mine.virt !== undefined ? { virt: mine.virt } : {}),
     });
+  }
+
+  // ---------- 8D ----------
+  readonly e8Presets = E8_PRESETS;
+  /** Change 8D settings (switching 8D on also switches the equalizer on: 8D is one of its effects). */
+  setE8(patch: Partial<E8Settings>, opts?: { save?: boolean }): void {
+    const e8 = { ...this.settings().e8, ...patch };
+    this.update({ e8, ...(e8.on ? { on: true } : {}) }, opts);
+  }
+  applyE8Preset(id: string): void {
+    const p = E8_PRESETS.find((x) => x.id === id);
+    if (p) this.setE8({ ...p.e8, on: true });
+  }
+  /** The 8D preset the settings match right now ('' = own mix). */
+  e8PresetId(): string {
+    const e = this.settings().e8;
+    return E8_PRESETS.find((p) => p.e8.speed === e.speed && p.e8.depth === e.depth && p.e8.room === e.room && p.e8.shape === e.shape)?.id ?? '';
+  }
+  /** Where the 8D turn is right now (0 … 1; null = 8D isn't in the sound path). */
+  e8Phase(): number | null {
+    return this.graph?.e8Phase() ?? null;
   }
 
   // ---------- left / right balance ----------
@@ -541,6 +563,8 @@ export class EqualizerService {
       saveState: () => this.saveState(),
       lastTest: () => this.lastTest,
       testEar: (side: 'left' | 'right') => this.zone.run(() => this.testEar(side)),
+      e8Phase: () => this.e8Phase(),
+      setE8: (p: Partial<E8Settings>) => this.zone.run(() => this.setE8(p)),
       settings: () => this.settings(),
       graph: () => this.graph?.snapshot() ?? null,
       context: () => audioRoute.context,

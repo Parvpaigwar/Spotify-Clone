@@ -65,7 +65,8 @@ export const E8_PRESETS: { id: string; name: string; e8: Omit<E8Settings, 'on'> 
 export function e8Pos(shape: E8Shape, th: number): { x: number; y: number } {
   const x = Math.sin(th);
   if (shape === 'swing') return { x, y: 1 };
-  if (shape === 'eight') return { x, y: Math.cos(2 * th) };
+  // a figure eight lying around the head: a loop round each ear (front → side → behind), crossing in the middle
+  if (shape === 'eight') return { x, y: Math.sin(2 * th) };
   return { x, y: Math.cos(th) };
 }
 
