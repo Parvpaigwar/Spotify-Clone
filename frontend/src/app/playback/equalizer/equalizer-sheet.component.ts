@@ -1,14 +1,15 @@
 // The Equalizer sheet (EqualizerService.open()): phones = a full-height bottom sheet, desktop = a centred dialog.
 // Sections top to bottom (2026-12-10 layout): the big master switch, Presets (built-in + the listener's own, save /
 // delete), Bands (5 / 10 / 12 vertical sliders over a response curve), Bass & effects (bass boost / 3D surround /
-// volume boost), Limiter (with fine-tuning), Left & right balance (a level per ear + one balance slider + "Test
+// volume boost), Limiter (with fine-tuning), 8D sound (switch, orbit picture, presets, movement, speed / width /
+// room; 2026-12-31), Left & right balance (a level per ear + one balance slider + "Test
 // left / right"; works with the equalizer off), Auto-apply, Backup. A footer keeps "Reset all" and the "Saved ✓" /
 // Save button in reach. CSS: src/equalizer.css.
 // Smooth: every slider drag runs outside Angular (pointer events, one rAF per frame), moves only transforms (CSS var
 // --p) and changes the sound directly (EqualizerService.preview); the settings signal is written once at the end.
-import { Component, ElementRef, NgZone, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, NgZone, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { EqualizerService } from './equalizer.service';
-import { BAL_MAX, BAND_COUNTS, BalanceSettings, EqSettings, LimiterSettings, MAX_DB, MIN_DB, balanceEven, fmtDb, fmtHz, panOf, withPan } from './eq-model';
+import { BAL_MAX, BAND_COUNTS, BalanceSettings, E8Shape, E8_SPEED_MAX, E8_SPEED_MIN, EqSettings, LimiterSettings, MAX_DB, MIN_DB, balanceEven, e8Pos, fmtDb, fmtHz, panOf, withPan } from './eq-model';
 
 interface SliderDef {
   key: string;
@@ -23,6 +24,14 @@ const LIMITER_ROWS: { k: keyof LimiterSettings; label: string; min: number; max:
   { k: 'attack', label: 'Attack', min: 0, max: 200, step: 1, unit: 'ms' },
   { k: 'release', label: 'Release', min: 10, max: 1000, step: 10, unit: 'ms' },
   { k: 'postGain', label: 'Post gain', min: -12, max: 12, step: 0.5, unit: 'dB' },
+];
+
+/** 8D sliders. Speed is shown as "seconds per turn" but the slider runs slow → fast (value = SPEED_SUM − seconds). */
+const SPEED_SUM = E8_SPEED_MIN + E8_SPEED_MAX;
+const E8_ROWS = [
+  { key: 'e8:pace', label: 'Speed', min: E8_SPEED_MIN, max: E8_SPEED_MAX, step: 0.5 },
+  { key: 'e8:depth', label: 'Width', min: 0, max: 100, step: 1 },
+  { key: 'e8:room', label: 'Room', min: 0, max: 100, step: 1 },
 ];
 
 @Component({
@@ -171,6 +180,47 @@ const LIMITER_ROWS: { k: keyof LimiterSettings; label: string; min: number; max:
         </section>
       </div>
 
+      <!-- 8D: the song circles around your head -->
+      <section class="eq-card eq-8d" id="eq8d" [class.is-on]="s().e8.on && s().on">
+        <div class="eq-fx-head">
+          <span class="eq-fx-icon eq-8d-badge" aria-hidden="true">8D</span>
+          <div class="eq-fx-text"><b>8D sound</b><small>The song circles around your head · best with headphones</small></div>
+          <button type="button" class="eq-switch" id="eq8dOn" role="switch" [class.is-on]="s().e8.on" [attr.aria-checked]="s().e8.on" aria-label="8D sound on" (click)="eq.setE8({ on: !s().e8.on })"><i></i></button>
+        </div>
+        <div class="eq-8d-body">
+          <div class="eq-orbit" aria-hidden="true" [attr.data-shape]="s().e8.shape">
+            <svg class="eq-orbit-path" viewBox="-50 -50 100 100"><path [attr.d]="orbitPath()" /></svg>
+            <span class="eq-orbit-head"><i class="fa-solid fa-skull"></i></span>
+            <span class="eq-orbit-ear is-l">L</span><span class="eq-orbit-ear is-r">R</span>
+            <span class="eq-orbit-dot" #orbitDot><i class="fa-solid fa-music"></i></span>
+          </div>
+          <div class="eq-8d-controls">
+            <div class="eq-chips eq-8d-presets" role="listbox" aria-label="8D presets">
+              @for (p of eq.e8Presets; track p.id) {
+                <button type="button" role="option" class="eq-chip" [class.is-active]="s().e8.on && e8Preset() === p.id" [attr.aria-selected]="s().e8.on && e8Preset() === p.id" [attr.data-e8preset]="p.id" (click)="eq.applyE8Preset(p.id)">{{ p.name }}</button>
+              }
+            </div>
+            <div class="eq-seg eq-8d-shape" role="radiogroup" aria-label="Movement">
+              @for (sh of e8Shapes; track sh.id) {
+                <button type="button" role="radio" [class.is-on]="s().e8.shape === sh.id" [attr.aria-checked]="s().e8.shape === sh.id" [attr.data-e8shape]="sh.id" (click)="eq.setE8({ shape: sh.id, on: true })">{{ sh.label }}</button>
+              }
+            </div>
+            @for (r of e8Rows; track r.key) {
+              <div class="eq-8d-row">
+                <span>{{ r.label }}</span>
+                <output [attr.data-out]="r.key">{{ text(r.key, value(r.key)) }}</output>
+                <div class="eq-slider is-h is-small" role="slider" tabindex="0" [attr.data-key]="r.key" [attr.aria-label]="r.label"
+                  [attr.aria-valuemin]="r.min" [attr.aria-valuemax]="r.max" [attr.aria-valuenow]="value(r.key)" [attr.aria-valuetext]="text(r.key, value(r.key))"
+                  [style.--p]="pos(value(r.key), r.min, r.max)" (keydown)="key($event)">
+                  <span class="eq-rail"></span><span class="eq-fill eq-fill--h"></span>
+                  <span class="eq-thumb-run"><span class="eq-thumb"></span></span>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+
       <!-- left / right balance -->
       <section class="eq-card eq-balance" id="eqBalance" [class.is-even]="even()">
         <div class="eq-card-head">
@@ -298,13 +348,24 @@ export class EqualizerSheetComponent {
     { key: 'boost', on: 'boostOn', label: 'Volume boost', hint: 'Louder, for noisy places', icon: 'fa-solid fa-volume-high' },
   ] as const;
 
+  protected readonly e8Rows = E8_ROWS;
+  protected readonly e8Shapes: { id: E8Shape; label: string }[] = [
+    { id: 'circle', label: 'Circle' },
+    { id: 'swing', label: 'Side to side' },
+    { id: 'eight', label: 'Figure eight' },
+  ];
+  protected readonly e8Preset = computed(() => (this.s(), this.eq.e8PresetId()));
+  protected readonly orbitPath = computed(() => orbitPath(this.s().e8.shape));
+  private readonly orbitDot = viewChild<ElementRef<HTMLElement>>('orbitDot');
+
   protected readonly status = computed(() => {
     const s = this.s();
     const bal = balanceEven(s.balance) ? '' : ' · balance set';
     if (!s.on) return `Off · songs play untouched${bal}`;
     if (this.eq.unavailable()) return 'On · waiting for a song it can tune';
     const name = s.preset === 'custom' ? 'Custom' : this.eq.presetName(s.preset) || 'Custom';
-    return this.eq.live() ? `On · ${name}${bal}` : `On · ${name} · starts with the music`;
+    const e8 = s.e8.on ? ' · 8D' : '';
+    return this.eq.live() ? `On · ${name}${e8}${bal}` : `On · ${name}${e8} · starts with the music`;
   });
 
   protected readonly allPresets = computed(() => [...this.s().custom.map((p) => ({ id: p.id, name: p.name })), ...this.eq.presets.map((p) => ({ id: p.id, name: p.name }))]);
@@ -317,6 +378,13 @@ export class EqualizerSheetComponent {
       const el = this.sheet()?.nativeElement;
       if (!el) return;
       onCleanup(this.zone.runOutsideAngular(() => this.installDrag(el)));
+    });
+    // the orbit picture: the dot follows the sound's real position (the graph's turn), or a preview while not routed.
+    // rAF outside Angular, transform / opacity only, only while the sheet shows it.
+    effect((onCleanup) => {
+      const dot = this.orbitDot()?.nativeElement;
+      if (!dot) return;
+      onCleanup(this.zone.runOutsideAngular(() => this.animateOrbit(dot)));
     });
     effect(() => {
       const input = this.nameInput()?.nativeElement;
@@ -436,12 +504,16 @@ export class EqualizerSheetComponent {
     if (key === 'bass' || key === 'virt' || key === 'boost') return { key, min: 0, max: 100, step: 1 };
     if (key === 'bal:left' || key === 'bal:right') return { key, min: 0, max: BAL_MAX, step: 1 };
     if (key === 'bal:pan') return { key, min: -100, max: 100, step: 1 };
+    const e = E8_ROWS.find((x) => x.key === key);
+    if (e) return { key, min: e.min, max: e.max, step: e.step };
     const r = LIMITER_ROWS.find((x) => `lim:${x.k}` === key);
     return r ? { key, min: r.min, max: r.max, step: r.step } : null;
   }
 
-  private value(key: string): number {
+  protected value(key: string): number {
     const s = this.s();
+    if (key === 'e8:pace') return SPEED_SUM - s.e8.speed;
+    if (key === 'e8:depth' || key === 'e8:room') return s.e8[key.slice(3) as 'depth' | 'room'];
     if (key.startsWith('band:')) return s.gains[+key.slice(5)] ?? 0;
     if (key === 'bal:pan') return panOf(s.balance);
     if (key.startsWith('bal:')) return s.balance[key.slice(4) as 'left' | 'right'];
@@ -461,12 +533,17 @@ export class EqualizerSheetComponent {
     if (key === 'bal:pan') return { balance: withPan(s.balance, v) };
     if (key.startsWith('bal:')) return { balance: { ...s.balance, [key.slice(4)]: v } };
     if (key.startsWith('lim:')) return { limiter: { ...s.limiter, [key.slice(4)]: v, on: true }, on: true };
+    if (key === 'e8:pace') return { e8: { ...s.e8, speed: SPEED_SUM - v, on: true }, on: true };
+    if (key.startsWith('e8:')) return { e8: { ...s.e8, [key.slice(3)]: v, on: true }, on: true };
     const on = key === 'bass' ? 'bassOn' : key === 'virt' ? 'virtOn' : 'boostOn';
     return { [key]: v, [on]: true, on: true } as Partial<EqSettings>;
   }
 
-  private text(key: string, v: number): string {
+  protected text(key: string, v: number): string {
     if (key.startsWith('band:')) return fmtDb(v);
+    if (key === 'e8:pace') return `${+(SPEED_SUM - v).toFixed(1)} s a turn`;
+    if (key === 'e8:depth') return `${v}%`;
+    if (key === 'e8:room') return v === 0 ? 'Dry' : `${v}%`;
     if (key === 'bal:pan') return this.panText(v);
     if (key.startsWith('bal:')) return `${v}%`;
     if (key.startsWith('lim:')) return this.limText(key.slice(4) as keyof LimiterSettings, v);
@@ -489,6 +566,24 @@ export class EqualizerSheetComponent {
     e.preventDefault();
     v = Math.min(d.max, Math.max(d.min, Math.round(v / d.step) * d.step));
     this.eq.update(this.patch(d.key, v));
+  }
+
+  private animateOrbit(dot: HTMLElement): () => void {
+    let raf = 0;
+    const start = performance.now();
+    const frame = () => {
+      raf = requestAnimationFrame(frame);
+      const e8 = untracked(() => this.s().e8);
+      // the real turn when 8D is in the sound path; else a preview at the set speed (starts in front)
+      const live = this.eq.e8Phase();
+      const p = !e8.on ? 0 : live ?? ((performance.now() - start) / 1000 / e8.speed) % 1;
+      const { x, y } = e8Pos(e8.shape, p * 2 * Math.PI);
+      // y = in front (up on screen) … behind (down); behind = a little smaller and dimmer
+      dot.style.transform = `translate(${(x * 38).toFixed(2)}cqw, ${(-y * 38).toFixed(2)}cqw) scale(${(0.85 + 0.15 * (y + 1) / 2).toFixed(3)})`;
+      dot.style.opacity = (0.6 + 0.4 * (y + 1) / 2).toFixed(3);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
   }
 
   /** Pointer drags on any .eq-slider inside the sheet. Returns the cleanup.
@@ -616,6 +711,16 @@ function paintBalance(root: HTMLElement, b: BalanceSettings, dragging: string, t
     const txt = out?.firstChild;
     if (txt && txt.nodeType === Node.TEXT_NODE) txt.nodeValue = text(key, v);
   }
+}
+
+/** The path the 8D sound takes, for the orbit picture (viewBox −50…50; front = up). */
+function orbitPath(shape: E8Shape): string {
+  const pts: string[] = [];
+  for (let i = 0; i <= 96; i++) {
+    const { x, y } = e8Pos(shape, (i / 96) * 2 * Math.PI);
+    pts.push(`${(x * 38).toFixed(1)},${(-y * 38).toFixed(1)}`);
+  }
+  return `M${pts.join(' L')}`;
 }
 
 /** Smooth response curve through the band values (viewBox 0..100; x = band columns, y = +12 top … −12 bottom). */
