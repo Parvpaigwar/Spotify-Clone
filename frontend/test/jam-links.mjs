@@ -60,6 +60,7 @@ const LOCKED = `!!document.querySelector('section[app-auth-screen] #authTitle')`
 const fresh = async (browser, { mode, ua, width = 390, height = 844, mobile = true, init = "", token = null } = {}) => {
   const p = await openPage(browser.port, { width, height, mobile, init });
   if (ua) await p.send("Emulation.setUserAgentOverride", { userAgent: ua });
+  await p.send("Emulation.setFocusEmulationEnabled", { enabled: true }); // focus events as in a focused phone tab
   await p.goto(APP + "favicon.ico");
   await p.evaluate(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('marrowModeLS', '${mode}');${token ? ` localStorage.setItem('marrowTokenLS', '${token}');` : ""}`);
   return p;
@@ -113,6 +114,8 @@ try {
   check("…above the login screen (taps reach the chooser)", await p.evaluate(`(() => { const b = document.querySelector('#jamContinueApp').getBoundingClientRect(); const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!el?.closest('#jamAppChoice'); })()`));
   const geo = await p.evaluate(`(() => { const c = document.querySelector('#jamAppChoice .jac-card').getBoundingClientRect(); return { w: c.width, bottom: c.bottom, h: innerHeight, sw: document.documentElement.scrollWidth }; })()`);
   check("…phone layout: bottom card, full width, no sideways scroll", geo.w === 390 && Math.abs(geo.bottom - geo.h) < 2 && geo.sw <= 390, JSON.stringify(geo));
+  await sleep(1500);
+  check("…focus stays on the card, not a login field (no keyboard over it)", await p.evaluate(`!!document.activeElement?.closest('#jamAppChoice') && document.activeElement.tagName !== 'INPUT'`), await p.evaluate(`document.activeElement?.tagName + '#' + document.activeElement?.id`));
   await shot(p, "android-choose.png");
   const href = await p.evaluate(`document.querySelector('#jamContinueApp').getAttribute('href')`);
   const im = /^intent:\/\/jam\/([^#]+)#Intent;(.*);end$/.exec(href || "");
@@ -146,6 +149,8 @@ try {
   check("fallback: “Couldn't open the app”", miss === "missing" && /Couldn't open the app/.test(await p.evaluate(`document.querySelector('#jamAppChoiceTitle').textContent`)));
   check("…Get the app = /download/marrow.apk", (await p.evaluate(`document.querySelector('#jamGetApp').getAttribute('href')`)) === "/download/marrow.apk");
   check("…?app=missing stripped from the address", !(await p.evaluate(`location.search.includes('app=')`)) && (await p.evaluate(`location.pathname`)).endsWith(`/jam/${token}`));
+  await sleep(1000);
+  check("…focus on the card here too", await p.evaluate(`!!document.activeElement?.closest('#jamAppChoice')`));
   await shot(p, "android-missing.png");
   await p.evaluate(`document.querySelector('#jamContinueWeb').click()`);
   await sleep(300);

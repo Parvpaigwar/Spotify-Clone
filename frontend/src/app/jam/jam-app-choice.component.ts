@@ -1,4 +1,4 @@
-import { Component, HostListener, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, afterNextRender, inject, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { jamAppIntent } from './jam.service';
 
@@ -66,6 +66,7 @@ export class JamAppChoiceComponent {
   protected readonly tried = signal(false);
   protected readonly intent = signal('');
   protected readonly apk = APK;
+  private readonly host = inject(ElementRef<HTMLElement>);
 
   constructor() {
     if (Capacitor.isNativePlatform()) return;
@@ -86,6 +87,17 @@ export class JamAppChoiceComponent {
     this.intent.set(jamAppIntent(token, `${loc.origin}${loc.pathname}?app=missing`));
     this.missing.set(missing);
     this.token.set(token);
+    // the login screen underneath focuses its first field (on a phone that raises the keyboard over this card)
+    afterNextRender(() => this.keepFocus());
+  }
+
+  /** While the card shows, focus stays on it (its first button), never on a field of the login screen. */
+  @HostListener('document:focusin', ['$event'])
+  protected keepFocus(e?: FocusEvent): void {
+    if (!this.token()) return;
+    const card = this.host.nativeElement.querySelector('.jac-card') as HTMLElement | null;
+    if (!card || (e?.target instanceof Node && card.contains(e.target))) return;
+    (card.querySelector('.jac-btn') as HTMLElement | null)?.focus({ preventScroll: true });
   }
 
   /** Today's website flow: the login screen if needed, then the invite page (Join). */

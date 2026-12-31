@@ -1402,12 +1402,15 @@ endpoint table, transport choice and research notes in `backend/README.md` "Jam"
   (`intent://jam/<t>#Intent;scheme=marrow;package=com.parvpaigwar.marrow;S.browser_fallback_url=<this page>?app=missing;end`);
   no app / an APK without the filter → Chrome opens the fallback → "Couldn't open the app" + Get the app
   (`/download/marrow.apk`) + Continue in web (the param is stripped). Web = today's flow (login, invite page, Join);
-  remembered per tab (`marrowJamChoiceSS`). The Jam page shows "Open in the Marrow app" (`#jamOpenApp`) on Android
+  remembered per tab (`marrowJamChoiceSS`). While the card shows, focus is kept on it (the login screen's autofocus
+  would raise the phone keyboard over it). The Jam page shows "Open in the Marrow app" (`#jamOpenApp`) on Android
   web instead of the old paste tip (`#jamAppTip` removed; pasting the link inside the app still works). Desktop / iPhone:
   web flow only. A browser can't detect an installed app; with verified App Links a link tapped in a chat opens the
   app without the website at all.
 - Dev hooks: `__marrowAppLink(url)` (a tap while running), `window.__marrowLaunchUrl` before startup (cold start).
-  Test `frontend/test/jam-links.mjs` (35 checks; Django with `ALLOW_GUEST=false` on a DB copy). Phone-only: App Link
+  Test `frontend/test/jam-links.mjs` (37 checks; Django with `ALLOW_GUEST=false` on a DB copy). Checked on the Android
+  emulator (debug APK): cold + warm `am start` of both link forms → one `[links] opening jam`, one activity; Chrome
+  "Continue in app" → the app; with the v1.3.1 APK Chrome loads the fallback card. Phone-only: App Link
   verification (`adb shell pm get-app-links com.parvpaigwar.marrow`), Chrome's intent:// + fallback, chat apps.
 
 ## Sleep timer (2026-12-05, user: "set 1 hour, after exactly one hour the music stops by itself")
