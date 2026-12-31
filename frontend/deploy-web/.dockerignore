@@ -3,3 +3,5 @@
 !Caddyfile
 !site
 !site/**
+!well-known
+!well-known/**
